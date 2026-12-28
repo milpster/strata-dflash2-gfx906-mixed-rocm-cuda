@@ -270,6 +270,52 @@ void test_install_and_release() {
     CHECK(session.release(err));
 }
 
+void test_device_local_state_fact_shapes_the_plan() {
+    // The probe's device-state opt-in is a plan fact: the session turns it into the plan option, so
+    // the plan the session validates is the one source of truth for the gate.
+    Seam seam;
+    const Dflash2AllocOps ops = seam_ops(seam);
+    Dflash2DraftSession session;
+    std::string err;
+    void* streams[2] = {&stream_a, &stream_b};
+    Dflash2OwnerFacts facts = facts_for(1024);
+    facts.device_local_state = true;
+    if (!session.init(published_config(), facts, ops, streams, 2, 4ull << 30, &stream_a, err)) {
+        std::fprintf(stderr, "init error: %s", err.c_str());
+        ++g_failures;
+        return;
+    }
+    CHECK(session.plan.draft_owned_device_bytes == 181732732ULL);
+    CHECK(session.plan.draft_owned_host_bytes == 98368ULL);
+    const Dflash2BufferEntry* seq = nullptr;
+    const Dflash2BufferEntry* probs = nullptr;
+    for (const Dflash2BufferEntry& e : session.plan.entries) {
+        if (e.name == "seq") seq = &e;
+        if (e.name == "probs") probs = &e;
+    }
+    CHECK(seq != nullptr && probs != nullptr);
+    if (seq && probs) {
+        CHECK(seq->ownership == Dflash2BufferOwnership::DraftDevice);
+        CHECK(probs->ownership == Dflash2BufferOwnership::DraftDevice);
+        CHECK(seq->bytes == 64ULL && probs->bytes == 60ULL);
+    }
+    // seq/probs were acquired as device buffers, so the device frees one more entry than in the
+    // default plan and host frees one fewer.
+    size_t device_entries = 0;
+    size_t host_entries = 0;
+    for (const Dflash2BufferEntry& e : session.plan.entries) {
+        if (e.ownership == Dflash2BufferOwnership::DraftDevice) ++device_entries;
+        if (e.ownership == Dflash2BufferOwnership::DraftHostMapped) ++host_entries;
+    }
+    CHECK(seam.device.allocs == (int)device_entries);
+    CHECK(seam.host.allocs == (int)host_entries);
+    CHECK(host_entries == 2ULL);
+    CHECK(session.release(err));
+    CHECK(seam.device_frees == (int)device_entries);
+    CHECK(seam.host_frees == (int)host_entries);
+    CHECK(!session.holds_records());
+}
+
 void test_free_memory_refusal() {
     Seam seam;
     const Dflash2AllocOps ops = seam_ops(seam);
@@ -811,6 +857,8 @@ int main() {
          test_install_and_release},
         {"free-memory refusal happens before the first allocation and frees nothing",
          test_free_memory_refusal},
+        {"the device-local state fact shapes the plan and its allocation counts",
+         test_device_local_state_fact_shapes_the_plan},
         {"capture, device, Tmax, GPU count and stream refusals install nothing",
          test_environment_refusals},
         {"an unverifiable free parks the session: no retry, no ring reset, records kept",

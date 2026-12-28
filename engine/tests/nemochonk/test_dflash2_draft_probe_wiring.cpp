@@ -307,6 +307,159 @@ Dflash2ProbeViewIdentities good_views() {
     return v;
 }
 
+Dflash2ProbeMappedLookup device_local_lookup() {
+    Dflash2ProbeMappedLookup l = good_lookup();
+    l.seq_plan_ownership = Dflash2BufferOwnership::DraftDevice;
+    l.probs_plan_ownership = Dflash2BufferOwnership::DraftDevice;
+    l.seq_host_is_probe_staging = true;
+    l.probs_host_is_probe_staging = true;
+    return l;
+}
+
+void test_plan_staging_agreement() {
+    std::string err;
+
+    // The published plan's shape is the default, so an untouched lookup agrees with it.
+    {
+        Dflash2ProbeMappedLookup in = good_lookup();
+        CHECK(in.seq_plan_ownership == Dflash2BufferOwnership::DraftHostMapped);
+        CHECK(in.probs_plan_ownership == Dflash2BufferOwnership::DraftHostMapped);
+        CHECK(!in.seq_host_is_probe_staging && !in.probs_host_is_probe_staging);
+        CHECK(!in.both_state_entries_device_local());
+        Dflash2DraftStepMapped out;
+        CHECK(dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(out.mode == Dflash2DraftStepMappedMode::DeviceLocalCopyBack);
+    }
+
+    // The device-local plan with its own staging: the wired pair, accepted.
+    {
+        Dflash2ProbeMappedLookup in = device_local_lookup();
+        CHECK(in.both_state_entries_device_local());
+        Dflash2DraftStepMapped out;
+        err = "stale";
+        const bool ok = dflash2_probe_select_mapped_mode(in, out, err);
+        CHECK(ok);
+        if (ok) {
+            CHECK(err.empty());
+            CHECK(out.mode == Dflash2DraftStepMappedMode::DeviceLocalCopyBack);
+            CHECK(out.seq_host == in.seq_host);
+            CHECK(out.probs_host == in.probs_host);
+            CHECK(reinterpret_cast<const void*>(out.seq_host) != out.seq_device);
+            CHECK(reinterpret_cast<const void*>(out.probs_host) != out.probs_device);
+        }
+    }
+
+    // A device-local plan that declares no staging: its own named cause, not the owner-slot text.
+    {
+        Dflash2ProbeMappedLookup in = device_local_lookup();
+        in.seq_host_is_probe_staging = false;
+        in.probs_host_is_probe_staging = false;
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("declares seq device-local but no probe staging") != std::string::npos);
+        CHECK(err.find("no owned seq slot") == std::string::npos);
+    }
+    // The same for probs alone, with seq mapped and no staging on either half, so the probs rule is
+    // the first one that can fire.
+    {
+        Dflash2ProbeMappedLookup in = good_lookup();
+        in.probs_plan_ownership = Dflash2BufferOwnership::DraftDevice;
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("declares probs device-local but no probe staging") != std::string::npos);
+        CHECK(err.find("no owned probs slot") == std::string::npos);
+    }
+
+    // A mapped plan that hands in staging disagrees about where the host view lives.
+    {
+        Dflash2ProbeMappedLookup in = good_lookup();
+        in.seq_host_is_probe_staging = true;
+        in.probs_host_is_probe_staging = true;
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("declares seq host-mapped but the host view is declared as probe staging") !=
+              std::string::npos);
+    }
+    {
+        Dflash2ProbeMappedLookup in = device_local_lookup();
+        in.probs_plan_ownership = Dflash2BufferOwnership::DraftHostMapped;
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("declares probs host-mapped but the host view is declared as probe "
+                       "staging") != std::string::npos);
+    }
+
+    // One pair stages and the other does not: no single mode describes them.
+    {
+        Dflash2ProbeMappedLookup in = device_local_lookup();
+        in.probs_host_is_probe_staging = false;
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("disagree on staging") != std::string::npos);
+    }
+
+    // A tap ring is not a state entry at all.
+    {
+        Dflash2ProbeMappedLookup in = device_local_lookup();
+        in.seq_plan_ownership = Dflash2BufferOwnership::TargetTapRing;
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("target tap ring") != std::string::npos);
+    }
+    {
+        Dflash2ProbeMappedLookup in = device_local_lookup();
+        in.probs_plan_ownership = Dflash2BufferOwnership::TargetTapRing;
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("target tap ring") != std::string::npos);
+    }
+
+    // A device-local plan still pins the staging view's extent exactly.
+    {
+        Dflash2ProbeMappedLookup in = device_local_lookup();
+        in.seq_host_bytes = 68;
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("host seq view") != std::string::npos);
+    }
+    {
+        Dflash2ProbeMappedLookup in = device_local_lookup();
+        in.probs_host_bytes = 56;
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("host probs view") != std::string::npos);
+    }
+    // A staging view that landed on the device address is still the alias case, refused: the
+    // staging flag says where the caller meant the view to live, the addresses decide the mode.
+    {
+        Dflash2ProbeMappedLookup in = device_local_lookup();
+        in.seq_host = reinterpret_cast<uint32_t*>(raw(kSeqDeviceBase));
+        in.probs_host = reinterpret_cast<float*>(raw(kProbsDeviceBase));
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("host_mapped_alias") != std::string::npos);
+    }
+    // One staging view on the device address and the other off it: the mixed-pair refusal.
+    {
+        Dflash2ProbeMappedLookup in = device_local_lookup();
+        in.seq_host = reinterpret_cast<uint32_t*>(raw(kSeqDeviceBase));
+        Dflash2DraftStepMapped out;
+        err.clear();
+        CHECK(!dflash2_probe_select_mapped_mode(in, out, err));
+        CHECK(err.find("disagree on host/device identity") != std::string::npos);
+    }
+}
+
 void test_view_identities() {
     std::string err;
 
@@ -1053,6 +1206,7 @@ void test_entry_point() {
 int main() {
     test_constants();
     test_mapped_mode();
+    test_plan_staging_agreement();
     test_view_identities();
     test_preconditions();
     test_entry_point();

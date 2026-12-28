@@ -94,6 +94,12 @@ struct NcEngineOpts {
     // No device execution reads these fields yet; the draft-step callback contract decides that.
     bool dflash2_draft_probe = false;
     int dflash2_draft_probe_count = 0;  // requested N, 1..15 (draft slots); clamp N_eff is runtime
+    // Opt-in --dflash2-draft-probe-device-state (default off): plan the probe's seq and probs state
+    // as device buffers and copy the results back into the probe's own host staging, so no
+    // mapped-memory visibility property is assumed. Requires dflash2_draft_probe; refused at load
+    // without it, and refused with --bench at the CLI. Absent keeps the mapped plan and the
+    // host_mapped_alias refusal byte-identical.
+    bool dflash2_probe_device_state = false;
     bool quiet = false;
 };
 
@@ -428,9 +434,10 @@ public:
     // Everything is checked before the first device call and nothing is changed on a refusal: the
     // flag itself, the session, the weights, a failed forward, a stopped prefill, N and max_chunk,
     // cur_pos against the ring end and the 16-row floor, the pending token, the mapped mode (only
-    // device_local_copy_back is wired here) and every cross-stage buffer identity. The mapped mode
-    // is never host_mapped_alias on this stack: there is no flush/invalidate path, so that case is
-    // refused by name instead of read stale.
+    // device_local_copy_back is wired here) and every cross-stage buffer identity. host_mapped_alias
+    // stays refused by name: HIP has no mapped-range flush/invalidate call, so a mapped alias has no
+    // trustworthy read. A session loaded with dflash2_probe_device_state plans seq/probs
+    // DraftDevice, which is the mode that is wired.
     bool dflash2_draft_probe_step(int pending_token, Dflash2DraftStepResult& out, std::string& err);
 
 private:

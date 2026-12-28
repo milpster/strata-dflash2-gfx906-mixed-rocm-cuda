@@ -81,7 +81,9 @@
 //     does (flushMapped(seq, 0, 4) before the block, waitIdle then
 //     invalidateMapped(seq, 0, 16*4) and invalidateMapped(probs, 0, 15*4) after
 //     it). A device-local seq/probs allocation needs no flush/invalidate but does
-//     need a completed copy-back;
+//     need a completed copy-back; the plan can now say so: with
+//     Dflash2BufferPlanOptions::seq_probs_device_local both entries are
+//     DraftDevice and this validator accepts them as a pair (never one of each);
 //   - stream completion and error handling: the three launches are asynchronous
 //     and ordered only by the single stream they are given (a null stream means
 //     the default stream for all three). A true return means validation passed
@@ -379,24 +381,27 @@ inline bool dflash2_selector_launch_args(const Dflash2Config& cfg,
         Dflash2BufferOwnership ownership;
         uint64_t bytes;
         uint64_t min_alignment;
+        // seq and probs only: the two state buffers may also be planned device-local
+        // (Dflash2BufferPlanOptions::seq_probs_device_local). Every other row is pinned.
+        bool device_local_ok;
     };
     const ExpectedEntry expected[] = {
         { "logits", Dflash2BufferCategory::Head, Dflash2BufferOwnership::DraftDevice,
-          nc_dflash2_selector_linear_logits_bytes, nc_dflash2_selector_linear_align_bf16 },
+          nc_dflash2_selector_linear_logits_bytes, nc_dflash2_selector_linear_align_bf16, false },
         { "hid", Dflash2BufferCategory::Selector, Dflash2BufferOwnership::DraftDevice,
-          nc_dflash2_selector_linear_hid_bytes, nc_dflash2_selector_linear_align_bf16 },
+          nc_dflash2_selector_linear_hid_bytes, nc_dflash2_selector_linear_align_bf16, false },
         { "pval", Dflash2BufferCategory::Selector, Dflash2BufferOwnership::DraftDevice,
-          nc_dflash2_selector_linear_part_bytes, nc_dflash2_selector_linear_align_word },
+          nc_dflash2_selector_linear_part_bytes, nc_dflash2_selector_linear_align_word, false },
         { "pid", Dflash2BufferCategory::Selector, Dflash2BufferOwnership::DraftDevice,
-          nc_dflash2_selector_linear_part_bytes, nc_dflash2_selector_linear_align_word },
+          nc_dflash2_selector_linear_part_bytes, nc_dflash2_selector_linear_align_word, false },
         { "tval", Dflash2BufferCategory::Selector, Dflash2BufferOwnership::DraftDevice,
-          nc_dflash2_selector_linear_top_bytes, nc_dflash2_selector_linear_align_word },
+          nc_dflash2_selector_linear_top_bytes, nc_dflash2_selector_linear_align_word, false },
         { "tid", Dflash2BufferCategory::Selector, Dflash2BufferOwnership::DraftDevice,
-          nc_dflash2_selector_linear_top_bytes, nc_dflash2_selector_linear_align_word },
+          nc_dflash2_selector_linear_top_bytes, nc_dflash2_selector_linear_align_word, false },
         { "seq", Dflash2BufferCategory::HostState, Dflash2BufferOwnership::DraftHostMapped,
-          nc_dflash2_selector_linear_seq_bytes, nc_dflash2_selector_linear_align_word },
+          nc_dflash2_selector_linear_seq_bytes, nc_dflash2_selector_linear_align_word, true },
         { "probs", Dflash2BufferCategory::HostState, Dflash2BufferOwnership::DraftHostMapped,
-          nc_dflash2_selector_linear_probs_bytes, nc_dflash2_selector_linear_align_word },
+          nc_dflash2_selector_linear_probs_bytes, nc_dflash2_selector_linear_align_word, true },
     };
     for (const ExpectedEntry& x : expected) {
         const Dflash2BufferEntry* e = dflash2_selector_detail::find_entry(plan, x.name);
@@ -404,7 +409,8 @@ inline bool dflash2_selector_launch_args(const Dflash2Config& cfg,
             return fail(std::string("buffer plan is missing the ") + x.name + " entry");
         if (e->category != x.category)
             return fail(std::string("buffer plan ") + x.name + " entry has the wrong category");
-        if (e->ownership != x.ownership)
+        if (e->ownership != x.ownership &&
+            !(x.device_local_ok && e->ownership == Dflash2BufferOwnership::DraftDevice))
             return fail(std::string("buffer plan ") + x.name + " entry has the wrong ownership");
         if (e->bytes != x.bytes) {
             return fail(std::string("buffer plan ") + x.name + " entry is " +
@@ -417,6 +423,17 @@ inline bool dflash2_selector_launch_args(const Dflash2Config& cfg,
         if (e->allocation_alignment_bytes < x.min_alignment)
             return fail(std::string("buffer plan ") + x.name +
                         " allocation alignment is below its access minimum");
+    }
+    // Pair consistency, required for fail-closed admission: the per-entry rule above admits a
+    // device-local seq on its own, so a plan with one device and one mapped state buffer would
+    // otherwise pass here and reach a device call with a mixed pair the probe gate refuses.
+    {
+        const Dflash2BufferEntry* seq_e = dflash2_selector_detail::find_entry(plan, "seq");
+        const Dflash2BufferEntry* probs_e = dflash2_selector_detail::find_entry(plan, "probs");
+        // Both are non-null: the loop above refused a missing entry.
+        if (seq_e->ownership != probs_e->ownership)
+            return fail("buffer plan seq and probs entries disagree on ownership: the two state "
+                        "buffers must both be host-mapped or both be device-local");
     }
 
     // Codebook geometry and manifest placement from the weight plan.

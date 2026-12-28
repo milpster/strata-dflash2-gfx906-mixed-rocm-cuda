@@ -306,7 +306,7 @@ void test_published_plan() {
     }
     // The plan carries one entry per buffer, staged rows included.
     CHECK(plan.entries.size() == 38ULL);
-    std::puts("[PASS 1/4] published linear buffer plan matches pinned sizes, alignment, ownership and lifetime; tree/snapshot buffers absent.");
+    std::puts("[PASS 1/5] published linear buffer plan matches pinned sizes, alignment, ownership and lifetime; tree/snapshot buffers absent.");
 }
 
 struct TapGeometryCase {
@@ -356,7 +356,7 @@ void test_engine_tmax_geometries() {
                                       plan.draft_owned_host_bytes +
                                       plan.target_borrowed_bytes);
     }
-    std::puts("[PASS 2/4] explicit engine max_chunk 256/1024/2048/4096 sizes the borrowed target tap ring and absorb batching without double counting.");
+    std::puts("[PASS 2/5] explicit engine max_chunk 256/1024/2048/4096 sizes the borrowed target tap ring and absorb batching without double counting.");
 }
 
 void test_absorb_batching() {
@@ -367,7 +367,87 @@ void test_absorb_batching() {
     CHECK(dflash2_absorb_batch_count(257) == 2ULL);
     CHECK(dflash2_absorb_batch_count(1024) == 4ULL);
     CHECK(dflash2_absorb_batch_count(UINT64_MAX) == (UINT64_MAX / 256ULL) + 1ULL);
-    std::puts("[PASS 3/4] absorb batch count is 256-row ceil and overflow-safe at UINT64_MAX.");
+    std::puts("[PASS 3/5] absorb batch count is 256-row ceil and overflow-safe at UINT64_MAX.");
+}
+
+void test_device_local_state_option() {
+    Dflash2Config cfg = published_config();
+    Dflash2BufferPlanOptions opts;
+    opts.max_tap_rows = 1024;
+    // The default plan is untouched by the new option existing.
+    Dflash2BufferPlan mapped;
+    std::string err;
+    CHECK(dflash2_buffer_plan(cfg, opts, mapped, err));
+    CHECK(!Dflash2BufferPlanOptions{}.seq_probs_device_local);
+
+    opts.seq_probs_device_local = true;
+    Dflash2BufferPlan device_local;
+    if (!dflash2_buffer_plan(cfg, opts, device_local, err)) {
+        std::fprintf(stderr, "FAIL buffer plan rejected the device-local option: %s\n", err.c_str());
+        ++g_failures;
+        return;
+    }
+    // The same shape, only the two state entries and the buckets move: 64 + 60 bytes.
+    CHECK(device_local.entries.size() == mapped.entries.size());
+    CHECK(device_local.entries.size() == 38ULL);
+    CHECK(device_local.span.layers == mapped.span.layers);
+    CHECK(device_local.head_vocab == mapped.head_vocab);
+    CHECK(device_local.chunks == mapped.chunks);
+    CHECK(device_local.max_tap_rows == mapped.max_tap_rows);
+    CHECK(device_local.total_bytes == mapped.total_bytes);
+    CHECK(device_local.draft_owned_device_bytes == 181732732ULL);
+    CHECK(device_local.draft_owned_host_bytes == 98368ULL);
+    CHECK(device_local.target_borrowed_bytes == mapped.target_borrowed_bytes);
+    CHECK(device_local.total_bytes == device_local.draft_owned_device_bytes +
+                                          device_local.draft_owned_host_bytes +
+                                          device_local.target_borrowed_bytes);
+
+    const Dflash2BufferEntry* seq = find_entry(device_local, "seq");
+    const Dflash2BufferEntry* probs = find_entry(device_local, "probs");
+    const Dflash2BufferEntry* ids = find_entry(device_local, "ids");
+    const Dflash2BufferEntry* staged_host = find_entry(device_local, "emb_rows_host");
+    CHECK(seq != nullptr && probs != nullptr && ids != nullptr && staged_host != nullptr);
+    if (seq && probs) {
+        CHECK(seq->ownership == Dflash2BufferOwnership::DraftDevice);
+        CHECK(probs->ownership == Dflash2BufferOwnership::DraftDevice);
+        CHECK(seq->bytes == 64ULL);
+        CHECK(probs->bytes == 60ULL);
+        // The access minimum is the caller's, not the allocation's: 4 bytes either way, while the
+        // device allocation asks for the 256 the plan uses for every device entry.
+        CHECK(seq->min_alignment_bytes == 4ULL);
+        CHECK(probs->min_alignment_bytes == 4ULL);
+        CHECK(seq->allocation_alignment_bytes == nc_dflash2_buffer_device_alignment_bytes);
+        CHECK(probs->allocation_alignment_bytes == nc_dflash2_buffer_device_alignment_bytes);
+        CHECK(seq->category == Dflash2BufferCategory::HostState);
+        CHECK(probs->category == Dflash2BufferCategory::HostState);
+        CHECK(seq->lifetime == Dflash2BufferLifetime::DraftObject);
+        CHECK(probs->lifetime == Dflash2BufferLifetime::DraftObject);
+        CHECK(device_local.max_tap_absorb_batches == mapped.max_tap_absorb_batches);
+    }
+    // ids stays the mapped entry, so the mapped allocation path is still exercised.
+    if (ids) {
+        CHECK(ids->ownership == Dflash2BufferOwnership::DraftHostMapped);
+        CHECK(ids->allocation_alignment_bytes == nc_dflash2_buffer_host_alignment_bytes);
+    }
+    if (staged_host) {
+        CHECK(staged_host->ownership == Dflash2BufferOwnership::DraftHostMapped);
+        CHECK(staged_host->bytes == 98304ULL);
+    }
+    // Every other entry is identical between the two plans, name for name and byte for byte.
+    for (size_t i = 0; i < mapped.entries.size(); ++i) {
+        const Dflash2BufferEntry& a = mapped.entries[i];
+        const Dflash2BufferEntry& b = device_local.entries[i];
+        CHECK(a.name == b.name);
+        CHECK(a.category == b.category);
+        CHECK(a.lifetime == b.lifetime);
+        CHECK(a.bytes == b.bytes);
+        if (a.name != "seq" && a.name != "probs") {
+            CHECK(a.ownership == b.ownership);
+            CHECK(a.min_alignment_bytes == b.min_alignment_bytes);
+            CHECK(a.allocation_alignment_bytes == b.allocation_alignment_bytes);
+        }
+    }
+    std::puts("[PASS 5/5] the device-local state option moves only seq/probs (64 + 60 bytes) to DraftDevice with 256-byte allocation alignment.");
 }
 
 void test_rejections_and_overflow() {
@@ -533,7 +613,7 @@ void test_rejections_and_overflow() {
         CHECK(e.find("overflow") != std::string::npos);
         check_unchanged(trial);
     }
-    std::puts("[PASS 4/4] mode/config rejections and tap-row/sum overflows fail closed without modifying the output.");
+    std::puts("[PASS 4/5] mode/config rejections and tap-row/sum overflows fail closed without modifying the output.");
 }
 
 } // namespace
@@ -543,6 +623,7 @@ int main() {
     test_engine_tmax_geometries();
     test_absorb_batching();
     test_rejections_and_overflow();
+    test_device_local_state_option();
     if (g_failures != 0) {
         std::fprintf(stderr, "FAIL: test_dflash2_buffers (%d failed checks)\n", g_failures);
         return 1;

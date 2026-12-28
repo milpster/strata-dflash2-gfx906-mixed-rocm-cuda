@@ -789,7 +789,7 @@ void test_happy_path_order_and_result() {
     for (size_t i = 1; i < dev.staged_ids.size(); ++i) CHECK(dev.staged_ids[i] == 999u);
     // One success drain, told which stream and plan it was draining.
     CHECK(dev.sync_stages.size() == 1 && dev.sync_stages[0] == "sync");
-    std::puts("[PASS 1/28] one ordered run: stage order, one completion, validated slots, published seq[0].");
+    std::puts("[PASS 1/29] one ordered run: stage order, one completion, validated slots, published seq[0].");
 }
 
 void test_host_mapped_alias_mode() {
@@ -817,7 +817,49 @@ void test_host_mapped_alias_mode() {
         CHECK(result.probs[i] == 0.25f);
     }
     CHECK(f.seq_host.get()[0] == (uint32_t)kPending);
-    std::puts("[PASS 7/28] the pinned host-mapped alias pair runs without a copy and reports its mode.");
+    std::puts("[PASS 7/29] the pinned host-mapped alias pair runs without a copy and reports its mode.");
+}
+
+void test_device_local_plan_ownership_is_not_read() {
+    // The step decides the mode from the addresses it is handed, never from the plan's seq/probs
+    // ownership. A plan built with the device-local option declares DraftDevice and the selector
+    // validator accepts it, and the step then runs the same copy-back path.
+    Fixture f = make_fixture();
+    Dflash2BufferPlanOptions plan_opts;
+    plan_opts.max_tap_rows = f.plan.max_tap_rows;
+    plan_opts.seq_probs_device_local = true;
+    Dflash2BufferPlan device_plan;
+    std::string plan_err;
+    CHECK(dflash2_buffer_plan(f.cfg, plan_opts, device_plan, plan_err));
+    for (size_t i = 0; i < device_plan.entries.size(); ++i) {
+        if (device_plan.entries[i].name == "seq")
+            CHECK(device_plan.entries[i].ownership == Dflash2BufferOwnership::DraftDevice);
+        if (device_plan.entries[i].name == "probs")
+            CHECK(device_plan.entries[i].ownership == Dflash2BufferOwnership::DraftDevice);
+    }
+    uint32_t floor = 0;
+    Dflash2RingState ring = committed_ring(f, kAnchor, floor);
+    Dflash2ComposeState compose;
+    FakeDevice dev;
+    dev.ring = &ring;
+    dev.compose_state = &compose;
+    Dflash2DraftStepRequest req = base_request(f);
+    req.plan = &device_plan;
+    Dflash2DraftStepResult result;
+    std::string err;
+    const bool ok = dflash2_draft_step(ring, compose, req, dev.device(), result, err);
+    CHECK(ok);
+    if (!ok) std::fprintf(stderr, "device-local plan step refused: %s\n", err.c_str());
+    CHECK(result.outcome == Dflash2DraftStepOutcome::Drafted);
+    CHECK(result.mapped_mode == Dflash2DraftStepMappedMode::DeviceLocalCopyBack);
+    CHECK(dev.publish_mode == Dflash2DraftStepMappedMode::DeviceLocalCopyBack);
+    CHECK(dev.acquire_mode == Dflash2DraftStepMappedMode::DeviceLocalCopyBack);
+    for (int i = 0; i < 15; ++i) {
+        CHECK(result.ids[i] == (uint32_t)(7000 + i));
+        CHECK(result.probs[i] == 0.25f);
+    }
+    CHECK(f.seq_host.get()[0] == (uint32_t)kPending);
+    std::puts("[PASS 29/29] a device-local plan runs the same copy-back path: the step reads the addresses, never the plan ownership.");
 }
 
 void test_mapped_mode_must_match_the_declared_pair() {
@@ -879,7 +921,7 @@ void test_mapped_mode_must_match_the_declared_pair() {
                             "is not the declared device buffer"));
         dev.ring = &ring;
     }
-    std::puts("[PASS 8/28] the declared mode must match the real host/device pair, and the selector must run on the device buffers.");
+    std::puts("[PASS 8/29] the declared mode must match the real host/device pair, and the selector must run on the device buffers.");
 }
 
 void test_success_from_a_rewritable_draft_residue() {
@@ -934,7 +976,7 @@ void test_success_from_a_rewritable_draft_residue() {
     for (int i = 0; i < 15; ++i) CHECK(result.ids[i] == (uint32_t)(7000 + i));
     CHECK(dev.park_calls == 0);
     CHECK(dev.sync_stages.size() == 1);
-    std::puts("[PASS 2/28] a full step starts from a rewritable draft residue and leaves a completed block with the residue cleared.");
+    std::puts("[PASS 2/29] a full step starts from a rewritable draft residue and leaves a completed block with the residue cleared.");
 }
 
 void test_plans_pin_row_one_and_the_6144_byte_offset() {
@@ -974,7 +1016,7 @@ void test_plans_pin_row_one_and_the_6144_byte_offset() {
     // The plan's stage count is the enum-derived value, not a magic 7.
     CHECK(dev.seen_device_stages == dflash2_draft_step_device_stage_count);
     CHECK(dev.seen_device_stages == (int)Dflash2DraftStepStage::Acquire);
-    std::puts("[PASS 3/28] the validated plans pin head/hproj row 1 at byte 6144 and the enum-derived device stage count.");
+    std::puts("[PASS 3/29] the validated plans pin head/hproj row 1 at byte 6144 and the enum-derived device stage count.");
 }
 
 void test_bad_slots_after_acquire_are_rejected_in_order() {
@@ -1023,7 +1065,7 @@ void test_bad_slots_after_acquire_are_rejected_in_order() {
         CHECK(err.find("probability outside [0, 1]") != std::string::npos);
         CHECK(!ring.draft_complete);
     }
-    std::puts("[PASS 4/28] bad slots are rejected only after the drain and the acquire, and never parked.");
+    std::puts("[PASS 4/29] bad slots are rejected only after the drain and the acquire, and never parked.");
 }
 
 void test_seq0_must_still_hold_the_pending_token() {
@@ -1092,7 +1134,7 @@ void test_seq0_must_still_hold_the_pending_token() {
     Dflash2DraftStepResult gresult;
     CHECK(dflash2_draft_step(gring, gcompose, greq, gdev.device(), gresult, err));
     CHECK(g.seq_host.get()[0] == (uint32_t)kPending);
-    std::puts("[PASS 5/28] seq[0] must still hold the pending token after the drain, or the block is abandoned.");
+    std::puts("[PASS 5/29] seq[0] must still hold the pending token after the drain, or the block is abandoned.");
 }
 
 void test_device_stage_count_and_stage_order_agree() {
@@ -1114,7 +1156,7 @@ void test_device_stage_count_and_stage_order_agree() {
     CHECK(dev.calls.front() == "stage_embed");
     for (size_t i = 1; i < dev.calls.size(); ++i)
         CHECK(dev.calls[i] == kStageOrder[i]);
-    std::puts("[PASS 6/28] the enum-derived device stage count matches the number of device callbacks a step makes.");
+    std::puts("[PASS 6/29] the enum-derived device stage count matches the number of device callbacks a step makes.");
 }
 
 void test_ring_ready_requires_a_finished_retained_prefill() {
@@ -1197,7 +1239,7 @@ void test_ring_ready_requires_a_finished_retained_prefill() {
         CHECK(ring.end == kAnchor + 3);
         CHECK(dflash2_draft_step_ring_ready(ring, ring.end, ring.end, err));
     }
-    std::puts("[PASS 9/28] only a finished retained prefill at anchor == cur_pos == end starts a block; a residue rewrite is admitted.");
+    std::puts("[PASS 9/29] only a finished retained prefill at anchor == cur_pos == end starts a block; a residue rewrite is admitted.");
 }
 
 void test_bounds_and_modes() {
@@ -1307,7 +1349,7 @@ void test_bounds_and_modes() {
                             "would run past the 32-bit position space"));
         dev.ring = &ring;
     }
-    std::puts("[PASS 10/28] the draft bound is 1..15 and max_chunk - 1; out-of-range counts and positions are refused by value.");
+    std::puts("[PASS 10/29] the draft bound is 1..15 and max_chunk - 1; out-of-range counts and positions are refused by value.");
 }
 
 void test_device_stream_and_handle_facts() {
@@ -1351,7 +1393,7 @@ void test_device_stream_and_handle_facts() {
         CHECK(expect_reject("plan sized for another chunk", f, ring, compose, req, dev,
                             "the buffer plan is sized for max_chunk"));
     }
-    std::puts("[PASS 11/28] device, stream and handle must be one device and the session's own; the plan must match max_chunk.");
+    std::puts("[PASS 11/29] device, stream and handle must be one device and the session's own; the plan must match max_chunk.");
 }
 
 void test_staging_and_mapped_bounds() {
@@ -1445,7 +1487,7 @@ void test_staging_and_mapped_bounds() {
                       m.probs_device = reinterpret_cast<float*>(m.seq_device);
                   },
                   "the mapped seq device buffer and probs device buffer overlap");
-    std::puts("[PASS 12/28] the staged extents are exactly 98304 bytes and the mapped views exactly 64/60 bytes at 4-byte alignment.");
+    std::puts("[PASS 12/29] the staged extents are exactly 98304 bytes and the mapped views exactly 64/60 bytes at 4-byte alignment.");
 }
 
 void test_cross_stage_identity_is_one_pipeline() {
@@ -1497,7 +1539,7 @@ void test_cross_stage_identity_is_one_pipeline() {
     reject("missing views",
            [](Fixture& x) { x.views.codebooks = nullptr; },
            "the selector codebook view is required");
-    std::puts("[PASS 13/28] the four stage views must describe one pipeline, not four unrelated buffer sets.");
+    std::puts("[PASS 13/29] the four stage views must describe one pipeline, not four unrelated buffer sets.");
 }
 
 void test_each_stage_failure_poisons_and_never_exposes_output() {
@@ -1571,7 +1613,7 @@ void test_each_stage_failure_poisons_and_never_exposes_output() {
         CHECK(dev.park_calls == 0);
         CHECK(same_result(result, sentinel_result()));
     }
-    std::puts("[PASS 14/28] each device-stage failure poisons the ring, drains once and never exposes a partial result.");
+    std::puts("[PASS 14/29] each device-stage failure poisons the ring, drains once and never exposes a partial result.");
 }
 
 void test_exceptions_at_each_boundary() {
@@ -1621,7 +1663,7 @@ void test_exceptions_at_each_boundary() {
             CHECK(dev.park_calls == 0);
         }
     }
-    std::puts("[PASS 15/28] a throwing callback at every boundary aborts the block without exposing output.");
+    std::puts("[PASS 15/29] a throwing callback at every boundary aborts the block without exposing output.");
 }
 
 void test_uncertain_drain_parks_the_caller() {
@@ -1679,7 +1721,7 @@ void test_uncertain_drain_parks_the_caller() {
         CHECK(ring.phase == Dflash2RingPhase::Poisoned);
         CHECK(same_result(result, sentinel_result()));
     }
-    std::puts("[PASS 16/28] an uncertain drain parks the caller through the mandatory callback and never reports a plain failure.");
+    std::puts("[PASS 16/29] an uncertain drain parks the caller through the mandatory callback and never reports a plain failure.");
 }
 
 void test_failing_final_drain_is_parked_not_retried() {
@@ -1702,7 +1744,7 @@ void test_failing_final_drain_is_parked_not_retried() {
     CHECK(dev.park_stage == "sync");
     CHECK(ring.phase == Dflash2RingPhase::Poisoned);
     CHECK(same_result(result, sentinel_result()));
-    std::puts("[PASS 17/28] a failing final drain parks once and is never retried.");
+    std::puts("[PASS 17/29] a failing final drain parks once and is never retried.");
 }
 
 void test_output_validation_refuses_partial_or_out_of_range_slots() {
@@ -1755,7 +1797,7 @@ void test_output_validation_refuses_partial_or_out_of_range_slots() {
         CHECK(err.find("probability outside [0, 1]") != std::string::npos);
         CHECK(same_result(result, sentinel_result()));
     }
-    std::puts("[PASS 18/28] all 15 slots are validated before exposure; the exhausted marker, an out-of-vocabulary id and a bad probability each abandon the block.");
+    std::puts("[PASS 18/29] all 15 slots are validated before exposure; the exhausted marker, an out-of-vocabulary id and a bad probability each abandon the block.");
 }
 
 void test_pending_token_and_mask_policy() {
@@ -1789,7 +1831,7 @@ void test_pending_token_and_mask_policy() {
                             "unsupported mask token id"));
         dev.ring = &ring;
     }
-    std::puts("[PASS 19/28] the pending token must be a real row and the mask id stays the pinned 999.");
+    std::puts("[PASS 19/29] the pending token must be a real row and the mask id stays the pinned 999.");
 }
 
 void test_embed_table_view_is_required_and_checked() {
@@ -1956,7 +1998,7 @@ void test_embed_table_view_is_required_and_checked() {
         CHECK(dflash2_draft_step(local_ring, local_compose, req, local_dev.device(), result, err));
         CHECK(result.outcome == Dflash2DraftStepOutcome::Drafted);
     }
-    std::puts("[PASS 20/28] the embed table view is required, its geometry and row extent are checked, a non-BF16 table needs the declared F32 scratch, and the gather's three overlap checks are enforced.");
+    std::puts("[PASS 20/29] the embed table view is required, its geometry and row extent are checked, a non-BF16 table needs the declared F32 scratch, and the gather's three overlap checks are enforced.");
 }
 
 void test_compose_state_must_be_idle() {
@@ -1980,7 +2022,7 @@ void test_compose_state_must_be_idle() {
     Dflash2DraftStepRequest req2 = base_request(f);
     CHECK(expect_reject("compose poisoned", f, ring, poisoned, req2, dev2,
                         "the compose state is not idle"));
-    std::puts("[PASS 21/28] a launched or poisoned compose state refuses a new block until the caller rebuilds.");
+    std::puts("[PASS 21/29] a launched or poisoned compose state refuses a new block until the caller rebuilds.");
 }
 
 void test_incomplete_device_seam_is_refused_before_anything_runs() {
@@ -2022,7 +2064,7 @@ void test_incomplete_device_seam_is_refused_before_anything_runs() {
         CHECK(same_result(result, sentinel_result()));
         CHECK(dev.calls.empty());
     }
-    std::puts("[PASS 22/28] an incomplete seam or a null context is refused up front: no partial run and no dispatch without state.");
+    std::puts("[PASS 22/29] an incomplete seam or a null context is refused up front: no partial run and no dispatch without state.");
 }
 
 void test_second_step_needs_a_verify_in_between() {
@@ -2048,7 +2090,7 @@ void test_second_step_needs_a_verify_in_between() {
     CHECK(err.find("rewritable draft residue") != std::string::npos);
     CHECK(same_result(second, sentinel_result()));
     CHECK(dev.calls.empty());
-    std::puts("[PASS 23/28] a completed block is never drafted twice; verify must come first.");
+    std::puts("[PASS 23/29] a completed block is never drafted twice; verify must come first.");
 }
 
 void test_legacy_verify_cap_is_five() {
@@ -2076,7 +2118,7 @@ void test_legacy_verify_cap_is_five() {
     CHECK(nc_max_verify_drafts_live == 5);
     CHECK(nc_max_verify_drafts(15, kMaxChunk, 5) == 5);
     CHECK(nc_max_verify_drafts(15, kMaxChunk) == 5);
-    std::puts("[PASS 24/28] N in 1..15 produces 15 slots while verify_slots stays at the legacy cap of 5.");
+    std::puts("[PASS 24/29] N in 1..15 produces 15 slots while verify_slots stays at the legacy cap of 5.");
 }
 
 void test_result_layout_and_abandoned_helper() {
@@ -2109,7 +2151,7 @@ void test_result_layout_and_abandoned_helper() {
         CHECK(!same_result(alias, copy_back));
         CHECK(same_result(alias, sentinel_result()));
     }
-    std::puts("[PASS 25/28] the result layout is pinned and abandoned is distinct from a verified zero.");
+    std::puts("[PASS 25/29] the result layout is pinned and abandoned is distinct from a verified zero.");
 }
 
 void test_failed_step_leaves_the_mapped_host_views_untouched() {
@@ -2133,7 +2175,7 @@ void test_failed_step_leaves_the_mapped_host_views_untouched() {
     // The failure is before the publish, so no slot and no probability changed.
     CHECK(std::memcmp(seq_before + 1, f.seq_host.get() + 1, sizeof(uint32_t) * 15) == 0);
     CHECK(std::memcmp(probs_before, f.probs_host.get(), sizeof probs_before) == 0);
-    std::puts("[PASS 26/28] a failed step never writes a slot or a probability into the host views.");
+    std::puts("[PASS 26/29] a failed step never writes a slot or a probability into the host views.");
 }
 
 void test_staging_fills_the_exact_rows() {
@@ -2154,7 +2196,7 @@ void test_staging_fills_the_exact_rows() {
     CHECK(f.seq_host.get()[0] == (uint32_t)kPending);
     CHECK(f.seq_host.get()[15] == 7014u);
     CHECK(f.probs_host.get()[14] == 0.25f);
-    std::puts("[PASS 27/28] staging fills all 16 rows, publish writes seq[0] and the walk fills the 15 slots.");
+    std::puts("[PASS 27/29] staging fills all 16 rows, publish writes seq[0] and the walk fills the 15 slots.");
 }
 
 void test_acquisition_failure_is_a_known_poison() {
@@ -2192,7 +2234,7 @@ void test_acquisition_failure_is_a_known_poison() {
     CHECK(gdev.park_calls == 0);
     CHECK(gring.phase == Dflash2RingPhase::Poisoned);
     CHECK(same_result(gresult, sentinel_result()));
-    std::puts("[PASS 28/28] a failed or throwing acquire is a known poison: neither parks, and neither exposes output.");
+    std::puts("[PASS 28/29] a failed or throwing acquire is a known poison: neither parks, and neither exposes output.");
 }
 
 }  // namespace
@@ -2220,6 +2262,7 @@ int main() {
     test_embed_table_view_is_required_and_checked();
     test_compose_state_must_be_idle();
     test_incomplete_device_seam_is_refused_before_anything_runs();
+    test_device_local_plan_ownership_is_not_read();
     test_second_step_needs_a_verify_in_between();
     test_legacy_verify_cap_is_five();
     test_result_layout_and_abandoned_helper();

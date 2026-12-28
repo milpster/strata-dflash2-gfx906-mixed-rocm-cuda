@@ -42,6 +42,10 @@
 //     mapped state bound to compute pipelines (ids, seq, probs) and the staging
 //     image the gather writes (emb_rows_host). They must be device-visible with
 //     the pinned flush/invalidate discipline; they persist with the draft.
+//     Exception: Dflash2BufferPlanOptions::seq_probs_device_local plans seq and
+//     probs as DraftDevice instead, so a caller that copies across explicitly
+//     (the draft probe) needs no mapped-visibility property for them. ids and
+//     emb_rows_host stay mapped in both shapes.
 //   - TargetTapRing is owned by the target (target load to unload) and borrowed
 //     by the draft absorb path. Per nc_dflash2_taps.hpp it is valid only for the
 //     immediately consumed single-chunk forward and is stale after reset/reuse/
@@ -133,6 +137,11 @@ struct Dflash2BufferPlanOptions {
     bool tree_mode = false;
     bool kv_snapshots = false;
     bool use_shortlist = false;
+    // Opt-in: plan the seq and probs state as ordinary device buffers instead of mapped host
+    // buffers. The draft probe then publishes seq[0] with a host-to-device copy and copies the
+    // results back into its own host staging, so no mapped-visibility property is assumed.
+    // Default false keeps the published plan byte-identical.
+    bool seq_probs_device_local = false;
 };
 
 struct Dflash2BufferPlan {
@@ -321,6 +330,9 @@ inline bool dflash2_buffer_plan(const Dflash2Config& cfg, const Dflash2BufferPla
         if (!dflash2_buffer_detail::add_checked(p.total_bytes, bytes, next))
             return fail("total bytes overflow");
         p.total_bytes = next;
+        // The bucket follows the entry's ownership, so opts.seq_probs_device_local moves the 64
+        // and 60 state bytes from draft_owned_host_bytes to draft_owned_device_bytes with no
+        // separate accounting.
         uint64_t* bucket = own == Dflash2BufferOwnership::DraftDevice
             ? &p.draft_owned_device_bytes
             : own == Dflash2BufferOwnership::DraftHostMapped
@@ -452,14 +464,21 @@ inline bool dflash2_buffer_plan(const Dflash2Config& cfg, const Dflash2BufferPla
     if (!add_entry("ids", Dflash2BufferCategory::HostState, Dflash2BufferOwnership::DraftHostMapped,
                    Dflash2BufferLifetime::DraftObject, -1, e, 4, 4,
                    nc_dflash2_buffer_host_alignment_bytes)) return false;
+    // seq and probs are the two state buffers the draft step reads the walk's output from. They are
+    // the only entries opts.seq_probs_device_local can move to the device; ids stays mapped so the
+    // mapped allocation path is still exercised by the default plan.
+    const Dflash2BufferOwnership state_own = opts.seq_probs_device_local
+        ? Dflash2BufferOwnership::DraftDevice
+        : Dflash2BufferOwnership::DraftHostMapped;
+    const uint64_t state_align = opts.seq_probs_device_local
+        ? nc_dflash2_buffer_device_alignment_bytes
+        : nc_dflash2_buffer_host_alignment_bytes;
     if (!calc("seq", { draft_rows }, e)) return false;
-    if (!add_entry("seq", Dflash2BufferCategory::HostState, Dflash2BufferOwnership::DraftHostMapped,
-                   Dflash2BufferLifetime::DraftObject, -1, e, 4, 4,
-                   nc_dflash2_buffer_host_alignment_bytes)) return false;
+    if (!add_entry("seq", Dflash2BufferCategory::HostState, state_own,
+                   Dflash2BufferLifetime::DraftObject, -1, e, 4, 4, state_align)) return false;
     if (!calc("probs", { draft_slots }, e)) return false;
-    if (!add_entry("probs", Dflash2BufferCategory::HostState, Dflash2BufferOwnership::DraftHostMapped,
-                   Dflash2BufferLifetime::DraftObject, -1, e, 4, 4,
-                   nc_dflash2_buffer_host_alignment_bytes)) return false;
+    if (!add_entry("probs", Dflash2BufferCategory::HostState, state_own,
+                   Dflash2BufferLifetime::DraftObject, -1, e, 4, 4, state_align)) return false;
 
     // The host side of the draft step's staging image: 16 rows of 3072 BF16, exactly
     // nc_dflash2_draft_step_embed_bytes. It is a separate allocation from the device emb_rows

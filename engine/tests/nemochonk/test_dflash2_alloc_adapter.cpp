@@ -1030,6 +1030,72 @@ void test_lookup_only_returns_live_records() {
     CHECK(f.live_count() == 0);
 }
 
+void test_device_local_state_plan_keeps_ids_mapped() {
+    // The probe's opt-in moves seq and probs to device buffers. Every other entry keeps its own
+    // dispatch, so ids and emb_rows_host must still go through the mapped path.
+    Dflash2BufferPlan plan;
+    Dflash2BufferPlanOptions opts;
+    opts.max_tap_rows = 1024;
+    opts.seq_probs_device_local = true;
+    std::string err;
+    CHECK(dflash2_buffer_plan(published_config(), opts, plan, err));
+    FakeRuntime f;
+    std::vector<void*> streams{reinterpret_cast<void*>(0x10)};
+    Dflash2AllocAdapter a;
+    CHECK(dflash2_alloc_adapter_init(a, plan, f.ops(), 0, streams.data(), streams.size(), err));
+    CHECK(a.needs_mapped);
+    Dflash2BufferOwner owner;
+    CHECK(dflash2_owner_init(owner, capturing_facts(), plan, dflash2_alloc_adapter_hooks(a), err));
+    CHECK(dflash2_owner_acquire(owner, err));
+
+    const Dflash2AllocRecord* seq = dflash2_alloc_adapter_find(a, "seq");
+    const Dflash2AllocRecord* probs = dflash2_alloc_adapter_find(a, "probs");
+    const Dflash2AllocRecord* ids = dflash2_alloc_adapter_find(a, "ids");
+    const Dflash2AllocRecord* staged = dflash2_alloc_adapter_find(a, "emb_rows_host");
+    CHECK(seq != nullptr && probs != nullptr && ids != nullptr && staged != nullptr);
+    if (seq) {
+        CHECK(seq->kind == Dflash2AllocKind::Device);
+        CHECK(seq->bytes == 64ULL);
+        CHECK(seq->alignment == kDeviceAlignment);
+        // A device entry's device pointer is the allocation itself, with no alias resolution.
+        CHECK(seq->device_ptr == seq->host_ptr);
+        CHECK(!seq->coherent_established);
+    }
+    if (probs) {
+        CHECK(probs->kind == Dflash2AllocKind::Device);
+        CHECK(probs->bytes == 60ULL);
+        CHECK(probs->alignment == kDeviceAlignment);
+        CHECK(probs->device_ptr == probs->host_ptr);
+    }
+    if (ids) {
+        CHECK(ids->kind == Dflash2AllocKind::HostMapped);
+        CHECK(ids->bytes == 64ULL);
+        CHECK(ids->device_ptr != ids->host_ptr);
+    }
+    if (staged) {
+        CHECK(staged->kind == Dflash2AllocKind::HostMapped);
+        CHECK(staged->bytes == 98304ULL);
+    }
+    // No mapped allocation call happened for seq/probs: exactly one mapped allocation per mapped
+    // entry of the plan, and seq/probs are not among them.
+    size_t mapped_allocs = 0;
+    for (Dflash2AllocKind k : f.alloc_log) {
+        if (k == Dflash2AllocKind::HostMapped) ++mapped_allocs;
+    }
+    size_t mapped_entries = 0;
+    for (const Dflash2BufferEntry& e : plan.entries) {
+        if (e.ownership == Dflash2BufferOwnership::DraftHostMapped) ++mapped_entries;
+    }
+    CHECK(mapped_allocs == mapped_entries);
+    CHECK(mapped_entries == 2ULL);
+
+    // The free path matches: seq/probs release through free_device, ids through free_host, and
+    // nothing is left holding memory.
+    CHECK(dflash2_owner_release(owner, err));
+    CHECK(f.live_count() == 0);
+    f.free_all_live();
+}
+
 void test_device_only_plan_needs_only_device_ops() {
     FakeRuntime f;
     std::vector<void*> streams{reinterpret_cast<void*>(0x10)};
@@ -2202,6 +2268,7 @@ int main() {
         {"reinit is refused while holding records", test_reinit_is_refused_while_holding_records},
         {"lookup only returns live records", test_lookup_only_returns_live_records},
         {"device-only plan needs only device ops", test_device_only_plan_needs_only_device_ops},
+        {"device-local state plan keeps ids mapped", test_device_local_state_plan_keeps_ids_mapped},
         {"release identity prefers the live record", test_release_identity_prefers_the_live_record},
         {"tap ring and totals parity with the owner", test_tap_ring_and_totals_parity_with_the_owner},
         {"device mismatch is refused before allocating",

@@ -739,3 +739,96 @@ def test_rollback_descriptors_are_rebuilt_when_their_pointers_change() -> None:
     assert "g.rb_desc_sig = rb_sig;" in text                                        # published with the build
     assert "rb_desc_sig = 0;" in text                                               # released with the free
     assert text.count("rb_desc_sig") >= 4
+
+
+# --- --dflash2-draft-probe-device-state: the probe's device-local seq/probs plan -----------------------------
+# The flag shapes a probe and nothing else. It has no helper of its own (the argument helpers cannot carry it: the
+# bench check has no parameter for it, and the probe helper answers true without looking when no probe is present),
+# so its two refusals are explicit blocks in main and one parity block in load(). The pins below hold both the CLI
+# and the load refusal, and the plan the option produces is exercised in the C++ buffer/selector tests.
+
+DEVICE_STATE = "--dflash2-draft-probe-device-state"
+
+
+def test_the_device_state_flag_parses_beside_the_probe_and_takes_no_value() -> None:
+    text = MAIN.read_text(encoding="utf-8")
+    assert DEVICE_STATE in text
+    arm = text[text.index('else if (a == "--dflash2-draft-probe")'):
+               text.index('else if (a == "--pp")')]
+    # its own arm, after the probe's closing brace and before --pp, setting one field and consuming nothing
+    assert 'else if (a == "--dflash2-draft-probe-device-state") opts.dflash2_probe_device_state = true;' in arm
+    assert arm.index("--dflash2-draft-probe-device-state") > arm.index("opts.dflash2_draft_probe_count = probe_n;")
+    device_arm = arm[arm.index('else if (a == "--dflash2-draft-probe-device-state")'):]
+    assert "nx()" not in device_arm                     # no value
+    assert "parse_i32_safe" not in device_arm and "atoi" not in device_arm
+    assert "return 2;" not in device_arm                 # nothing to refuse while parsing
+
+
+def test_the_device_state_flag_is_refused_alone_and_with_bench() -> None:
+    text = MAIN.read_text(encoding="utf-8")
+    main_text = text[text.index("int main("):]
+    at = main_text.index("nc_dflash2_probe_bench_flags_ok(opts.dflash2_draft_probe")
+    block = main_text[at:main_text.index("if (do_info)", at)]
+    assert "opts.dflash2_probe_device_state && !opts.dflash2_draft_probe" in block
+    assert "opts.dflash2_probe_device_state && do_bench" in block
+    assert block.count("return 2;") >= 3                 # the two new refusals join the probe's own ones
+    # both come after the whole list is parsed, before --info, the tokenizer and any device work
+    assert main_text.index('a == "--dflash2-draft-probe-device-state"') < at
+    for later in ("run_info(", "tok.load_auto(", "eng.load("):
+        assert main_text.index(later) > at
+
+
+def test_the_device_state_flag_reaches_the_plan_only_through_a_plan_fact() -> None:
+    """The flag is not read at allocation time or at request time: it becomes a session plan fact, which the session
+    turns into the plan option. So the plan a session validated is the one source of truth, and the gate reads the
+    plan, never the flag."""
+    opts = HEADER_OPTS.read_text(encoding="utf-8")
+    assert "bool dflash2_probe_device_state = false;" in opts
+    assert opts.index("bool dflash2_draft_probe = false;") < opts.index("bool dflash2_probe_device_state = false;")
+    owner = (ROOT / "engine/include/strata/nemochonk/nc_dflash2_buffer_owner.hpp").read_text(encoding="utf-8")
+    facts = owner[owner.index("struct Dflash2OwnerFacts {"):]
+    facts = facts[:facts.index("};")]
+    assert "bool device_local_state = false;" in facts
+    session = (ROOT / "engine/src/nemochonk/nc_dflash2_session.hpp").read_text(encoding="utf-8")
+    assert "plan_opts.seq_probs_device_local = facts_in.device_local_state;" in session
+    engine = ENGINE_CU.read_text(encoding="utf-8")
+    assert "session_facts.device_local_state = opts_.dflash2_probe_device_state;" in engine
+    # the load-side parity refusal exists, before any device setup, and the message names the probe
+    gate = engine[engine.index("nc_tensorfold_draft_probe_flags_ok(opts.dflash2_draft_probe"):
+                  engine.index("if (!opts.dflash2_dir.empty()) {")]
+    assert "opts.dflash2_probe_device_state && !opts.dflash2_draft_probe" in gate
+    assert "return false;" in gate
+    assert engine.index("nc_tensorfold_draft_probe_flags_ok(opts.dflash2_draft_probe") < \
+        engine.index("impl_->gpus.resize(")
+
+
+def test_help_documents_the_device_state_flag_and_keeps_the_default() -> None:
+    usage = MAIN.read_text(encoding="utf-8")
+    usage = usage[usage.index("void print_usage"): usage.index("int run_serve")]
+    usage = usage.replace("\\n", " ").replace('"', " ")
+    usage = " ".join(usage.split())
+    help_block = usage[usage.index(DEVICE_STATE): usage.index("--mmproj PATH")]
+    assert "seq and probs" in help_block
+    assert "device buffers" in help_block
+    assert "copy" in help_block
+    assert "gfx906" in help_block and "ROCm 6.1" in help_block          # the stack it exists for
+    assert "flush or invalidate" in help_block                          # why the mapped plan refuses
+    assert "Exits 2" in help_block and "without " + PROBE + " N" in help_block
+    assert "--bench" in help_block
+    assert "Default: off" in help_block
+    assert "unchanged" in help_block or "Without this flag" in help_block
+
+
+def test_the_probe_header_says_which_mode_is_wired_after_the_option() -> None:
+    """The three headers that documented the old gap must now say what the option changes and what stays refused."""
+    wiring = (ROOT / "engine/include/strata/nemochonk/nc_dflash2_draft_probe_wiring.hpp").read_text(encoding="utf-8")
+    assert "seq_probs_device_local" in wiring
+    assert "seq_host_is_probe_staging" in wiring and "probs_host_is_probe_staging" in wiring
+    assert "seq_plan_ownership" in wiring and "probs_plan_ownership" in wiring
+    assert "HIP has no" in wiring and "flush or invalidate" in wiring
+    step = (ROOT / "engine/include/strata/nemochonk/nc_dflash2_draft_step.hpp").read_text(encoding="utf-8")
+    assert "seq_probs_device_local" in step
+    assert "plan-ownership gap" not in step                             # the gap is closed, not restated
+    selector = (ROOT / "engine/include/strata/nemochonk/nc_dflash2_selector_launch.hpp").read_text(encoding="utf-8")
+    assert "device_local_ok" in selector
+    assert "disagree on ownership" in selector

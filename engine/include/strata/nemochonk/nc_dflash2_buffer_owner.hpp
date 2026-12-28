@@ -215,6 +215,10 @@ struct Dflash2OwnerFacts {
     // compute device (the head GPU, where the tap ring sits) and a peer expert device is still refused.
     // Default false keeps the single-GPU rule for every existing caller.
     bool multi_gpu = false;
+    // Opt-in --dflash2-draft-probe-device-state: plan the seq and probs state entries device-local
+    // instead of mapped. A plan fact the session reads; ownership_lifetime_ok and plan_ok already
+    // accept DraftDevice for any entry. Default false keeps the published plan byte-identical.
+    bool device_local_state = false;
 };
 
 // The target's tap ring as it exists for one forward.

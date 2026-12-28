@@ -173,21 +173,15 @@
 //     memory. The publish and acquire callbacks own that work; this header owns their
 //     order and the mode they were told.
 //   - That the caller's buffer plan actually declares what device_local_copy_back needs.
-//     This is the forward-mode plan-ownership gap, stated here rather than papered over:
-//     the published plan declares the seq and probs entries as
+//     The published plan declares the seq and probs entries as
 //     Dflash2BufferOwnership::DraftHostMapped (nc_dflash2_buffers.hpp, the "seq" and
-//     "probs" add_entry calls), and dflash2_selector_launch_args() refuses a plan whose
-//     seq/probs entries are not DraftHostMapped (nc_dflash2_selector_launch.hpp, the
-//     expected-entry table and its category/ownership comparison). So a
-//     device_local_copy_back step still runs against a plan that calls those entries
-//     host-mapped: the step's mapped mode describes the memory the caller actually
-//     passes, while the plan still describes the pinned host-mapped layout. The two
-//     agree today because copy-back is exercised with the published plan unchanged, and
-//     that is exactly what the tests do. A real device-local seq/probs allocation will
-//     need a plan that can declare a different ownership for these two entries, which is
-//     a change to the buffer plan and the selector launcher - not to this header. Until
-//     then this header accepts the mode, checks the addresses, and does not claim the
-//     plan agrees.
+//     "probs" add_entry calls), and Dflash2BufferPlanOptions::seq_probs_device_local
+//     declares them DraftDevice instead. dflash2_selector_launch_args() accepts either,
+//     and only as a pair (nc_dflash2_selector_launch.hpp, the expected-entry table plus
+//     its pair-consistency rule). So the plan and the mode can now agree: with the option
+//     on the plan says DraftDevice, the selector writes real device buffers, and the
+//     caller's publish/acquire copies across. This header still accepts the mode and checks
+//     the addresses only; it does not read the plan's ownership for decision making.
 //   - Any numerical or bit parity with pinned TensorFold. The block, head, hproj and
 //     selector keep their own documented device differences, and the probs read out
 //     here are the device's.

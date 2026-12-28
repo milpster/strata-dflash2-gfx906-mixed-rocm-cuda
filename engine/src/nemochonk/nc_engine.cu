@@ -3715,6 +3715,14 @@ struct Dflash2DraftStepCtx {
     // for a BF16 table, which is the only case the gather does not need it in.
     std::vector<float> embed_scratch;
     float inv_t = 1.0f;
+    // The copy-back targets when the plan declares seq and probs device-local: ordinary host
+    // memory the acquire stage copies into, so no mapped-visibility property is assumed. Allocated
+    // once per probe call so the acquire stage never allocates.
+    // Sized with parentheses: brace init would make a two-element vector, not 16 zeroed words.
+    std::vector<uint32_t> seq_host_staging =
+        std::vector<uint32_t>(static_cast<size_t>(nc_dflash2_probe_seq_bytes / sizeof(uint32_t)), 0u);
+    std::vector<float> probs_host_staging =
+        std::vector<float>(static_cast<size_t>(nc_dflash2_probe_probs_bytes / sizeof(float)), 0.0f);
 };
 
 bool nc_dflash2_probe_stage_embed(void* ctx, const Dflash2DraftStepCall& call, std::string& err) {
@@ -4047,17 +4055,44 @@ bool NcEngine::dflash2_draft_probe_step(int pending_token, Dflash2DraftStepResul
         rings[(size_t)i].v_ring = vs.ptr;
         rings[(size_t)i].v_ring_bytes = vs.bytes;
     }
-    // The mapped state: a missing slot is a refusal in the wiring gate, not a null to work around.
-    seq_slot.ptr = dflash2_owner_slot_ptr(session.owner, "seq", &seq_slot.bytes);
-    probs_slot.ptr = dflash2_owner_slot_ptr(session.owner, "probs", &probs_slot.bytes);
-
+    // The state buffers' plan shape, read from the plan the session validated (never from the
+    // flag). find_entry is the selector validator's own lookup, so the engine and the validator
+    // read one table.
     Dflash2ProbeMappedLookup mapped_lookup;
-    mapped_lookup.seq_host = static_cast<uint32_t*>(seq_slot.ptr);
-    mapped_lookup.seq_host_bytes = seq_slot.bytes;
-    mapped_lookup.probs_host = static_cast<float*>(probs_slot.ptr);
-    mapped_lookup.probs_host_bytes = probs_slot.bytes;
-    mapped_lookup.seq_host_found = seq_slot.ptr != nullptr;
-    mapped_lookup.probs_host_found = probs_slot.ptr != nullptr;
+    {
+        const Dflash2BufferEntry* seq_plan =
+            dflash2_selector_detail::find_entry(session.plan, "seq");
+        const Dflash2BufferEntry* probs_plan =
+            dflash2_selector_detail::find_entry(session.plan, "probs");
+        mapped_lookup.seq_plan_ownership = seq_plan ? seq_plan->ownership
+                                                    : Dflash2BufferOwnership::DraftHostMapped;
+        mapped_lookup.probs_plan_ownership = probs_plan ? probs_plan->ownership
+                                                        : Dflash2BufferOwnership::DraftHostMapped;
+    }
+
+    // The host side of the pair: the probe's own staging for a device-local plan, the owner slot
+    // otherwise. A device-local plan's owner slot holds the device pointer, so using it here would
+    // re-create the host/device identity the wiring gate refuses. A missing slot is a refusal in
+    // the gate, not a null to work around.
+    if (mapped_lookup.both_state_entries_device_local()) {
+        mapped_lookup.seq_host = ctx.seq_host_staging.data();
+        mapped_lookup.seq_host_bytes = static_cast<uint64_t>(ctx.seq_host_staging.size()) *
+                                      sizeof(uint32_t);
+        mapped_lookup.probs_host = ctx.probs_host_staging.data();
+        mapped_lookup.probs_host_bytes = static_cast<uint64_t>(ctx.probs_host_staging.size()) *
+                                        sizeof(float);
+        mapped_lookup.seq_host_is_probe_staging = true;
+        mapped_lookup.probs_host_is_probe_staging = true;
+    } else {
+        seq_slot.ptr = dflash2_owner_slot_ptr(session.owner, "seq", &seq_slot.bytes);
+        probs_slot.ptr = dflash2_owner_slot_ptr(session.owner, "probs", &probs_slot.bytes);
+        mapped_lookup.seq_host = static_cast<uint32_t*>(seq_slot.ptr);
+        mapped_lookup.seq_host_bytes = seq_slot.bytes;
+        mapped_lookup.probs_host = static_cast<float*>(probs_slot.ptr);
+        mapped_lookup.probs_host_bytes = probs_slot.bytes;
+    }
+    mapped_lookup.seq_host_found = mapped_lookup.seq_host != nullptr;
+    mapped_lookup.probs_host_found = mapped_lookup.probs_host != nullptr;
     {
         const Dflash2AllocRecord* seq_rec = dflash2_alloc_adapter_find(session.adapter, "seq");
         if (seq_rec != nullptr && seq_rec->device_ptr != nullptr) {
@@ -4148,8 +4183,8 @@ bool NcEngine::dflash2_draft_probe_step(int pending_token, Dflash2DraftStepResul
     selector.hid = hid.ptr;
     selector.hid_bytes = hid.bytes;
     // The selector runs on the declared device buffers; in copy-back mode those are the real
-    // device allocations, not the host views. The plan still describes the pinned host-mapped
-    // layout, which is the documented plan-ownership gap in nc_dflash2_draft_step.hpp.
+    // device allocations, not the host views. The plan agrees: with the device-state opt-in it
+    // declares seq and probs DraftDevice, and without it both are the pinned mapped entries.
     selector.seq = mapped_lookup.seq_device;
     selector.seq_bytes = nc_dflash2_probe_seq_bytes;
     selector.probs = mapped_lookup.probs_device;
@@ -4423,6 +4458,13 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
                                                 opts.dflash2_dir, opts.load_mtp, opts.lookup_min_match,
                                                 opts.dump_taps_dir, probe_err)) {
             err = probe_err;
+            return false;
+        }
+        // The device-state opt-in only shapes a probe, and a caller that fills NcEngineOpts directly
+        // never passed main's argument block. Same parity rule, refused here so it cannot reach a load.
+        if (opts.dflash2_probe_device_state && !opts.dflash2_draft_probe) {
+            err = "--dflash2-draft-probe-device-state needs --dflash2-draft-probe N: it only shapes the "
+                  "probe's seq/probs plan, so on its own it would change nothing";
             return false;
         }
     }
@@ -5219,6 +5261,9 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             session_facts.target_blocks = cfg_.num_blocks();
             session_facts.target_hidden = cfg_.dim;
             session_facts.observed_max_tap_rows = (uint64_t)opts_.max_chunk;
+            // The probe's device-state opt-in reaches the plan only through this plan fact; the
+            // session turns it into Dflash2BufferPlanOptions::seq_probs_device_local.
+            session_facts.device_local_state = opts_.dflash2_probe_device_state;
             void* const session_streams[2] = {reinterpret_cast<void*>(target_g.stream),
                                               reinterpret_cast<void*>(target_g.copy_stream)};
             // Checked by hand rather than with NC_CUDA_CHECK: that macro returns straight out of

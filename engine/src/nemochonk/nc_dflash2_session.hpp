@@ -389,6 +389,7 @@ inline bool Dflash2DraftSession::init(const Dflash2Config& cfg_in,
 
     Dflash2BufferPlanOptions plan_opts;
     plan_opts.max_tap_rows = facts_in.observed_max_tap_rows;
+    plan_opts.seq_probs_device_local = facts_in.device_local_state;
     Dflash2BufferPlan built;
     if (!dflash2_buffer_plan(cfg_in, plan_opts, built, err)) return false;
 

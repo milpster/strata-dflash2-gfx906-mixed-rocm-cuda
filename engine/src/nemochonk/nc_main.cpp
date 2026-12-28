@@ -184,6 +184,18 @@ void print_usage() {
         "                         clamped, so it is a load error and the run exits 1, not 2.  Needs\n"
         "                         --tensorfold-weights DIR.\n"
         "                         Default: off\n"
+        "  --dflash2-draft-probe-device-state\n"
+        "                         Opt-in, beside --dflash2-draft-probe N: plan the probe's seq and probs state as\n"
+        "                         ordinary device buffers and copy the walk's 16 ids and 15 probabilities back into\n"
+        "                         the probe's own host memory.  This is the shape that works where the mapped\n"
+        "                         host buffers resolve to their own device alias (Radeon gfx906 on ROCm 6.1), which\n"
+        "                         the probe refuses by name because HIP has no mapped-range flush or invalidate.\n"
+        "                         It moves 124 bytes: the two state buffers become device allocations of 64 and\n"
+        "                         60 bytes instead of mapped host ones.\n"
+        "                         Exits 2 without --dflash2-draft-probe N, and with --bench (the bench prints its\n"
+        "                         own table and would neither draft nor report).  Without this flag the probe's plan\n"
+        "                         and its refusals are unchanged.\n"
+        "                         Default: off\n"
         "  --mmproj PATH          Pixtral GGUF vision projector (mmproj-q8_0.gguf)\n"
         "  --image PATH           Image file to attach to --chat (requires --mmproj)\n"
         "  --lookup N             N-gram / suffix lookup min match (0 = off, 3 = recommended)\n"
@@ -941,6 +953,7 @@ int main(int argc, char** argv) {
             opts.dflash2_draft_probe = true;
             opts.dflash2_draft_probe_count = probe_n;
         }
+        else if (a == "--dflash2-draft-probe-device-state") opts.dflash2_probe_device_state = true;
         else if (a == "--pp") pp_csv = nx();
         else if (a == "--tg") bench_tg = std::atoi(nx().c_str());
         else if (a == "--repeats") bench_repeats = std::atoi(nx().c_str());
@@ -979,6 +992,20 @@ int main(int argc, char** argv) {
         // report, so the run would measure nothing. Refused before the tokenizer and any device work.
         if (!nc_dflash2_probe_bench_flags_ok(opts.dflash2_draft_probe, do_bench, probe_err)) {
             std::fprintf(stderr, "ERROR: %s\n", probe_err.c_str());
+            return 2;
+        }
+        // The device-state opt-in shapes the probe and nothing else, so it is refused on its own and
+        // beside --bench, the same two conflicts the probe itself has. Both are argument errors. The
+        // bench arm is a backstop: a run with the probe also fails the probe's own bench check just
+        // above, and one without it fails the parity check below first, so no combination runs.
+        if (opts.dflash2_probe_device_state && !opts.dflash2_draft_probe) {
+            std::fprintf(stderr, "ERROR: --dflash2-draft-probe-device-state needs --dflash2-draft-probe N: "
+                                 "it only shapes the probe's seq/probs plan\n");
+            return 2;
+        }
+        if (opts.dflash2_probe_device_state && do_bench) {
+            std::fprintf(stderr, "ERROR: --dflash2-draft-probe-device-state cannot be combined with --bench: "
+                                 "a bench run neither drafts nor reports\n");
             return 2;
         }
         // --dflash2-multi-gpu needs a capture to spread. Judged here, after the whole list is parsed,

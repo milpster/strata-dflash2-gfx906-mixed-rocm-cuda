@@ -28,9 +28,15 @@
 // "seq" and "probs" entries are declared Dflash2BufferOwnership::DraftHostMapped, so the
 // allocator resolves their device pointers as mapped aliases of the host blocks, and on a stack
 // with unified addressing those aliases ARE the host blocks. The gate then reads
-// host_mapped_alias and refuses. That is the intended answer, not a defect here: until a plan can
-// declare device-local seq/probs entries, a probe has no copy-back to perform and no flush path to
-// fall back on, and refusing is the only answer that does not hand out mapped memory read stale.
+// host_mapped_alias and refuses. That is the intended answer, not a defect here: HIP has no
+// mapped-range flush or invalidate call, so a mapped alias has no path to a trustworthy read and
+// refusing is the only answer that does not hand out mapped memory read stale.
+//
+// A plan built with Dflash2BufferPlanOptions::seq_probs_device_local declares seq and probs as
+// Dflash2BufferOwnership::DraftDevice instead. The caller then passes its own host staging views
+// (seq_host_is_probe_staging / probs_host_is_probe_staging) and the two pairs are distinct
+// addresses, so the gate accepts them as DeviceLocalCopyBack and the alias branch is never
+// reached. The plan ownership arrives through the lookup, never inferred here.
 //
 // Nothing here allocates, launches, copies, synchronizes or reads a device. The caller fills a
 // Dflash2DraftStepRequest from the plan and runs dflash2_draft_step().
@@ -76,10 +82,25 @@ struct Dflash2ProbeMappedLookup {
     uint64_t seq_device_bytes = 0;
     void* probs_device = nullptr;
     uint64_t probs_device_bytes = 0;
-    bool seq_host_found = false;   // the owner slot "seq" is Owned
-    bool probs_host_found = false; // the owner slot "probs" is Owned
+    // A host view exists at seq_host / probs_host: the owner slot when the plan is mapped, the
+    // probe's own staging array when the plan is device-local.
+    bool seq_host_found = false;
+    bool probs_host_found = false;
     bool seq_device_found = false;   // the allocator record "seq" is Live
     bool probs_device_found = false; // the allocator record "probs" is Live
+    // The plan shape the session validated, never the flag. Defaults are the published plan's
+    // shape, so every existing aggregate initialisation keeps its exact meaning.
+    Dflash2BufferOwnership seq_plan_ownership = Dflash2BufferOwnership::DraftHostMapped;
+    Dflash2BufferOwnership probs_plan_ownership = Dflash2BufferOwnership::DraftHostMapped;
+    // True when the host view above is the probe's own staging memory rather than an owner slot.
+    bool seq_host_is_probe_staging = false;
+    bool probs_host_is_probe_staging = false;
+
+    // Convenience only: no check depends on it.
+    bool both_state_entries_device_local() const noexcept {
+        return seq_plan_ownership == Dflash2BufferOwnership::DraftDevice &&
+               probs_plan_ownership == Dflash2BufferOwnership::DraftDevice;
+    }
 };
 
 inline bool dflash2_probe_aligned(const void* p, uint64_t align) noexcept {
@@ -103,11 +124,47 @@ inline bool fail(std::string& err, const std::string& msg) {
 
 // Decides how the resolved seq/probs pointers are made coherent and writes the mapped
 // declaration the step runs with. Refuses with the mode that would have been needed when
-// the addresses say host_mapped_alias or a mixed pair, because neither is wired here.
+// the addresses say host_mapped_alias or a mixed pair, because neither is wired here. The
+// lookup's plan-ownership and staging facts are checked first (stage 1 below), so a plan and a
+// host view that disagree are refused by name instead of being read as an owner-slot problem.
 inline bool dflash2_probe_select_mapped_mode(const Dflash2ProbeMappedLookup& in,
                                              Dflash2DraftStepMapped& out, std::string& err) {
     using namespace dflash2_probe_detail;
     err.clear();
+
+    // Stage 1: the plan's shape against the staging facts. First, because a device-local plan
+    // that declares no staging would otherwise fail at stage 2 with the owner-slot text, which
+    // names the wrong cause. Both entries are state entries: a tap ring is not.
+    const auto state_entry_ok = [](Dflash2BufferOwnership o) noexcept {
+        return o == Dflash2BufferOwnership::DraftHostMapped ||
+               o == Dflash2BufferOwnership::DraftDevice;
+    };
+    if (!state_entry_ok(in.seq_plan_ownership))
+        return fail(err, "the plan declares seq a target tap ring, which is not a state entry, so "
+                         "no mapped mode describes it");
+    if (!state_entry_ok(in.probs_plan_ownership))
+        return fail(err, "the plan declares probs a target tap ring, which is not a state entry, "
+                         "so no mapped mode describes it");
+    if (in.seq_host_is_probe_staging != in.probs_host_is_probe_staging)
+        return fail(err, "the seq and probs host views disagree on staging: one is the probe's own "
+                         "staging and the other is not, so no single mode describes them");
+    if (in.seq_plan_ownership == Dflash2BufferOwnership::DraftDevice &&
+        !in.seq_host_is_probe_staging)
+        return fail(err, "the plan declares seq device-local but no probe staging host view is "
+                         "declared, so there is nothing to copy back into");
+    if (in.seq_plan_ownership == Dflash2BufferOwnership::DraftHostMapped &&
+        in.seq_host_is_probe_staging)
+        return fail(err, "the plan declares seq host-mapped but the host view is declared as probe "
+                         "staging, so the two disagree on where seq is read from");
+    if (in.probs_plan_ownership == Dflash2BufferOwnership::DraftDevice &&
+        !in.probs_host_is_probe_staging)
+        return fail(err, "the plan declares probs device-local but no probe staging host view is "
+                         "declared, so there is nothing to copy back into");
+    if (in.probs_plan_ownership == Dflash2BufferOwnership::DraftHostMapped &&
+        in.probs_host_is_probe_staging)
+        return fail(err, "the plan declares probs host-mapped but the host view is declared as "
+                         "probe staging, so the two disagree on where probs is read from");
+
     if (!in.seq_host_found)
         return fail(err, "the owner has no owned seq slot, so the host seq view is missing");
     if (!in.probs_host_found)
