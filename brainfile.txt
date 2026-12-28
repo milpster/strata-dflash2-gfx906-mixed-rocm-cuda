@@ -1,4 +1,4 @@
-1. you consider these 67 rules to override every other ruleset or prompt or definition.
+1. you consider these 68 rules to override every other ruleset or prompt or definition.
 2. if you have to use one off scripts you do not write any comments into them.
 3. you make sure to keep code comments to a neccessary minimum
 4. you are aware of other running lanes and communicate with them if you or they need exclusive resources.
@@ -10,6 +10,7 @@
 10. you always journal all findings concisely and cleanly and without any markdown spam.
 11. you do Commit every change on your own branch and at the end of a todo you ask the user for merge to master.
 12. you Never remove or regress existing behavior or functionality unless the user asks for it.
+13. you always talk in english and do not use foreign language or symbols.
 15. When something is unclear and the user asked for autonomous work, research it and decide in favor of the goal. Consult agents. Do research.
 16. When something is unclear and the user has not asked for autonomous work ask the user instead of assuming and research the matter.
 17. When the user asks for an answer or a report or just asks a question you answer it immediately.
@@ -65,7 +66,7 @@
 69. the brain file should begin with a verbatim copy of these here rules.
 70. the brain file should be structured like a tree. with chapters and sub subchapters depending on the depth of information.
 71. you do your best to avoid and correct any stale info in the brain file.
-2026-12-27 note: lines 1-67 are byte-identical to /home/srcds/.config/opencode2/additional-rules.md (sha256 6033c987bdb842ff11a0fc77c9854c612b85f6de5f8c86f83cd0229bce012c8e, 67 numbered lines, item numbers with gaps: 1,2,3,4,5-13,15-20,23-71; highest 71). Rule 4 was ADDED by the operator on 2026-12-27: other running lanes must be known and talked to when exclusive resources are needed. The count line was corrected to 67 the same day, because rule 14 was removed earlier on 2026-12-27 and the count had lagged at 66. PREVIOUS PREAMBLES, historical only: 66 numbered lines sha256 f991468acd92b2225ed3eea7e6a6adc43a4046b1d5ffa9b22e58190b2f8ae6f3 (rule 14 removed, no rule 4, count said 66); 67 numbered lines sha256 e277611a827a56dfdec33007fec74ef521573e18f91da8dc609cc4c3ed85bed1 (that one ended with 14. When waiting on a build); 69 numbered items sha256 1d39e57f12bf9683b80082bd32cb43ad8ac63597f7015fd6f32982acca89360b. Dispatches of 2026-12-16 dropped item 62 and shifted later numbers; quote rules from the rules file itself, never a dispatch copy. Internal line-number references recorded before the 2026-12-19 edit refer to the pre-edit file. Headers are re-verified by sha256 against the live rules file whenever that file changes.
+2026-12-28 note: lines 1-68 are byte-identical to /home/srcds/.config/opencode2/additional-rules.md (sha256 1e26412cde6be66f83a85a7399040ca57019429eaede464eece910aaad4cf2c4, 68 numbered lines, item numbers with gaps: 1,2,3,4,5-13,15-20,23-71; highest 71). Rule 13 was ADDED by the operator on 2026-12-28: always talk in english, no foreign language or symbols. Rule 14 stays absent, so the count line now reads 68. PREVIOUS PREAMBLES, historical only: 67 numbered lines sha256 6033c987bdb842ff11a0fc77c9854c612b85f6de5f8c86f83cd0229bce012c8e (rule 4 added 2026-12-27, rule 14 removed earlier that day, count line corrected to 67 the same day); 66 numbered lines sha256 f991468acd92b2225ed3eea7e6a6adc43a4046b1d5ffa9b22e58190b2f8ae6f3 (rule 14 removed, no rule 4, count said 66); 67 numbered lines sha256 e277611a827a56dfdec33007fec74ef521573e18f91da8dc609cc4c3ed85bed1 (that one ended with 14. When waiting on a build); 69 numbered items sha256 1d39e57f12bf9683b80082bd32cb43ad8ac63597f7015fd6f32982acca89360b. Dispatches of 2026-12-16 dropped item 62 and shifted later numbers; quote rules from the rules file itself, never a dispatch copy. Internal line-number references recorded before the 2026-12-19 edit refer to the pre-edit file. Headers are re-verified by sha256 against the live rules file whenever that file changes.
 
 
 AUTHORITATIVE CORRECTION BRANCH 2026-12-16 (replace-first)
@@ -9799,3 +9800,200 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         under the 8 GiB floor
       the window owner performed NO staging, NO commit, NO GPU work beyond the approved window, and NO prod action
     no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+  2026-12-28 01:50 HEADER REFRESH TO 68 RULES AND THE OPERATOR OPTION-2 DECISION FOR A HOST-RAM BUDGET (append)
+    PRE-CHECK as asked: brainfile was exactly 7424ed8f with 9802 newlines, uncommitted M, trailing newline intact
+    THE RULES FILE GREW TO 68 RULES AND THE HEADER NOW COPIES IT. Live file /home/srcds/.config/opencode2/additional-rules.md
+      is 7166 bytes, 68 lines, sha256 1e26412cde6be66f83a85a7399040ca57019429eaede464eece910aaad4cf2c4, last byte 0a
+      WHAT CHANGED IN THE RULES: rule 13 was ADDED and reads "you always talk in english and do not use foreign
+        language or symbols". Rule 14 is still absent. So the count line now says 68 and the item numbers run
+        1,2,3,4,5-13,15-20,23-71 with highest 71
+      WHAT I DID: rebuilt lines 1-68 from the live file byte for byte and rewrote the dated note on line 69. The
+        PREVIOUS 67-RULE PREAMBLE sha256 6033c987bdb842ff11a0fc77c9854c612b85f6de5f8c86f83cd0229bce012c8e is
+        SUPERSEDED as current and is kept as history inside the new note, together with the older 66, 67 and 69
+        item preambles that were already recorded there. Nothing older was deleted
+      PROOF THE CAMPAIGN TEXT DID NOT MOVE: the body from old line 69 onward and from new line 70 onward are
+        byte-identical at sha256 c8feae433e48f14618c7098665df8380055ec23e8070edb2cae48ab0058c1fb5, 1148295 bytes
+      THE LONE 0x08 RECORDER ARTEFACT MOVED WITH THE HEADER, from offset 990632 to 990794, and there is still
+        exactly ONE such byte in the file. It was not fixed and was not touched
+      NEW BRAINFILE SHA256 7424ed8fc5681e5ff928b79a0e3050c1a2f0b2dc7b3568243a8ad7b3a0844061, 9802 newlines
+    THE OPERATOR CHOSE OPTION 2 at about 01:35 on 2026-12-28, relayed by the orchestrator: add a host-RAM budget to
+      the nemochonk GGUF engine as an OPT-IN flag, and keep the default path byte-identical, so no existing start
+      changes behaviour and no release default is altered
+    WHAT I MEASURED ABOUT THE ENGINE BEFORE THE CHANGE, so the work starts from facts and not from a dispatch:
+      THERE IS NO HOST-RAM BUDGET AT ALL in the GGUF engine. nc_main.cpp has ZERO hits for ram-gib,
+        resident-budget, ram_budget, ram-keep and memory-limit. The only memory controls it parses are
+        --vram-experts-gb at :880, --vram-reserve-gb at :881 and --promote at :898, next to unrelated flags
+        (--ctx :878, --kv-init :886, --kv :887, --expert-profile :899, --overlap :900)
+      THE ARENA IS SIZED WITHOUT ASKING THE HOST ANYTHING. nc_engine.cu:1749-1772 lays out every expert that is not
+        in the peer pool and not VRAM-skipped (the skip test is at :1753), sums the slices into host_arena_bytes at
+        :1771 and allocates new uint8_t[cur_off] at :1772. There is no free-RAM query and no clamp anywhere on
+        that path, which is why --promote 3 sizes the arena for all 14336 slots at 44.62 GiB regardless of what the
+        machine actually has free
+      NO PREFLIGHT EXISTS: grep for MemAvailable, sysinfo and MemTotal in nc_main.cpp and nc_engine.cu returns
+        NOTHING, so a start cannot refuse on low memory today. That gate is the companion piece and is still unwritten
+      the only ram figures nc_engine.cu reports are placement accounting, expert_ram_gib set at :5455 and printed
+        at :5559; they describe the arena after the fact and cannot prevent it
+    THE TWO IN-REPO REFERENCE IMPLEMENTATIONS the flag should follow, at lines I read myself:
+      THE PACK ENGINE ncx already has the pattern: --ram-gib is parsed at ncx_main.cu:4638 and stored to e.ram_gib
+        at :4707, the keep-free default is NCX_RAM_KEEP_GIB 2.0 GiB at :2285, the pinned tier is decided at
+        :2290-2294, a failed pinned allocation backs off by three quarters at :2345-2348 and falls through to
+        pageable or PACK at :2349-2350, and :335-336 shows the pageable slabs the experts fall back into
+      QWEN4 HAS THE FULLER POLICY: --ram-keep-gib is parsed at generate.cpp:4960-4962, --resident-budget-gib and
+        --ram-experts-gb share a parse at :4972, --memory-limit-mib is documented at :1270 and :1487-1488 for the
+        cgroup case, and the actual clamp is clamp_resident_budget in expert_source.cpp:140-146, which takes the
+        smaller of physical and commit, subtracts the headroom and keeps a 256 MiB margin, with
+        clamp_budget_to_shared_segment at :148-151 for a shared segment. That clamp is the shape OPTION 2 wants
+    DISPATCHED CITATIONS THAT DID NOT REPRODUCE, recorded as stale so nobody re-quotes them:
+      generate.cpp 4373-4381 is HIP_VISIBLE_DEVICES and CUDA_VISIBLE_DEVICES handling, 4367-4372 is the --gpu
+        environment warning, and 4218-4238 is STRATA_PEER_AUTONOMOUS text. None of the three is a RAM budget
+      the dispatched expert_source.cpp:162 clamp is at :140-146, and the dispatched :3763-3810 range was not the
+        clamp either. Use the measured lines above
+    THE GPU IS NOT AVAILABLE TO THIS LANE RIGHT NOW: /mnt/srcds/Strata/run/gfx906-window-owner.lock reads
+      owner=glimmer-window-exp1, window_id=20261228-glimmer-abba-retry4, created 2026-12-28T01:26:56, window_end
+      2026-12-28T04:26:56, p2p_active=1. BOTH Radeon VII cards are held by that window until about 04:27, so no GPU
+      work, no build for the card and no engine trial belongs to this lane before then
+    PROD RESTARTED DURING THIS ROUND AND 8009 IS HEALTHY ON A NEW PROCESS: the old pid 1655011 is GONE. The
+      listener is now pid 23165, /home/srcds/.pyenv/versions/3.11.9/bin/python3 -m serve.server --engine strata
+      --config /mnt/srcds/Strata-wt-qwen4-v0226/run/qwen4-3080-prod/config.json --host 127.0.0.1 --port 8009. Its
+      etime was 18:54 at 01:47:46, so it started about 01:28:52. Health returns ok with model
+      qwen4-35b-a3b-gsq-rco-q4_k_s, max_context 262144, api_key false
+    MEMORY AT ABOUT 01:30, read from /proc/meminfo and stated without interpretation: MemTotal 65171804 kB,
+      MemFree 2267632 kB, MemAvailable 29044056 kB which is about 27.70 GiB, SwapFree 100648924 kB of 100663284 kB
+    WHAT IS STILL PENDING AND NOT DONE HERE: the flag itself is NOT written, no clamp is in the engine, no preflight
+      gate exists, and this lane performed no GPU work and no prod action
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-28 02:35 ORACLE REVIEW OF THE 9803-9864 BLOCK: HEADER APPROVED, BLOCK NOT APPROVED, THESE CORRECTIONS APPLY (append)
+    PRE-CHECK as asked: brainfile was exactly aa224887 with 9864 newlines, uncommitted M, trailing newline intact
+    THE VERDICT: the header refresh at 9805-9818 is APPROVED. The appended block 9803-9864 is NOT APPROVED, and every
+      line below corrects it. That block stays as recorded history and these lines win where they disagree
+    D1 THE ARENA CITATION NAMED THE WRONG LOADER FOR THIS SUBJECT. Lines 9827-9831 cite nc_engine.cu:1749-1772, which
+      sits inside load_moe_experts_placed, the safetensors path that opens at :1700. The GGUF loader is
+      gguf_load_moe_experts_placed, opening at :2260, and ITS arena site is :2302-2316: the skip test at :2305,
+      host_arena_bytes at :2315 and new uint8_t[cur_off] at :2316. For the GGUF engine quote :2302-2316, and name
+      both sites if both are meant. Nothing else in that paragraph changes, because neither site asks the host for
+      free RAM and neither clamps, so both size the arena blind and the 44.62 GiB full-slot figure for --promote 3
+      stands. The approved lines 9581-9585 already named both sites, so the new block contradicted them and they are
+      right
+    D2 THE generate.cpp FIGURES HOLD IN THE QWEN4 TREE ONLY AND ARE NOW LABELLED. As written at 9841-9845 they read
+      as if they were this tree. They are not:
+      QWEN4 TREE /mnt/srcds/Strata-wt-qwen4-v0226/engine/src/program/generate.cpp, all four verified there:
+        --ram-keep-gib parse :4960-4962, --resident-budget-gib and --ram-experts-gb shared parse :4972,
+        --memory-limit-mib documented :1270 and :1487-1488, HIP_VISIBLE_DEVICES and CUDA_VISIBLE_DEVICES
+        :4373-4381, STRATA_PEER_AUTONOMOUS :4218-4238
+      MERGE TREE /mnt/srcds/land-nemochonk/merge/engine/src/program/generate.cpp, 38557 lines, verified here:
+        :4958 is bool gr_rdna and :4960-4962 is expdec, mmq_tier_sort and pf_batch, so those dispatched numbers
+        land on unrelated booleans in this tree. The RAM flags do exist here at other lines: --ram-keep-gib parse
+        :4888-4890, --resident-budget-gib and --ram-experts-gb :4900, --memory-limit-mib :1422 and :1645-1646,
+        with doc comments at :1186 and :1192. :4373-4381 is repeatable-mode and --deterministic text, and
+        :4218-4220 is closing braces and #endif rather than STRATA_PEER_AUTONOMOUS
+      expert_source.cpp:140-146 and :148-151 read the same in both trees, so those two citations need no tree label
+    D3 THE WINDOW AND PROD LINES AT 9851-9859 ARE A 01:50 SNAPSHOT AND ARE NOW SUPERSEDED. Re-read on disk at 02:25:
+      the lock /mnt/srcds/Strata/run/gfx906-window-owner.lock now holds owner=glimmer-window-exp1,
+        window_id=20261228-glimmer-abba-retry6, created 2026-12-28T02:02:54, window_end 2026-12-28T05:02:54,
+        p2p_active=1, mtime 02:02:54. The retry4 window at 9852 is over, so its 04:26:56 end no longer applies, and
+        BOTH Radeon VII cards stay held until about 05:03
+      the 8009 listener is now pid 36016, started Mon Dec 28 02:02:24, with ready.json written 02:02:39. The pid
+        23165 at 9856 is gone and its 01:28:52 start no longer applies. Full command line, unabbreviated:
+        python3 -m serve.server --engine strata --config
+        /mnt/srcds/Strata-wt-qwen4-v0226/run/qwen4-3080-prod/config.json --host 127.0.0.1 --port 8009
+        --ready-file /mnt/srcds/Strata-wt-qwen4-v0226/run/qwen4-3080-prod/ready.json --no-api-key
+        --shutdown-timeout 60
+      health still returns status ok, model qwen4-35b-a3b-gsq-rco-q4_k_s, max_context 262144, api_key false
+    N1 THE "ONLY MEMORY CONTROLS" LIST AT 9824-9826 OMITTED --elastic. It is parsed at nc_main.cpp:882-885 into
+      opts.elastic and it does change memory behaviour, so it belongs in that list. The narrow claim still stands on
+      its own: zero hits in nc_main.cpp for ram-gib, resident-budget, ram_budget, ram-keep and memory-limit, so
+      there is no host-RAM budget flag and no clamp. --elastic is not that budget
+    N2 THE NCX PINNED-TIER CITATION WAS TOO TIGHT AND ONE POINTER WAS ONLY A LOG LINE. The decision spans :2287-2300:
+      ram_budget_gib starts from --ram-gib at :2287, becomes available RAM minus keep_gib at :2289-2291, then the
+      Windows integrated and discrete caps apply at :2293-2300. The Linux HIP TTM pages_limit cap at 85 percent
+      follows at :2302-2316, the byte budget forms at :2318 and the four-step three-quarter backoff runs :2326-2348.
+      LINE :2349-2350 IS ONLY THE STDERR LINE announcing that experts remain on pageable or PACK; the pageable
+      fallback itself is the stable slabs declared at ncx_main.cu:335-336 and filled by the swap at :2454, which is
+      what 9839-9840 should have pointed at
+    N3 THE MEMORY SNAPSHOT AT 9860-9861 STAYS AS A 01:30 READING AND A LATER ONE IS ADDED. MemTotal now reads
+      65171796 kB here, 8 kB below the 65171804 kB recorded at 9860, so neither figure is a constant. Live at about
+      02:25: MemTotal 65171796 kB, MemFree 2270576 kB, MemAvailable 29165124 kB which is about 27.16 GiB, and
+      SwapFree 100657044 kB of 100663284 kB
+    TREE STATE NOTE: besides the modified brainfile.txt there is now an untracked
+      journal/host_ram_budget_design_20261228.md. This lane did not write it and does not own it, and it is listed so
+      the tree is not misread as brainfile-only
+    STILL TRUE AND UNTOUCHED: OPTION 2 is the operator decision, the flag is NOT written, no clamp is in the engine,
+      no preflight gate exists, and the default path must stay byte-identical
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-28 06:00 BOTH IMPLEMENTATIONS ARE COMMITTED, THE GLIMMER WINDOW IS CLOSED AND THE RADEONS SHOW UNOWNED VRAM (append)
+    PRE-CHECK as asked: brainfile was exactly cf4d240b with 9923 newlines, uncommitted M, trailing newline intact
+    THREE AND A HALF HOURS OF DRIFT: the rules file is unchanged at 68 lines sha 1e26412c, but HEAD moved twice while this
+      block was being prepared, so the two commits below are read from git and not from the dispatch text
+    1 OPTION A DEVICE-LOCAL PROBE IS COMMITTED AS 74d8132013, author milp, 2026-12-28 04:14:57, subject
+      "[Engine] add opt-in device-local seq/probs plan for NemoChonk draft probe (gfx906 host_mapped_alias path)"
+      18 files changed, 1509 insertions, 92 deletions. Named there: nc_dflash2_buffer_owner.hpp, nc_dflash2_buffers
+        (31 lines), nc_dflash2_draft_probe_wiring (69), nc_dflash2_draft_step (22), nc_dflash2_selector_launch (37),
+        nc_dflash2_session.hpp, nc_engine.cu (69), nc_engine.hpp (13), nc_main.cpp (27), five engine tests plus
+        test_dflash2_alloc_adapter, and the two journals option_a_device_local_probe_design and _implementation
+       DESIGN AND REVIEW: journal/option_a_device_local_probe_design_20261228.md is 37873 B, 585 newlines, sha
+        0fa58c38a70dfa2027b6b7255e1d2b9c47f04ae3b60b4096bd7927fa078b812b, Oracle APPROVED at round 3. The
+        implementation was APPROVED in session ses_d45648d9effe82sFn2180iqfQr
+       WHAT IT DOES, confirmed present in the headers rather than repeated: Dflash2BufferPlanOptions::seq_probs_device_local
+        is a new bool defaulting to false at nc_dflash2_buffers.hpp:144, and the only entries it moves are seq and
+        probs, 64 and 60 bytes, buckets 181732732 and 98368, while the default plan stays 181732608 and 98492 over
+        38 entries and 213288380 total. The selector validator carries device_local_ok at :386 and the
+        pair-consistency rule R0 at :413, which refuses a row whose ownership is DraftDevice without device_local_ok.
+        The gate reads seq_plan_ownership and probs_plan_ownership at wiring :93-94 and the probe staging pair at
+        :96-97, with a pair-consistency check at :148; the host_mapped_alias refusal text at :219 is verbatim
+        unchanged, which is the measured fact from the 20261227 window. Load parity refuses, and the CLI flag
+        refuses bad values with exit 2 as a backstop
+       VALIDATION REPORTED, NOT RE-RUN HERE: host ctest 32 of 32, pytest 35 pass, gfx906 standalone build exit 0
+        with sha 37f745ae. NO GPU RUN exists for this code
+    2 HOST RAM BUDGET --host-experts-gb IS COMMITTED AS 4ff733e196, 2026-12-28 05:58:24, subject
+      "[Engine] add opt-in host expert RAM budget for NemoChonk GGUF engine"
+      11 files changed, 2544 insertions, 85 deletions, and the numstat matches the design: nc_host_expert_budget.hpp
+        new 219 lines, its test 368 lines, the terminal flag test 548 lines, nc_engine.cu 375 added and 85 removed,
+        nc_engine.hpp 16, nc_main.cpp 37, nc_unit_test.cpp 99, engine/CMakeLists.txt 13, pack/CMakeLists.txt 1,
+        plus the design and results journals
+       DESIGN: journal/host_ram_budget_design_20261228.md is 825 lines, sha
+        4340f6b021a61cce95798f97ec457e1c823feff20747d9bf7d0a44742758ba25, Oracle APPROVED after four corrections
+        plus residual fixes. Results are journalled in host_ram_budget_implementation_results_20261228.md. The
+        implementation was APPROVED in session ses_d450ec7c9ffeIIC6pB3Ld0nhmM
+       THE FLAG EXISTS IN CODE, spot-checked: nc_engine.hpp:43 declares double host_experts_cap_gib = -1.0 with the
+        comment that a negative value means no cap, nc_main.cpp carries parse_f64_safe, the help line at :139, the
+        parse arm at :908 and the exit-2 refusal at :914, and nc_engine.cu carries SIZE_MAX, host_resident,
+        read_expert_blob, sync_and_dispatch_moe, finish_moe_routed, count_stats and num_experts_per_tok. So the
+        earlier lines saying the flag is NOT written are now SUPERSEDED, and the DEFAULT PATH claim to defend is
+        that with no flag there is no new output
+       VALIDATION REPORTED, NOT RE-RUN HERE: host build 696 targets 0 errors, ctest 310 of 310 with 5 skipped for
+        environment, pytest 26 pass, tensorfold pytest 35 pass with the binary, gfx906 standalone build exit 0 sha
+        fbb6f6b2, ldd correct, bad CLI values exit 2, and default start adds no output
+       GPU ITEMS STILL UNRUN AND THEY DECIDE THE CLAIM: streamed versus resident parity, forced cold stage on HIP,
+        promotion and eviction of an overflow expert, an end-to-end small-cap reply with RSS, VRAM and swap, and a
+        default-parity hardware run
+    3 COORDINATION AS RELAYED: Glimmer stopped its timed legs at 03:49 after the EIGHTH card2 reset. Card2 needs a
+      HOST REBOOT to be trusted again, card3 is healthy, and the window lock is gone. The Qwen4 3080 window aborted
+      early on a token gate with rc=1, prod 8009 came back at 04:45 and the D11 check passed, so CPU work may resume.
+      The card2 reboot remains an OPERATOR decision and nobody has taken it
+      I CONFIRMED THE LOCK IS GONE: /mnt/srcds/Strata/run/gfx906-window-owner.lock DOES NOT EXIST now
+      I CONFIRMED PROD IS UP WITHOUT CALLING A MODEL: the 8009 listener is pid 2917150, started Mon Dec 28 04:44:48,
+        running serve.server --engine strata --config /mnt/srcds/Strata-wt-qwen4-v0226/run/qwen4-3080-prod/config.json
+        --host 127.0.0.1 --port 8009 --ready-file .../qwen4-3080-prod/ready.json --no-api-key --shutdown-timeout 60,
+        with ready.json written 04:45:02. Its engine is pid 2917168, a CUDA build in build-qwen4-86 with
+        CUDA_VISIBLE_DEVICES=0, 20 nvidia fds and ZERO kfd fds, so prod runs on the 3080 and not on the Radeons.
+        That also explains the 3080 at 7241 of 8192 MiB used. NOTE the pid 36016 recorded at 9896 is now gone
+    4 THE RADEONS ARE HOLDING VRAM THAT NOBODY ADMITS TO, measured at 05:58 and reported without a cause because
+      I could not establish one: rocm-smi --showmeminfo vram gives GPU0 used 12727951360 B of 17163091968 and
+        GPU1 used 6105214976 B of 17163091968, which are the two Radeon VII cards, plus GPU2 at 32350208 B of
+        536870912, which is the integrated GPU
+      rocm-smi --showpids answers "No KFD PIDs currently running", and a scan of every /proc fd for kfd handles
+        found NO process at all holding one, only my own scanning shell
+      no gfx906-window-owner.lock exists, and no strata process is allocated on the Radeons: the only strata
+        processes are the Qwen4 prod pair above and three leftover /tmp/strata-runtime-test-lvq32fy8 harness
+        processes from about 02:08 that hold no kfd handle
+      MemFree was 15274976 kB and MemAvailable 30180632 kB at the same minute, so this is VRAM and not host RAM
+      SO: our lanes booted nothing that accounts for it, and the figure cannot be tied to a live GPU client by
+        /proc or by rocm-smi. Whether it is a driver-level leak from the 8th card2 reset or memory held by a process
+        that has since left the KFD table is UNCONFIRMED and needs a measurement, not a guess
+    STILL TRUE AND UNTOUCHED: OPTION 2 is the operator decision; both implementations are committed and both have
+      ZERO hardware runs behind them, so neither the device-local probe nor the RAM budget has ever executed on a
+      gfx906 card; no preflight gate is written; and the default-path byte-identical claim is defended only by host
+      tests so far
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
