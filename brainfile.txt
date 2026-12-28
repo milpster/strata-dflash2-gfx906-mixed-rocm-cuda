@@ -10340,3 +10340,82 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
     HEAD AT THIS WRITE IS e79ae76cbd, on top of b67e4fe286, 51480ae046, 374cfb17ec, 87aa4fdf4d, 93edf6809c,
       a5739678a7, 9f5d031af7, 4ff733e196 and 74d8132013
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 15:15 ZERO-FIT FIX IS ORACLE APPROVED, THE RUNBOOK HAS FIXED-BUILD EXPECTATIONS, AND GLIMMER'S 145k BLOCK ABORTED ON A CARD2 RESET (append)
+    PRE-CHECK: the sha in the dispatch was stale. The file was f14aa27b with 10342 newlines, NOT 8d602393, and HEAD is
+      1390a329bb, so the previous block was already committed by the git lane
+    1 THE ZERO-FIT FIX IS ORACLE APPROVED in ses_d431bb0a1ffeht4xc95LE8YeA2. The engine and header logic is correct.
+      EIGHT doc and comment defects were fixed with it: the test comment examples, a pytest variable name, design 7.1
+        for the 2-arg helper, design 7.2 case 4, the design 5 B1 SUPERSEDED markers, design 13 test wording, and the
+        results header counts 16 and 28 with the line counts 468 and 594
+      I checked those numbers on disk: test_host_expert_budget.cpp is 468 lines, the pytest file is 594 lines, the
+        header is 227 lines, the design doc is 925 lines with the SUPERSEDED note at :507-509 and 7.1 at :583-589
+        showing the 2-arg helper, and the results journal is 102 lines with the audit notes at :83-102
+      THE AUDIT LANE ses_d433d86dcffe4TuANyBmBNmP8y REPORTED AND FOUND NO CORRECTNESS DEFECT on the zero-resident GPU
+        path. Its notes are in the results journal and are recorded here because they are operator-facing:
+        KNOWN INTERACTION: streamed experts increment stats.cpu_expert_misses (decode :2921, bucket :2999) and :6729
+          sets mtp_eff_depth = 0 when that counter is nonzero, so under a host budget MTP drafting silently drops to
+          depth 0. A streamed run and a resident run are therefore NOT MTP-comparable and the report must say which
+          was measured. This is the flag working as designed elsewhere, not a defect in the refusal fix
+        PRE-EXISTING RISKS, unchanged and still open: promotion failure releases the victim slot early at
+          nc_engine.cu:3491-3493 and :3498 leaves it unmapped; the loader thread bodies have no bad_alloc catch at
+          :2437-2445 and :2481-2487, so a throw in a worker terminates the process instead of returning err
+        NITS, unchanged: host_file_streams is counted at :2348 but never printed; the streamed count covers phase-1
+          HostOnly experts only and not phase-2 VRAM-copy overflow; cap_b comes from an unbounded double cast at
+          :4507 so a huge value wraps
+    2 THE RUNBOOK GAINED SECTION 9, AFTER ACTION 2, and I read it: journal/
+      gpu_window_host_ram_budget_and_device_local_probe_20261228.md is now 50195 B, 615 lines, sha
+      493e5f07d6d7e19d03a458122edebaa7d4b27138457b65c915f277082d73ac29, with section 9 starting at line 549. Oracle
+      found it consistent
+      WHAT IT PREDICTS FOR THE FIXED BUILD, and it says plainly that nothing here is measured yet: GPU0 fills
+        hottest-first, GPU1 gets an exhausted remainder and streams ALL of its host experts with no arena, the
+        streamed N printed is GPU1's WHOLE host-only share and must be read from the line rather than predicted, a
+        slow leg is NOT a gate failure, Leg B and Leg C commands are unchanged, the Leg A gate stays 35,840 MiB and
+        is still expected to refuse, and the MTP interaction above must be recorded
+      IT ALSO WARNS that NC_BIN must be the FIXED build and not out/window_binaries_20261228, whose binary fbb6f6b2
+        predates the fix, and that the section 1.7 sha proof must be run and recorded before the first boot
+      the procedure notes carry over unchanged: copy each leg's preflight and log at leg end, snapshot the lock at
+        close, run or declare the fresh-tree sha proof, and no pgrep -f of any kind including read-only
+    3 THE FIX COMMIT HAS NOT LANDED YET. HEAD is still 1390a329bb and the four engine files are still modified in the
+      tree, so the commit sha is unknown at this write. The seven modified files and four untracked run artefacts
+      are not mine
+    4 GLIMMER'S 145k A/B BLOCK ABORTED AT LEG 1 AT 15:10:15 ON A CARD2 GPU RESET, and this is THEIR report, not my
+      measurement: the qcm fence wait loop timeout expired, Source 4 recovered the reset, the device resumed, temp
+      41 C, RAS 0 of 0, resets_this_boot=1, and NO TIMING was taken. dmesg is still unreadable from my session
+      I VERIFIED THE CONSEQUENCE ON DISK: the lock file /mnt/srcds/Strata/run/gfx906-window-owner.lock IS ABSENT, so
+        Glimmer released it, both cards read 10952704 B used which is the idle 10.4 MiB, and rocm-smi --showpids says
+        No KFD PIDs currently running. The Radeons are handed to the NemoChonk lane for the fixed-build window
+    5 NEXT, AS PLANNED AND NOT YET DONE: a fresh gfx906 build from the committed HEAD, then the preflight, then the
+      window with Leg B at 12 GiB streaming and Leg C the device-local probe, and the operator regime if time allows.
+      No fixed-build binary exists yet and no fixed-build boot has run
+    HEAD AT THIS WRITE IS 1390a329bb, "[Other] brainfile: record zero-fit fix landing, runbook approval and window
+      evidence approval", on top of e79ae76cbd, b67e4fe286, 51480ae046, 374cfb17ec and the earlier chain
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 15:17 THE FIX COMMIT LANDED, THE CARD2 RESET GATE IS WAIVED FOR THIS WINDOW, AND NEMOCHONK IS THE PRIMARY LANE (append)
+    PRE-CHECK as asked: brainfile was exactly 458bcdaf with 10393 newlines, HEAD 0f2ab28ef1, tree holds only my file
+      plus the four untracked run artefacts
+    1 THE FIX COMMIT LANDED: 0f2ab28ef1c14596eefcb499f075788a7ed659e5, 2026-12-28 15:15:28, parent 1390a329bb,
+      "[Engine] fix --host-experts-gb zero-fit refusal to compare cap with one expert", EIGHT files by name, 448
+      insertions and 36 deletions: nc_host_expert_budget.hpp, nc_engine.cu, nc_unit_test.cpp,
+      test_host_expert_budget.cpp, the pytest flag test, the design doc, the results journal and the runbook
+      THIS SUPERSEDES THE "FIX COMMIT NOT LANDED" NOTE at 10379-10381. The commit body records the Oracle approval
+        ses_d431bb0a1ffeht4xc95LE8YeA2
+      the runbook INSIDE the commit is the 615-line version sha 493e5f07. On disk it has already moved again to 623
+        lines sha 93c8a8cc19ae5343518cbce763ea0e19d73e28beff95d5b86b2d4e24ede0baed, which is the runbook lane adding
+        the waiver note. Quote the file, not the pin
+    2 OPERATOR DECISION 15:15: THE CARD2 RESET GATE IS WAIVED for the fixed-build window on THIS boot, after
+      Glimmer's 15:10:15 reset (qcm fence wait loop timeout, Source 4, BACO recovered, temp 41 C, RAS 0 of 0,
+      resets_this_boot=1, cards idle at 10952704 B). The waiver MUST be declared in the window record. ANY NEW RESET
+      DURING THE WINDOW STILL STOPS IT. This is an operator decision and not an agent's, and it is the only change to
+      the gate; the 35,840 MiB Leg A memory gate is NOT waived
+    3 OPERATOR PRIORITY: the NemoChonk lane is PRIMARY, Qwen4 is secondary, and muse is parked
+    4 WORK IN FLIGHT, NONE OF IT MINE AND NONE REPORTED YET: the build lane is building fresh gfx906 binaries from
+      HEAD 0f2ab28ef1 into out/window_binaries_20261228_fix/standalone_gfx906_build, and the fresh-tree sha proof
+      into out/sha_proof_20261228/standalone. I checked both paths and NEITHER EXISTS YET, so no fixed-build binary
+      and no sha proof is on disk at this write. The runbook lane is adding the waiver note, which is the 623-line
+      edit above
+    5 NEXT, NOT YET DONE: the new GPU window with Leg B at 12 GiB streaming, Leg C the device-local probe, and the
+      operator regime if time allows. No fixed-build boot has run and the Radeons are free (lock file absent)
+    HEAD AT THIS WRITE IS 0f2ab28ef1, on top of 1390a329bb, e79ae76cbd, b67e4fe286, 51480ae046 and the earlier chain
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record

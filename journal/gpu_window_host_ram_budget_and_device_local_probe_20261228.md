@@ -549,9 +549,17 @@ operator's reboot and by the kernel log staying quiet, not by a passing leg.
 9. AFTER ACTION 2 AND FIXED-BUILD EXPECTATIONS (2026-12-28, no window run on the fix yet)
 ===============================================================
 
-State: the zero-fit fix is written and under final Oracle approval, uncommitted. Nothing below was measured on
-hardware: it is what the code path now does, read from the source. Treat every expectation here as a prediction to be
-checked against the printed line, exactly as section 2.2 says.
+State: the zero-fit fix is committed at HEAD 0f2ab28ef1 ("[Engine] fix --host-experts-gb zero-fit refusal to compare
+cap with one expert"). Nothing below was measured on hardware: it is what the code path now does, read from the
+source. Treat every expectation here as a prediction to be checked against the printed line, exactly as section 2.2
+says.
+
+2026-12-28 15:15 operator waiver: card2 GPU reset at 15:10:15 (qcm fence wait loop timeout expired, Source 4, BACO
+reset recovered, device resumed, temp 41 C, RAS 0/0, resets_this_boot=1, cards idle 10,952,704 B each) was explicitly
+WAIVED by the operator for the fixed-build window on this boot. The window record must declare this waiver and the
+reset line count; any new reset during the window still stops the window per section 6 item 9.
+Fixed build provenance: the fixed build must come from commit 0f2ab28ef1. The fresh-tree sha proof is being executed
+in out/window_binaries_20261228_fix and out/sha_proof_20261228; record both shas before the first boot.
 
 9.1 The fix rule
   The refusal now fires only when the cap is smaller than the model's SMALLEST expert: host_min_eb_all is computed
@@ -583,9 +591,9 @@ checked against the printed line, exactly as section 2.2 says.
   NC_PROBE=0 NC_CTX=393216 NC_MEMAVAIL_MIN_MIB=24576 \
   NC_BIN=<fixed build>/strata-nemochonk \
   NC_EXTRA_ARGS="--host-experts-gb 12" journal/start_dflash2_probe_window_20261227.sh
-  The four values are unchanged. NC_BIN must be the FIXED build, not out/window_binaries_20261228: that is the pre-fix
-  binary fbb6f6b2, so a boot from it proves nothing about the fix. Run the sha proof of section 1.7 on the new bytes
-  and record the sha before the first boot.
+  The four values are unchanged. NC_BIN must be the FIXED build (out/window_binaries_20261228_fix, commit 0f2ab28ef1),
+  not out/window_binaries_20261228: that is the pre-fix binary fbb6f6b2, so a boot from it proves nothing about the
+  fix. Run the sha proof of section 1.7 on the new bytes and record the sha before the first boot.
 
 9.4 Leg C at 12 GiB, what to expect now
   The 12 GiB cap with --dflash2-draft-probe-device-state is now expected to reach readiness, because GPU1 streams
