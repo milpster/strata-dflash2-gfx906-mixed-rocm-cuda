@@ -10140,3 +10140,82 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       chain", on top of 93edf6809c runbook, a5739678a7, 9f5d031af7, 4ff733e196 and 74d8132013
     THE RUNBOOK IS STILL PREPARED AND NOT RUN: 38924 B, 485 lines, sha 26dc3c1d, clean in git, and no leg has run
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 14:12 WINDOW 20261228-nemochonk-budget-probe RAN 14 MINUTES AND CLOSED WITH NO RESULTS, ON A REAL CODE BUG (append)
+    PRE-CHECK as asked: brainfile was exactly 4e6a28e5 with 10142 newlines, HEAD 374cfb17ec, engine tree clean
+    THE WINDOW OPENED 13:54:29 AND RELEASED 14:08:49, 14 minutes 20 seconds, window_id 20261228-nemochonk-budget-probe,
+      owner nemochonk-window-owner, and it closed ABORTED BY OPERATOR at 14:00. NO BENCHMARK NUMBER AND NO QUALITY
+      NUMBER WAS TAKEN. Its runbook was the approved one, sha 26dc3c1d, and HEAD was 374cfb17ec at open and at close
+    LEG B, the 12 GiB host budget leg, WAS REFUSED BY THE ENGINE IN 35 SECONDS and that is the finding of the window:
+      boot 13:56:15, exit 1 at 13:56:50, with NC_PROBE=0, NC_CTX=393216, NC_MEMAVAIL_MIN_MIB=24576, 2 GPUs,
+        and NC_EXTRA_ARGS "--host-experts-gb 12"
+      the start script's own gates ALL PASSED first, recorded in its preflight: memavailable_mib=27792 against a
+        24576 minimum, card2 and card3 both at 10 MiB, bin sha fbb6f6b2, cpuset 0-7, ctx 393216, gpus 2
+      then the engine printed three lines and refused. Verbatim: "ERROR loading engine: --host-experts-gb: the host
+        expert arena budget is too small for this model (cap 12.00 GiB, 0.00 GiB left, smallest needed expert
+        0.00 GiB); raise it or leave it unset"
+      so the refusal is the ENGINE's and not the harness's, and the message names a budget of 12.00 GiB with 0.00
+        left against a smallest expert of 0.00, which is the signature of a remainder under about 5 MiB
+    ROOT CAUSE IS A REAL BUG IN THE NEW --host-experts-gb CODE, and I checked the two sites myself in this tree:
+      the budget is GLOBAL and spent in GPU LOAD ORDER. nc_engine.cu:2429 is host_budget.absorb(lay) under the
+        comment "the loader is the only writer of the counter", so GPU0's loader takes the whole cap
+      the fail-closed zero-fit check is nc_engine.cu:5685-5697, and it is per GPU: it takes min_eb over that GPU's
+        moe layers at :5692, compares it to impl_->host_budget.remaining() at :5693 and refuses at :5694-5696.
+        So GPU1, arriving after GPU0 has spent the cap, sees a remainder below its smallest needed expert and REFUSES
+        instead of streaming
+      CONSEQUENCE: ANY FINITE CAP FAILS ON TWO GPUs in this configuration, and the overflow or streaming path that
+        the runbook predicted was NEVER EXERCISED. The runbook's section 3 arithmetic said 12 GiB would fill the
+        hottest experts and stream about 3816; the load never reached the report line, so nothing was streamed
+      this also explains why the 24 GiB leg could not have rescued the day even with RAM: the defect is structural
+        and not a cap value
+    LEG A, the 24 GiB leg, WAS REFUSED BY ITS OWN GATE AND THAT REFUSAL IS LEGITIMATE:
+      gate evaluated 14:00:03: MemAvailable 27682 MiB = 27.03 GiB against the required 35840 MiB = 35 GiB, short by
+        8158 MiB. The gate was not lowered and the leg was never booted
+      Qwen4 neighbour at that moment: engine pid 873412, VmHWM 25361548 kB = 24.19 GiB, VmRSS 24797760 kB = 23.65 GiB,
+        VmSwap 0 kB, listener pid 873191 on 8009, 3080 at 7244 of 8192 MiB, swap used 423 MiB
+      27.03 minus the projected 26 GiB engine leaves about 1.0 GiB, far under the 8 GiB abort floor, and the
+        2026-12-27 window failed exactly that way with 768 to 987 MiB left and 18 to 19 GiB of swap
+    LEG C, THE PROBE, STARTED AND WAS ABORTED BEFORE IT COULD ANSWER:
+      boot 14:00:20 with --dflash2-draft-probe-device-state --host-experts-gb 12, ctx 4096, NC_PROBE=1, N=1, stopped
+        by the pidfile stop script at 14:00:37, 17 seconds, before readiness
+      the engine did accept and configure the probe, printing that N=1 effective N_eff=1 of 15 produced slots with
+        chunk 512 and live verify cap 5, and that no verified drafts are claimed. It then died in the host expert
+        load, so NO device-local draft was attempted, no DPROBE line exists, no reply was recorded, and
+        legC_response.json was never created. The 4096 ctx variant did not get far enough to say whether the
+        refusal is specific to 393216
+    LEG D WAS SKIPPED. The window produced three refusal or abort records and zero measurements
+    PREFLIGHT PASSED AND I RE-DERIVED THE PARTS THAT MATTER:
+      boot_id 73c20bef-1409-4652-a66c-9cbe369129ce, which DIFFERS from the dead ed52de5b
+      btime 1798459014 = 2026-12-28T12:56:54, pid1 12:56:57, uptime 3487 s at 13:55
+      0 ring page0 timeouts and 0 reset lines since btime on both 0000:04:00.0 and 0000:09:00.0, the 101 lines
+        naming card2 that are present are all PCI enumeration at 12:57:01
+      cards 10952704 B each, no kfd holder, 8010 free, 8009 healthy AND answering a real completion
+      binaries re-hashed in the window: engine fbb6f6b2 and probe 9394aa22, ldd correct
+      ONE GATE DEVIATION, recorded as the summary itself records it: the runbook's literal "uptime under about 600
+        seconds" could not be met an hour after the 12:57 reboot, so the preflight was judged on the DIFFERENT
+        boot_id plus btime plus a quiet kernel log, as the operator directed
+    CLOSE-OUT WAS CLEAN AND I VERIFIED IT LIVE A MINUTE LATER: the stop was by pidfile, 8010 is free, both cards read
+      10952704 B which is 10 MiB, 8009 answers 200 with a real completion, and the lock was released with
+      owner=none, window_id=none, reason "aborted zero-fit refusal bug on GPU1" at 14:08:49. CLEAR was sent to Glimmer
+      and Qwen4
+      THE LOCK IS NOW HELD BY GLIMMER, which took the slot after the CLEAR: at 14:10:42 it reads
+        owner=glimmer-window-merged-timer-32k-gate, window_id 20261228-glimmer-merged-timer-32k-device-gate,
+        window_end 15:10:42, p2p_active=1, boot_id 73c20bef and clock_digest 3756a0ef. So the Radeons are NOT free
+    EVIDENCE IS ON DISK, out/nemochonk_window_20261228/, 20 files, and I hashed each one I name:
+      window_summary.txt 12005 B, 175 lines, sha e5754f8f4699ce1e1b54c624ca655a9ebba006307afbdcf0a0f5fb8706e5b930
+      preflight.txt ae7676dd, binary_checks.txt 81962c70, legB_RESULT_refused_at_load.txt e23fb30b,
+      legA_RESULT_gate_refused.txt 4968cab5, legC_RESULT_aborted.txt a91ca46b, abort_stop.txt f2003b00,
+      closeout_check.txt 6f45e6ec
+    ORACLE STATUS: the runbook approval is ses_d44ead76fffeY1BcBJk7otlhkQ, and the ORACLE REVIEW OF THIS WINDOW'S
+      EVIDENCE IS STILL IN PROGRESS, so nothing here is Oracle-approved yet
+    FOLLOW-UP WORK IS DISPATCHED AND NOT DONE: one lane fixes the zero-fit check (surplus 1017
+      ses_d433d86dfffeBCWsGwnH1fnmYN) and one does a READ-ONLY audit of the zero-resident GPU streaming path
+      (surplus 1017 ses_d433d86dcffe4TuANyBmBNmP8y). Neither has reported
+    ONE COORDINATOR NOTE, recorded as an incident and not as a fault: one early verification used pgrep -f and
+      self-matched. No action was taken and nothing was killed. It is the exact hazard the box rules name
+    STANDING CONCLUSIONS UPDATED BY THIS WINDOW: the host RAM budget has NEVER run successfully on hardware, its
+      overflow path is UNPROVEN, and any finite cap refuses on two GPUs today. The device-local probe has never
+      reached readiness. Neither opt-in feature has a single hardware number
+    HEAD AT THIS WRITE IS 374cfb17ec, "[Other] brainfile: record host reboot, card2 recovery and agreed Radeon window
+      order", on top of 87aa4fdf4d, 93edf6809c, a5739678a7, 9f5d031af7, 4ff733e196 and 74d8132013
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
