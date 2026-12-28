@@ -182,6 +182,62 @@ DRIVER_LINES = [
     '        std::printf("%d", (int)nc_host_budget_below_one_expert(cap, min_eb));',
     "        return 0;",
     "    }",
+    '    if (mode == "totalvalue") {',
+    "        if (argc < 3) return 5;",
+    "        double v = 0.0;",
+    '        if (!nc_parse_host_total_gb(argv[2], v, err)) { std::printf("REFUSE %s", err.c_str()); return 3; }',
+    '        std::printf("ACCEPT %.17g", v);',
+    "        return 0;",
+    "    }",
+    '    if (mode == "totalcap") {',
+    "        /* totalcap <totalMiB> <nonArenaMiB> <expertsMiB, -1 = unset> */",
+    "        if (argc < 5) return 5;",
+    "        const uint64_t total = mib((uint64_t)std::atoll(argv[2]));",
+    "        const uint64_t non_arena = mib((uint64_t)std::atoll(argv[3]));",
+    "        const long long exp_mib = std::atoll(argv[4]);",
+    "        const bool experts_set = exp_mib >= 0;",
+    "        const uint64_t experts = experts_set ? mib((uint64_t)exp_mib) : 0;",
+    '        std::printf("%llu", (unsigned long long)nc_host_total_arena_cap(total, non_arena, experts, experts_set));',
+    "        return 0;",
+    "    }",
+    '    if (mode == "totalzerofit") {',
+    "        if (argc < 6) return 5;",
+    "        const std::string msg = nc_host_total_zero_fit_error(mib((uint64_t)std::atoll(argv[2])),",
+    "            mib((uint64_t)std::atoll(argv[3])), mib((uint64_t)std::atoll(argv[4])),",
+    "            mib((uint64_t)std::atoll(argv[5])));",
+    '        std::printf("%s", msg.c_str());',
+    "        return 0;",
+    "    }",
+    '    if (mode == "totalexceeded") {',
+    "        if (argc < 6) return 5;",
+    "        const std::string msg = nc_host_total_exceeded_error(mib((uint64_t)std::atoll(argv[2])),",
+    "            mib((uint64_t)std::atoll(argv[3])), mib((uint64_t)std::atoll(argv[4])), argv[5]);",
+    '        std::printf("%s", msg.c_str());',
+    "        return 0;",
+    "    }",
+    '    if (mode == "poolbytes") {',
+    "        if (argc < 7) return 5;",
+    "        std::printf(\"%llu\", (unsigned long long)nc_host_cpu_pool_bytes(",
+    "            std::atoi(argv[2]), std::atoi(argv[3]), std::atoi(argv[4]), std::atoi(argv[5]),",
+    "            std::atoi(argv[6])));",
+    "        return 0;",
+    "    }",
+    '    if (mode == "cpbytes") {',
+    "        if (argc < 7) return 5;",
+    "        std::printf(\"%llu\", (unsigned long long)nc_host_prefix_checkpoint_bytes(",
+    "            std::atoi(argv[2]), std::atoi(argv[3]), (uint64_t)std::atoll(argv[4]),",
+    "            std::atoi(argv[5]), std::atoi(argv[6])));",
+    "        return 0;",
+    "    }",
+    '    if (mode == "reporttotal") {',
+    "        /* reporttotal <capGiB> <arenaGiB> <totalCapGiB> <totalUsedMiB> */",
+    "        if (argc < 6) return 5;",
+    "        const std::string line = nc_host_budget_report_line(",
+    "            gib((uint64_t)std::atoll(argv[2])), gib((uint64_t)std::atoll(argv[3])), 1, 1, mib(1024),",
+    "            0, 0, 0, 0, 0, gib((uint64_t)std::atoll(argv[4])), mib((uint64_t)std::atoll(argv[5])));",
+    '        std::printf("%s", line.c_str());',
+    "        return 0;",
+    "    }",
     "    return 5;",
     "}",
 ]
@@ -673,3 +729,204 @@ def test_the_pack_suite_registers_the_same_source() -> None:
     assert "nemochonk_add_test(test_host_expert_budget)" in pack
     assert "add_test(NAME test_host_expert_budget COMMAND test_host_expert_budget)" in host
     assert "tests/nemochonk/test_host_expert_budget.cpp" in host
+
+
+# --- the fixed total host cap, --host-total-gb ---------------------------------------------------------------
+
+TOTAL_FLAG = "--host-total-gb"
+
+
+def test_total_flag_value_rule_and_parse(driver) -> None:
+    """The total cap takes the same spellings as the arena cap: exactly -1, or a positive number of GiB."""
+    assert run(driver, "totalvalue", "-1") == (0, "ACCEPT -1")
+    for good in ("0.5", "12", "24", "1e-3"):
+        code, out = run(driver, "totalvalue", good)
+        assert code == 0 and out.startswith("ACCEPT "), good
+    for bad in ("0", "-0", "-2", "-1.5", "nan", "inf", "auto", "off", "12x", "x12", "1e999", ""):
+        code, out = run(driver, "totalvalue", bad)
+        assert code == 3, bad
+        assert out.startswith("REFUSE ") and TOTAL_FLAG in out, bad
+
+
+def test_total_cap_derives_the_arena_cap(driver) -> None:
+    """cap 12 GiB with 2.5 GiB of planned non-arena host bytes leaves 9.5 GiB for the arena; with both flags the
+    smaller wins; a total cap below the non-arena bytes leaves 0, never an underflow."""
+    code, out = run(driver, "totalcap", "12288", "2560", "-1")
+    assert code == 0 and int(out) == (12288 - 2560) << 20
+    # both flags: the explicit arena cap wins when it is smaller, the derived one when it is smaller
+    code, out = run(driver, "totalcap", "12288", "2560", "24576")
+    assert code == 0 and int(out) == (12288 - 2560) << 20
+    code, out = run(driver, "totalcap", "12288", "2560", "4096")
+    assert code == 0 and int(out) == 4096 << 20
+    # non-arena alone at or above the cap: nothing left for the arena
+    code, out = run(driver, "totalcap", "12288", "12288", "-1")
+    assert code == 0 and int(out) == 0
+    code, out = run(driver, "totalcap", "12288", "13312", "-1")
+    assert code == 0 and int(out) == 0
+
+
+def test_total_zero_fit_refusal_names_the_total_cap(driver) -> None:
+    """The refusal names the total cap, the planned non-arena bytes, the derived arena and the smallest expert."""
+    code, out = run(driver, "totalzerofit", "12288", "11264", "1024", "3194")
+    assert code == 0
+    assert TOTAL_FLAG in out and "too little" in out
+    assert "total cap 12.00 GiB" in out
+    assert "planned non-arena 11.00 GiB" in out
+    assert "arena 1.00 GiB" in out
+    assert "smallest needed expert 3.12 GiB" in out
+    assert "raise it or leave it unset" in out
+
+
+def test_total_exceeded_refusal_names_the_allocation(driver) -> None:
+    """A host allocation that would push the planned total past the cap refuses with its own name and size."""
+    code, out = run(driver, "totalexceeded", "12288", "11776", "1024", "the pinned cold staging buffers")
+    assert code == 0
+    assert TOTAL_FLAG in out and "would exceed" in out
+    assert "the pinned cold staging buffers" in out
+    assert "1.00 GiB" in out
+    assert "cap 12.00 GiB" in out
+    assert "already planned 11.50 GiB" in out
+    assert "raise it or leave it unset" in out
+
+
+def test_report_line_grows_a_total_field_only_when_set(driver) -> None:
+    """The unset line is byte-identical to the pinned one; with a total cap the line ends with total X / Y GiB."""
+    code, out = run(driver, "reporttotal", "24", "24", "0", "0")
+    assert code == 0
+    assert out == ("[nc] Host expert budget: 24.00 GiB | host-only 1/1 resident (1.00 GiB) | "
+                   "vram copies 0/0 (0.00 GiB, promotion source) | arena 24.00 GiB total | "
+                   "streamed 0 experts (0.00 GiB)")
+    code, out = run(driver, "reporttotal", "9", "9", "12", "11776")
+    assert code == 0
+    assert out.endswith(" | total 11.50 / 12.00 GiB")
+
+
+def test_the_total_flag_is_parsed_after_the_vram_reserve_and_validated_after_the_loop() -> None:
+    """The parse arm sits after --vram-reserve-gb so the arena-cap arm slice stays one arm; the value rule is
+    judged after the whole list, before --info, the tokenizer and device work."""
+    text = MAIN.read_text(encoding="utf-8")
+    assert 'a == "--host-total-gb"' in text
+    arm = text[text.index('a == "--host-total-gb"'):]
+    arm = arm[:arm.index('a == "--elastic"')]
+    assert "parse_f64_safe(raw, hv)" in arm
+    assert "atof" not in arm
+    assert arm.count("= nx();") == 1
+    assert "opts.host_total_cap_gib = hv;" in arm
+    assert "return 2;" in arm
+    assert arm.index("opts.host_total_cap_gib = hv;") > arm.index("return 2;")
+    main_text = text[text.index("int main("):]
+    start = main_text.index("if (!nc_host_total_gb_value_ok(opts.host_total_cap_gib")
+    guard = main_text[start:main_text.index("return 2;", start)]
+    assert "nc_host_total_gb_value_ok(opts.host_total_cap_gib, ht_err)" in guard
+    for later in ("run_info(", "tok.load_auto(", "eng.load("):
+        assert main_text.index(later) > start
+
+
+def test_the_total_help_text_states_the_default() -> None:
+    usage = MAIN.read_text(encoding="utf-8")
+    usage = usage[usage.index("void print_usage"): usage.index("int run_serve")]
+    flat = " ".join(usage.replace(chr(92) + "n", " ").replace('"', " ").split())
+    block = flat[flat.index(TOTAL_FLAG + " F"): flat.index("--vram-reserve-gb F")]
+    assert "total planned host memory" in block
+    assert "expert arena is derived" in block
+    assert "-1 = no cap, default" in block
+
+
+def test_the_total_option_lives_in_the_engine_header() -> None:
+    opts = HEADER_OPTS.read_text(encoding="utf-8")
+    assert "double host_total_cap_gib = -1.0;" in opts
+    assert opts.index("double host_experts_cap_gib = -1.0;") < opts.index("double host_total_cap_gib = -1.0;")
+
+
+def test_the_engine_charges_every_host_allocation_and_derives_the_arena() -> None:
+    """Every host allocation site charges the total ledger before allocating, the arena cap is derived after
+    the non-arena charges, and the refusal picks the total message when the derived cap is the smaller one."""
+    text = ENGINE_CU.read_text(encoding="utf-8")
+    for charge in ("the fixed host slack", "the token embedding", "the pinned embedding stage",
+                   "the pinned streams bridge", "the per-GPU pinned routing buffers",
+                   "the pinned promotion ring", "the pinned cold staging buffers",
+                   "the peer context pinned buffers", "the load-time expert staging"):
+        assert charge in text, charge
+    # the derivation sits before the model-wide minimum and the GPU loop that allocates the arena
+    derive_at = text.index("nc_host_total_arena_cap(impl_->host_budget.total_cap_b")
+    assert derive_at < text.index("uint64_t host_min_eb_all = 0;")
+    assert derive_at < text.index("? impl_->gguf_load_moe_experts_placed(")
+    derive = text[text.rindex("if (impl_->host_budget.total_set) {", 0, derive_at):]
+    derive = derive[:derive.index("uint64_t host_min_eb_all = 0;")]
+    assert "impl_->host_budget.non_arena_b = impl_->host_budget.total_used_b;" in derive
+    assert "impl_->host_budget.binding_total =" in derive
+    assert "impl_->host_budget.cap_b = derived;" in derive
+    # the refusal picks the total message when the derived cap binds, the arena message otherwise
+    at = text.index("nc_host_budget_zero_fit_error(impl_->host_budget.cap_b, host_min_eb_all)")
+    block = text[text.rindex("if (impl_->host_budget.set && !gpu_moes.empty()) {", 0, at):]
+    block = block[:block.index("placement_.vram_slots_per_moe[(size_t)gi] = slots_per_layer;")]
+    assert "impl_->host_budget.binding_total" in block
+    assert "nc_host_total_zero_fit_error(impl_->host_budget.total_cap_b" in block
+    # the report line passes the total cap and the planned total
+    assert "hb.total_cap_b, hb.total_used_b).c_str());" in text
+    # the total cap alone forces the cold stage too, so a derived arena that streams has a stage
+    assert "const bool host_total_stage = (opts.host_total_cap_gib > 0.0) && impl_->max_eb_total > 0;" in text
+    assert "(host_budget_stage || host_total_stage) && !enable_cold_stage" in text
+    # safetensors is refused for the total cap as well, before any expert allocation
+    at = text.index("impl_->is_gguf = NcGgufDir::is_gguf_path(opts.model_dir);")
+    refusal = text[at:text.index("if (impl_->is_gguf) {", at)]
+    assert "opts.host_total_cap_gib > 0.0" in refusal
+    assert "--host-total-gb needs a GGUF checkpoint; this model is safetensors" in refusal
+
+
+def test_the_per_request_host_buffers_are_charged_at_the_planning_point(driver) -> None:
+    """D1: the CPU expert pool work buffers, the suffix lookup tables and the prefix checkpoint snapshots are
+    charged before the arena is derived, with their sizes computed from the chunk and the config."""
+    # tmax 8, k 4, latent 256, inter 512, 2 threads: 65536 + 16384 + 2560 + 20480 + 4096
+    code, out = run(driver, "poolbytes", "8", "4", "256", "512", "2")
+    assert code == 0 and int(out) == 65536 + 16384 + 2560 + 20480 + 4096
+    code, out = run(driver, "poolbytes", "1024", "8", "768", "4096", "16")
+    assert code == 0
+    expected = (1024 * 8 * 4096 * 4) + (16 * 1024 * 768 * 4) + (1024 * 24 * 40) + (1024 * 8 * 128 * 40) + \
+               (1024 * 12 * 128)
+    assert int(out) == expected
+    # 4 checkpoints, 2 GDP layers of 1000 B, dim 3072, ctx 8192
+    code, out = run(driver, "cpbytes", "4", "2", "1000", "3072", "8192")
+    assert code == 0 and int(out) == 4 * (2000 + 6144 + 65536)
+    code, out = run(driver, "cpbytes", "0", "2", "1000", "3072", "8192")
+    assert code == 0 and int(out) == 0
+    text = ENGINE_CU.read_text(encoding="utf-8")
+    derive_at = text.index("nc_host_total_arena_cap(impl_->host_budget.total_cap_b")
+    for charge in ("the CPU expert pool work buffers", "the suffix lookup tables",
+                   "the prefix checkpoint snapshots", "the load-time expert staging"):
+        assert charge in text, charge
+        assert text.index('"' + charge + '"') < derive_at, charge
+    # the suffix tables are charged only when --lookup is on, from the drafter's own formula
+    assert "if (opts.lookup_min_match > 0) {" in text
+    assert "strata::spec::SuffixDrafter::host_bytes(" in text
+    # the CPU pool figure is charged for the pool that is really built, --cpu-threads or auto
+    assert "(opts.cpu_threads > 0) ? opts.cpu_threads : nc_auto_cpu_threads()" in text
+
+
+def test_the_excluded_allocations_are_named_and_the_total_is_a_lower_bound() -> None:
+    """The mmproj host tensors and the DFlash2 draft host-mapped buffers cannot be sized from this file, so the
+    header names them as excluded and says the planned total is a lower bound against the scope's MemoryMax."""
+    header = HEADER.read_text(encoding="utf-8")
+    assert "the mmproj encoder's" in header
+    assert "DFlash2 draft host-mapped buffers" in header
+    assert "DFlash2 multi-GPU tap staging buffer" in header
+    assert "lower bound" in header and "MemoryMax" in header
+    # the header no longer claims per-call temporaries are simply covered by the slack
+    assert "Per-call temporaries and the DFlash2" not in header
+    assert "per-request host buffers charged at the planning" in header
+    # the drafter's own allocator formula is the one charged
+    drafter = (ROOT / "engine/src/spec/suffix_drafter.cpp").read_text(encoding="utf-8")
+    assert "uint64_t SuffixDrafter::host_bytes(size_t capacity_tokens) {" in drafter
+    assert "while (cap < capacity_tokens * 2) cap <<= 1;" in drafter
+    assert "table6_.assign(cap, Slot{});" in drafter          # the two tables the formula counts
+
+
+def test_the_total_ledger_helpers_exist_and_the_slack_is_documented() -> None:
+    header = HEADER.read_text(encoding="utf-8")
+    for helper in ("nc_host_total_gb_value_ok(", "nc_parse_host_total_gb(", "nc_host_total_arena_cap(",
+                   "nc_host_total_zero_fit_error(", "nc_host_total_exceeded_error("):
+        assert helper in header, helper
+    assert "inline constexpr uint64_t nc_host_total_slack_bytes = 256ull * 1024ull * 1024ull;" in header
+    assert "glibc malloc arenas" in header and "thread" in header
+    assert "Host KV does not exist" in header
+    assert "total_cap_b = 0, uint64_t total_used_b = 0" in header

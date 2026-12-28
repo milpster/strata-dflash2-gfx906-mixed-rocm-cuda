@@ -182,16 +182,132 @@ inline bool nc_parse_host_experts_gb(const std::string& s, double& out, std::str
     return true;
 }
 
+// --host-total-gb F: a fixed cap on the engine's total planned host memory, independent of the model shape.
+// The expert arena is derived from what the non-arena host allocations leave: the token embedding, the pinned
+// staging buffers (embedding stage, streams bridge, per-GPU routing/pointer rings, promotion ring, cold stage),
+// the peer context buffers, the load-time expert staging, the per-request host buffers charged at the planning
+// point (the CPU expert pool work buffers, the suffix-lookup tables when --lookup is on, the prefix checkpoint
+// snapshots), and a fixed slack term below. Host KV does not exist on this engine (the KV cache is device-only,
+// nc_engine.cu alloc_dsa_cache), and dense weights are device-only, so neither is charged.
+//
+// Excluded and named, because their size is only known from a second file or a later plan: the mmproj encoder's
+// host tensors (only with --mmproj), the DFlash2 draft host-mapped buffers (only with --dflash2-dir), and the
+// DFlash2 multi-GPU tap staging buffer (capture opt-in on a pair without peer access). With any of those
+// opt-ins the planned total is a lower bound; the systemd scope's MemoryMax is the hard bound.
+//
+// The slack term is fixed, not measured per model: glibc malloc arenas and free-list fragmentation, thread
+// stacks (the fill pool and the CPU pool), page tables, and the small run-time vectors the planner cannot size
+// ahead of time. It is charged once to the total ledger and printed in the report line's total figure.
+inline constexpr uint64_t nc_host_total_slack_bytes = 256ull * 1024ull * 1024ull;
+
+// Per-request host buffers charged at the planning point, so the derived arena leaves room for them.
+// CpuMxfp4Pool grows five vectors on the first CPU expert group (nc_cpu_mxfp4.cpp:1035-1057): inter_buf_ and
+// tls_out_ always, and the K-quant and S_K activation caches when those expert formats occur. Each is a maximum
+// over one chunk: n_tokens <= tmax and total grouped tokens <= tmax * experts_per_tok. The activation caches
+// are charged for both formats because the routed experts' format is only known once the layers load, after
+// this planning point, so the figure is an upper bound. Block sizes are pinned by static_assert in
+// nc_cpu_mxfp4.cpp: NcCpuActQ8_1 = 40 bytes, BlockQ8_1_G64 = 128 bytes (alignas(64)).
+inline uint64_t nc_host_cpu_pool_bytes(int tmax, int experts_per_tok, int latent_dim, int inter_dim, int threads) {
+    const uint64_t t = (uint64_t)(tmax > 0 ? tmax : 0);
+    const uint64_t tk = t * (uint64_t)(experts_per_tok > 0 ? experts_per_tok : 0);
+    const uint64_t l = (uint64_t)(latent_dim > 0 ? latent_dim : 0);
+    const uint64_t i = (uint64_t)(inter_dim > 0 ? inter_dim : 0);
+    const uint64_t th = (uint64_t)(threads > 0 ? threads : 1);
+    return tk * i * sizeof(float) + th * t * l * sizeof(float) +
+           t * (l >> 5) * 40ull + tk * (i >> 5) * 40ull + t * (l >> 6) * 128ull;
+}
+
+// The prefix checkpoint snapshots: up to max_checkpoints, each one GDP snapshot per GDP layer plus the saved
+// last hidden row and the token vectors (at most max_ctx entries each, twice when MTP is loaded).
+inline uint64_t nc_host_prefix_checkpoint_bytes(int max_checkpoints, int gdp_layers, uint64_t gdp_layer_bytes,
+                                                int hidden_dim, int max_ctx) {
+    if (max_checkpoints <= 0) return 0;
+    const uint64_t per = (uint64_t)(gdp_layers > 0 ? gdp_layers : 0) * gdp_layer_bytes +
+                         (uint64_t)(hidden_dim > 0 ? hidden_dim : 0) * sizeof(uint16_t) +
+                         2ull * (uint64_t)(max_ctx > 0 ? max_ctx : 0) * sizeof(int32_t);
+    return (uint64_t)max_checkpoints * per;
+}
+
+// The value rule for the total cap: exactly -1 (off), or a finite value greater than 0, same as the arena cap.
+inline bool nc_host_total_gb_value_ok(double v, std::string& err) {
+    if (!std::isfinite(v)) {
+        err = "--host-total-gb needs a finite number of GiB (-1 = no cap)";
+        return false;
+    }
+    if (v == -1.0) return true;
+    if (v > 0.0) return true;
+    char buf[96];
+    std::snprintf(buf, sizeof(buf),
+                  "--host-total-gb needs a positive number of GiB, or -1 for no cap, got %g", v);
+    err = buf;
+    return false;
+}
+
+inline bool nc_parse_host_total_gb(const std::string& s, double& out, std::string& err) {
+    if (s.empty()) {
+        err = "--host-total-gb needs a number of GiB (-1 = no cap), got ''";
+        return false;
+    }
+    errno = 0;
+    char* end = nullptr;
+    const double v = std::strtod(s.c_str(), &end);
+    if (end == s.c_str() || *end != '\0' || errno == ERANGE || !std::isfinite(v)) {
+        err = "--host-total-gb needs a number of GiB (-1 = no cap), got '" + s + "'";
+        return false;
+    }
+    if (!nc_host_total_gb_value_ok(v, err)) return false;
+    out = v;
+    return true;
+}
+
+// The derived arena cap: the total cap minus the planned non-arena host bytes, clamped at zero, and never
+// above the explicit arena cap when one was given. experts_set false means only the total cap was given.
+inline uint64_t nc_host_total_arena_cap(uint64_t total_cap_b, uint64_t non_arena_b,
+                                        uint64_t experts_cap_b, bool experts_set) {
+    const uint64_t derived = total_cap_b > non_arena_b ? total_cap_b - non_arena_b : 0;
+    if (!experts_set) return derived;
+    return experts_cap_b < derived ? experts_cap_b : derived;
+}
+
+// The load refusal when the total cap leaves less than one needed expert for the arena. It names the total
+// cap, the planned non-arena bytes and the derived arena, so the operator sees which figure to raise.
+inline std::string nc_host_total_zero_fit_error(uint64_t total_cap_b, uint64_t non_arena_b,
+                                                uint64_t arena_cap_b, uint64_t min_eb) {
+    const double gib = 1024.0 * 1024.0 * 1024.0;
+    char buf[384];
+    std::snprintf(buf, sizeof(buf),
+                  "--host-total-gb: the total host memory cap leaves too little for the host expert arena "
+                  "(total cap %.2f GiB, planned non-arena %.2f GiB, arena %.2f GiB, smallest needed expert "
+                  "%.2f GiB); raise it or leave it unset",
+                  (double)total_cap_b / gib, (double)non_arena_b / gib, (double)arena_cap_b / gib,
+                  (double)min_eb / gib);
+    return buf;
+}
+
+// The load refusal when one host allocation would push the planned total past the cap.
+inline std::string nc_host_total_exceeded_error(uint64_t total_cap_b, uint64_t used_b,
+                                                uint64_t add_b, const char* what) {
+    const double gib = 1024.0 * 1024.0 * 1024.0;
+    char buf[384];
+    std::snprintf(buf, sizeof(buf),
+                  "--host-total-gb: %s of %.2f GiB would exceed the total host memory cap "
+                  "(cap %.2f GiB, already planned %.2f GiB); raise it or leave it unset",
+                  what, (double)add_b / gib, (double)total_cap_b / gib, (double)used_b / gib);
+    return buf;
+}
+
 // One line, printed once after the load lines, only when the flag was given. Every figure comes from the
 // layout the loaders returned, summed: the cap given, both phases' residents and totals, the arena this
-// process really mapped, and what will be read on demand.
+// process really mapped, and what will be read on demand. When a total host cap is set (total_cap_b > 0) the
+// line ends with the planned total over that cap, so the arena figure and the process figure sit together.
 inline std::string nc_host_budget_report_line(uint64_t cap_b,
                                               uint64_t arena_b,
                                               int host_only_resident, int host_only_total,
                                               uint64_t host_only_resident_b,
                                               int vram_copy_resident, int vram_copy_total,
                                               uint64_t vram_copy_resident_b,
-                                              int streamed, uint64_t streamed_b) {
+                                              int streamed, uint64_t streamed_b,
+                                              uint64_t total_cap_b = 0, uint64_t total_used_b = 0) {
     auto gib = [](uint64_t b) { return (double)b / (1024.0 * 1024.0 * 1024.0); };
     char buf[512];
     std::snprintf(buf, sizeof(buf),
@@ -201,7 +317,13 @@ inline std::string nc_host_budget_report_line(uint64_t cap_b,
                   gib(cap_b), host_only_resident, host_only_total, gib(host_only_resident_b),
                   vram_copy_resident, vram_copy_total, gib(vram_copy_resident_b), gib(arena_b),
                   streamed, gib(streamed_b));
-    return buf;
+    std::string out(buf);
+    if (total_cap_b > 0) {
+        char tbuf[96];
+        std::snprintf(tbuf, sizeof(tbuf), " | total %.2f / %.2f GiB", gib(total_used_b), gib(total_cap_b));
+        out += tbuf;
+    }
+    return out;
 }
 
 // The load refusal condition: only a cap too small to hold even one needed expert of the model is refused.

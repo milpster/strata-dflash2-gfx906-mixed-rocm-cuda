@@ -2199,8 +2199,45 @@ static bool test_host_expert_budget_planner() {
         ok &= !nc_parse_host_experts_gb("0", v, err) && !nc_parse_host_experts_gb("auto", v, err);
         ok &= !nc_parse_host_experts_gb("12x", v, err) && !nc_parse_host_experts_gb("", v, err);
     }
+    // --host-total-gb: the derived arena cap, the total value rule, the total refusal and the report suffix.
+    {
+        const uint64_t total = 12 * 1024 * MiB;
+        const uint64_t non_arena = 5 * 1024 * MiB / 2;
+        ok &= nc_host_total_arena_cap(total, non_arena, 0, false) == 9 * 1024 * MiB + 512 * MiB;
+        ok &= nc_host_total_arena_cap(total, non_arena, 24 * 1024 * MiB, true) == 9 * 1024 * MiB + 512 * MiB;
+        ok &= nc_host_total_arena_cap(total, non_arena, 4 * 1024 * MiB, true) == 4 * 1024 * MiB;
+        ok &= nc_host_total_arena_cap(total, total + 1024 * MiB, 0, false) == 0;
+        ok &= nc_host_total_slack_bytes == 256ull * 1024 * MiB;
+        std::string err;
+        ok &= nc_host_total_gb_value_ok(-1.0, err) && nc_host_total_gb_value_ok(12.0, err);
+        ok &= !nc_host_total_gb_value_ok(0.0, err) && !nc_host_total_gb_value_ok(-2.0, err);
+        ok &= !nc_host_total_gb_value_ok(std::nan(""), err) && !nc_host_total_gb_value_ok(INFINITY, err);
+        double v = 0.0;
+        ok &= nc_parse_host_total_gb("12", v, err) && v == 12.0;
+        ok &= nc_parse_host_total_gb("-1", v, err) && v == -1.0;
+        ok &= !nc_parse_host_total_gb("0", v, err) && !nc_parse_host_total_gb("auto", v, err);
+        const std::string tmsg = nc_host_total_zero_fit_error(total, 11 * 1024 * MiB, 1024 * MiB, 3194 * 1024 * MiB);
+        ok &= tmsg.find("--host-total-gb") != std::string::npos;
+        ok &= tmsg.find("planned non-arena") != std::string::npos;
+        const std::string emsg = nc_host_total_exceeded_error(total, 11 * 1024 * MiB, 2 * 1024 * MiB, "the pinned cold staging buffers");
+        ok &= emsg.find("--host-total-gb") != std::string::npos && emsg.find("would exceed") != std::string::npos;
+        const std::string unset = nc_host_budget_report_line(24 * 1024 * MiB, 24 * 1024 * MiB, 1, 1, 1024 * MiB,
+                                                             0, 0, 0, 0, 0);
+        ok &= unset.find("total ") == std::string::npos;
+        const std::string with_total = nc_host_budget_report_line(9 * 1024 * MiB, 9 * 1024 * MiB, 1, 1, 1024 * MiB,
+                                                                  0, 0, 0, 0, 0, total, 11 * 1024 * MiB);
+        ok &= with_total.find(" | total 11.00 / 12.00 GiB") != std::string::npos;
+    }
+    // The per-request host buffers charged at the planning point (Oracle D1): CPU pool growth maxima and the
+    // prefix checkpoint snapshots.
+    {
+        ok &= nc_host_cpu_pool_bytes(8, 4, 256, 512, 2) == 65536 + 16384 + 2560 + 20480 + 4096;
+        ok &= nc_host_cpu_pool_bytes(0, 4, 256, 512, 2) == 0;
+        ok &= nc_host_prefix_checkpoint_bytes(4, 2, 1000, 3072, 8192) == 4 * (2000 + 6144 + 65536);
+        ok &= nc_host_prefix_checkpoint_bytes(0, 2, 1000, 3072, 8192) == 0;
+    }
     std::printf("[PASS/CHECK] Host expert budget planner (full budget, cap, alignment, two phases, exempt, "
-                "empty set, value rule): %s\n", ok ? "OK" : "FAIL");
+                "empty set, value rule, total cap): %s\n", ok ? "OK" : "FAIL");
     return ok;
 }
 

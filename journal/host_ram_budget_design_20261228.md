@@ -923,3 +923,97 @@ and engine/src/nemochonk/pack/CMakeLists.txt.
           (nc_host_budget_below_one_expert(impl_->host_budget.cap_b, host_min_eb_all) inside the check,
           "remaining()" absent from that block, host_min_eb_all computed before the GPU loop over FfnKind::MOE
           and the MTP layer); it also drops the old "0.50 GiB left" and "left" pins.
+
+
+14. amendment 2026-12-28 - --host-total-gb: a fixed cap on the engine's total planned host memory
+    why
+      The operator asked for a FIXED host RAM reservation independent of what the model needs, like q38fn.
+      q38fn's reservation is a systemd-run --user --scope with MemoryMax/MemoryMin/MemorySwapMax (total RSS,
+      model-independent); the engine's --memory-limit-mib only exports a smaller available and never fails an
+      allocation. The --host-experts-gb flag caps only the summed expert host arenas (nc_engine.cu:2273-2297
+      at the design base), not the process: leg B r2 measured an arena of 12.00 GiB with engine VmHWM 14.49 GiB
+      (+2.49 GiB: token_embd 816 MiB, pinned staging, host transients). An arena cap therefore cannot promise a
+      fixed host budget. The new flag is opt-in and does not redefine --host-experts-gb; with it unset the
+      default path is byte-identical.
+
+    CLI
+      flag: --host-total-gb F      (default -1 = off; -1 or F > 0 only, same value rule as the arena cap)
+      meaning: GLOBAL cap in bytes on the engine's total planned host memory: the summed expert host arena plus
+      every non-arena host allocation the loader makes. The expert arena cap is DERIVED from what the non-arena
+      allocations leave, so total host use cannot exceed F regardless of model shape. If --host-experts-gb is
+      also given, the smaller of the two arena caps wins. If only --host-total-gb is given, it alone derives the
+      arena (no separate arena flag needed).
+      nc_engine.hpp:44   double host_total_cap_gib = -1.0;
+      nc_main.cpp help next to --host-experts-gb (print_usage), parse arm after --vram-reserve-gb (:923-933),
+      after-loop value check next to the arena check (:1069-1077), exit 2 on a bad value.
+      nc_engine.cu:4577 refuses --host-total-gb on a safetensors checkpoint, same as the arena cap.
+
+    what counts (planned non-arena host bytes, all from the loader's own computed sizes)
+      fixed slack        nc_host_total_slack_bytes = 256 MiB (hpp:201), charged once at load start
+                         (nc_engine.cu:4550). Documented, not measured per model: glibc malloc arenas and
+                         free-list fragmentation, thread stacks (fill pool and CPU pool), page tables, and the
+                         small run-time vectors the planner cannot size ahead of time.
+      token embedding    tok_emb_raw bytes: vocab_size * row_bytes from the GGUF TensorInfo (or vocab*dim*2 for
+                         safetensors), charged at nc_engine.cu:4841/4848.
+      pinned staging     h_emb_stage (Tmax*H*2) and h_streams_bridge (Tmax*R*H*4), charged :4975-4976.
+      per-GPU pinned     h_topk_ids/wts, h_latent_in/cpu, h_w1/s1/w2/s2_ptrs, h_task_tok/wt, h_groups,
+                         h_router_d2h (sd2h_cap), h_task_pkt, h_group_pkt, h_latent_cpu_ring[CPU_OUT_RING],
+                         charged per GPU at :5078.
+      promotion ring     PROMO_RING * max_eb_total per GPU, charged :5362-5363.
+      cold stage         COLD_STAGE_BUFS * (cslots*max_eb_total + max_tk*sizeof(GpuExpertGroup) +
+                         max_tk*4 + max_tk*4) per GPU, charged :5458.
+      peer context       peer pinned buffers when --peer-device is set, charged :5655.
+      load transient     16 * max_eb_total (the 16-expert batch stage or the per-thread read buffers, one at a
+                         time, freed before serving), charged at the planning point :5733.
+      CPU pool buffers   CpuMxfp4Pool::inter_buf_, tls_out_, kq_x_q8_, kq_inter_q8_, sk_x_q8_ (grown on the
+                         first CPU expert group, nc_cpu_mxfp4.cpp:1035-1057), charged at the planning point
+                         :5737-5738 from nc_host_cpu_pool_bytes (hpp:210) with Tmax, K, L, I and the pool's
+                         thread count (--cpu-threads or nc_auto_cpu_threads). Maxima over one chunk: n_tokens
+                         <= Tmax, grouped tokens <= Tmax*K; the K-quant and S_K caches are both charged because
+                         the expert format is only known after the layers load (upper bound). Block sizes are
+                         pinned by static_assert in nc_cpu_mxfp4.cpp:607-609 (40 B, 128 B).
+      suffix tables      SuffixDrafter hash tables + history when --lookup > 0, charged :5739-5742 from
+                         SuffixDrafter::host_bytes (suffix_drafter.cpp:1805), capacity = max(max_ctx, 16384),
+                         cap = next_pow2(2*capacity), two Slot tables (48 B/slot) under the v2 default.
+      prefix checkpoints up to kMaxCheckpoints (4) snapshots: per GDP layer q/k/v conv + ssm state, saved last
+                         hidden row, token vectors (<= max_ctx each, twice with MTP), charged :5749-5751 from
+                         nc_host_prefix_checkpoint_bytes (hpp:222).
+      host KV            does NOT exist on this engine: the KV cache is device-only (alloc_dsa_cache,
+                         dev_alloc/VMM). Excluded and stated in the header.
+      dense weights      device-only (gguf_upload_linear / upload_linear). Excluded.
+      excluded, named in the header: the mmproj encoder host tensors (only with --mmproj, sized from a second
+      GGUF), the DFlash2 draft host-mapped buffers (only with --dflash2-dir, planned inside the draft module),
+      and the DFlash2 multi-GPU tap staging buffer (capture opt-in on a pair without peer access, allocated
+      lazily at request time). With any of those opt-ins the planned total is a lower bound; the systemd
+      scope's MemoryMax is the hard bound.
+
+    derivation and refusal
+      Every host allocation site calls NcHostBudget::charge(bytes, what, err) BEFORE allocating
+      (nc_engine.cu:2299-2310): with a total cap set, a charge that would push total_used_b past total_cap_b
+      refuses with nc_host_total_exceeded_error (hpp:288), naming the allocation, its size, the cap and what is
+      already planned. At the planning point (nc_engine.cu:5732-5756, after the non-arena charges and before
+      the GPU loop that allocates the arena):
+        non_arena_b = total_used_b
+        derived = nc_host_total_arena_cap(total_cap_b, non_arena_b, cap_b, experts_set)   (hpp:265)
+                = min(explicit arena cap if set, max(0, total_cap_b - non_arena_b))
+        binding_total = !experts_set || derived <= explicit arena cap
+        cap_b = derived
+      The arena planner then spends cap_b (remaining() is the min of the arena remainder and the total
+      remainder). The load refusal (nc_engine.cu:5838-5844) uses the existing one-expert rule
+      (nc_host_budget_below_one_expert) on the derived cap and picks nc_host_total_zero_fit_error (hpp:274,
+      naming total cap, planned non-arena, derived arena and smallest expert) when the total cap binds, else
+      the existing arena message. The report line (hpp:303-330, print site nc_engine.cu:5992) appends
+      " | total X.XX / Y.XX GiB" (planned total / total cap) only when a total cap is set; the unset line is
+      byte-identical to the pinned one. The cold stage is also forced when only --host-total-gb is set
+      (host_total_stage, nc_engine.cu:5433), because the derived arena can stream.
+
+    tests added
+      engine/tests/nemochonk/test_host_expert_budget.cpp cases 18-23 (total value rule/parse, derivation
+        including 12 GiB - 2.5 GiB = 9.5 GiB and both-flags-smaller and underflow-to-0, total zero-fit message,
+        exceeded message, report suffix and unset byte-identity, per-request host buffer sizes): 23 cases OK.
+      engine/src/nemochonk/nc_unit_test.cpp: the same total-cap checks and the per-request buffer helper checks
+        in the host budget block.
+      tests/terminal/test_nemochonk_host_expert_budget_flag.py: driver modes totalvalue/totalcap/totalzerofit/
+        totalexceeded/reporttotal/poolbytes/cpbytes, 10 new cases (value rule, derivation, both refusals, report
+        suffix, parse and validation placement, help text, header option, charge sites and derivation placement,
+        header helpers and slack documentation, per-request charges, named exclusions).

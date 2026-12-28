@@ -467,6 +467,119 @@ void case_grouped_token_plan() {
     CHECK(nc_mxfp4_grouped_tokens_tc == 64);                               // s_toks[64] in the WMMA kernels
 }
 
+// Case 18: the total-cap value rule and parse, same shape as the arena cap.
+void case_total_value_rule_and_parse() {
+    std::string err;
+    CHECK(nc_host_total_gb_value_ok(-1.0, err));
+    CHECK(nc_host_total_gb_value_ok(0.5, err));
+    CHECK(nc_host_total_gb_value_ok(12.0, err));
+    CHECK(!nc_host_total_gb_value_ok(0.0, err));
+    CHECK(!nc_host_total_gb_value_ok(-0.5, err));
+    CHECK(!nc_host_total_gb_value_ok(-2.0, err));
+    CHECK(!nc_host_total_gb_value_ok(std::nan(""), err));
+    CHECK(!nc_host_total_gb_value_ok(std::numeric_limits<double>::infinity(), err));
+    CHECK(err.find("--host-total-gb") != std::string::npos);
+    CHECK(err.find("finite") != std::string::npos);
+    CHECK(!nc_host_total_gb_value_ok(0.0, err));
+    CHECK(err.find("positive") != std::string::npos);
+
+    double v = 0.0;
+    CHECK(nc_parse_host_total_gb("12", v, err) && v == 12.0);
+    CHECK(nc_parse_host_total_gb("0.25", v, err) && v == 0.25);
+    CHECK(nc_parse_host_total_gb("-1", v, err) && v == -1.0);
+    for (const char* bad : {"", "0", "-2", "-1.5", "nan", "inf", "auto", "off", "12x", "x12", "1e999"}) {
+        double out = 0.0;
+        CHECK(!nc_parse_host_total_gb(bad, out, err));
+        CHECK(!err.empty() && err.find("--host-total-gb") != std::string::npos);
+    }
+}
+
+// Case 19: the derived arena cap. A 12 GiB total cap with 2.5 GiB of planned non-arena host bytes leaves
+// 9.5 GiB for the arena; with both flags the smaller wins; a total cap below the non-arena bytes leaves 0.
+void case_total_arena_cap_derivation() {
+    const uint64_t total = 12 * kGiB;
+    const uint64_t non_arena = 5 * kGiB / 2;                 // 2.5 GiB
+    CHECK(nc_host_total_arena_cap(total, non_arena, 0, false) == 9 * kGiB + kGiB / 2);
+    // Both flags: the smaller of the explicit arena cap and the derived one.
+    CHECK(nc_host_total_arena_cap(total, non_arena, 24 * kGiB, true) == 9 * kGiB + kGiB / 2);
+    CHECK(nc_host_total_arena_cap(total, non_arena, 4 * kGiB, true) == 4 * kGiB);
+    CHECK(nc_host_total_arena_cap(total, non_arena, 9 * kGiB + kGiB / 2, true) == 9 * kGiB + kGiB / 2);
+    // Non-arena alone at or above the cap: nothing left for the arena, never an underflow.
+    CHECK(nc_host_total_arena_cap(total, total, 0, false) == 0);
+    CHECK(nc_host_total_arena_cap(total, total + kGiB, 0, false) == 0);
+    CHECK(nc_host_total_arena_cap(total, total + kGiB, 24 * kGiB, true) == 0);
+    // The fixed slack is a documented constant, not a model figure.
+    CHECK(nc_host_total_slack_bytes == 256ull * kMiB);
+}
+
+// Case 20: the total zero-fit refusal names the total cap, the planned non-arena bytes, the derived arena and
+// the smallest needed expert, so the operator sees which figure to raise.
+void case_total_zero_fit_error() {
+    const uint64_t min_eb = 3194 * kMiB;
+    const std::string msg = nc_host_total_zero_fit_error(12 * kGiB, 11 * kGiB, 1 * kGiB, min_eb);
+    CHECK(msg.find("--host-total-gb") != std::string::npos);
+    CHECK(msg.find("too little") != std::string::npos);
+    CHECK(msg.find("total cap 12.00 GiB") != std::string::npos);
+    CHECK(msg.find("planned non-arena 11.00 GiB") != std::string::npos);
+    CHECK(msg.find("arena 1.00 GiB") != std::string::npos);
+    CHECK(msg.find("smallest needed expert 3.12 GiB") != std::string::npos);
+    CHECK(msg.find("raise it or leave it unset") != std::string::npos);
+    // The refusal rule itself is the same one-expert rule, applied to the derived arena cap.
+    CHECK(nc_host_budget_below_one_expert(1 * kGiB, min_eb));
+    CHECK(!nc_host_budget_below_one_expert(9 * kGiB + kGiB / 2, min_eb));
+}
+
+// Case 21: the per-allocation refusal names the allocation, its size, the cap and what is already planned.
+void case_total_exceeded_error() {
+    const std::string msg = nc_host_total_exceeded_error(12 * kGiB, 11 * kGiB + kGiB / 2, 1 * kGiB,
+                                                         "the pinned cold staging buffers");
+    CHECK(msg.find("--host-total-gb") != std::string::npos);
+    CHECK(msg.find("the pinned cold staging buffers") != std::string::npos);
+    CHECK(msg.find("1.00 GiB") != std::string::npos);
+    CHECK(msg.find("cap 12.00 GiB") != std::string::npos);
+    CHECK(msg.find("already planned 11.50 GiB") != std::string::npos);
+    CHECK(msg.find("raise it or leave it unset") != std::string::npos);
+}
+
+// Case 22: the report line grows a total field only when a total cap is set; the unset line is byte-identical
+// to the pinned one above.
+void case_report_line_total_suffix() {
+    const std::string unset = nc_host_budget_report_line(
+        24 * kGiB, 24 * kGiB, 7672, 7672, 25634ull * kMiB, 38, 6664, 123ull * kMiB, 0, 0);
+    const std::string unset_explicit = nc_host_budget_report_line(
+        24 * kGiB, 24 * kGiB, 7672, 7672, 25634ull * kMiB, 38, 6664, 123ull * kMiB, 0, 0, 0, 0);
+    CHECK(unset == unset_explicit);
+    CHECK(unset.find(" | total ") == std::string::npos);
+    const std::string with_total = nc_host_budget_report_line(
+        9 * kGiB + kGiB / 2, 9 * kGiB + kGiB / 2, 3000, 7672, 9000ull * kMiB, 0, 6664, 0, 4672, 14000ull * kMiB,
+        12 * kGiB, 11 * kGiB + kGiB / 2);
+    CHECK(with_total.find("Host expert budget: 9.50 GiB") != std::string::npos);
+    CHECK(with_total.find(" | total 11.50 / 12.00 GiB") != std::string::npos);
+    CHECK(with_total.rfind(" | total ") > with_total.find("streamed "));
+}
+
+// Case 23: the per-request host buffers charged at the planning point. The CPU pool work buffers are the
+// growth maxima over one chunk (n_tokens <= tmax, grouped tokens <= tmax * experts_per_tok); the prefix
+// checkpoint snapshots are max_checkpoints copies of the GDP state plus the saved row and token vectors.
+void case_request_time_host_buffers() {
+    // tmax 8, k 4, latent 256, inter 512, 2 threads:
+    //   inter_buf_   32 * 512 * 4 = 65536
+    //   tls_out_      2 * 8 * 256 * 4 = 16384
+    //   kq_x_q8_      8 * 8 * 40 = 2560
+    //   kq_inter_q8_ 32 * 16 * 40 = 20480
+    //   sk_x_q8_      8 * 4 * 128 = 4096
+    CHECK(nc_host_cpu_pool_bytes(8, 4, 256, 512, 2) == 65536 + 16384 + 2560 + 20480 + 4096);
+    CHECK(nc_host_cpu_pool_bytes(0, 4, 256, 512, 2) == 0);          // no chunk: nothing to size
+    CHECK(nc_host_cpu_pool_bytes(8, 0, 256, 512, 2) == 2 * 8 * 256 * 4 + 8 * 8 * 40 + 8 * 4 * 128);
+    CHECK(nc_host_cpu_pool_bytes(8, 4, 256, 512, 0) == nc_host_cpu_pool_bytes(8, 4, 256, 512, 1));
+
+    // 4 checkpoints, 2 GDP layers of 1000 bytes, dim 3072, ctx 8192:
+    //   per checkpoint = 2 * 1000 + 3072 * 2 + 2 * 8192 * 4 = 2000 + 6144 + 65536 = 73680
+    CHECK(nc_host_prefix_checkpoint_bytes(4, 2, 1000, 3072, 8192) == 4 * 73680);
+    CHECK(nc_host_prefix_checkpoint_bytes(0, 2, 1000, 3072, 8192) == 0);
+    CHECK(nc_host_prefix_checkpoint_bytes(4, 0, 1000, 3072, 8192) == 4 * (3072 * 2 + 2 * 8192 * 4));
+}
+
 }  // namespace
 
 int main() {
@@ -488,7 +601,13 @@ int main() {
     case_exhausted_remainder_streams_everything();
     case_global_budget_second_layer_streams();
     case_grouped_token_plan();
+    case_total_value_rule_and_parse();
+    case_total_arena_cap_derivation();
+    case_total_zero_fit_error();
+    case_total_exceeded_error();
+    case_report_line_total_suffix();
+    case_request_time_host_buffers();
     std::printf("[%s] Host expert budget planner: %s\n", g_failures == 0 ? "PASS" : "FAIL",
-                g_failures == 0 ? "17 cases OK" : "see the FAIL lines above");
+                g_failures == 0 ? "23 cases OK" : "see the FAIL lines above");
     return g_failures == 0 ? 0 : 1;
 }

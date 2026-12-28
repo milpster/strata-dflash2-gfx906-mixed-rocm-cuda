@@ -2269,20 +2269,48 @@ struct NcEngine::Impl {
         return gguf_load_moe_dense_only(gguf, g, bpref, cfg, m, err, wide_shortcut);
     }
 
-    // --host-experts-gb: one counter for every host expert arena of the load. The loader is the only writer
-    // (it calls absorb once per MoE layer it places); the caller that sums host_arena_bytes for the existing
-    // report never touches it, so no byte is counted twice and no caller recomputes a total.
+    // --host-experts-gb / --host-total-gb: one counter for every host expert arena of the load, and (when a
+    // total cap is set) one ledger for every host allocation of the process. The loader is the only writer of
+    // the arena counter (it calls absorb once per MoE layer it places); the caller that sums host_arena_bytes
+    // for the existing report never touches it, so no byte is counted twice and no caller recomputes a total.
+    // The total ledger is charged at each host allocation site before the allocation, and the arena cap is
+    // derived from what the non-arena charges leave, so the planned total can never exceed the total cap.
     struct NcHostBudget {
-        bool     set = false;              // --host-experts-gb given and > 0
-        uint64_t cap_b = 0, used_b = 0;
+        bool     set = false;              // either flag given and > 0
+        bool     experts_set = false;      // --host-experts-gb given and > 0
+        bool     total_set = false;        // --host-total-gb given and > 0
+        bool     binding_total = false;    // the derived arena cap (not the explicit one) is the smaller
+        uint64_t cap_b = 0, used_b = 0;    // effective arena cap (min of both) and arena bytes absorbed
+        uint64_t total_cap_b = 0, total_used_b = 0;   // total host cap and planned host bytes (non-arena + arena)
+        uint64_t non_arena_b = 0;          // planned non-arena host bytes at the planning point
         uint64_t host_only_experts = 0, host_only_resident = 0;
         uint64_t vram_copy_experts = 0, vram_copy_resident = 0;
         uint64_t host_only_resident_bytes = 0, vram_copy_resident_bytes = 0;
         uint64_t streamed_experts = 0, streamed_b = 0;
         int      layers_applied = 0;
-        uint64_t remaining() const { return !set ? UINT64_MAX : (cap_b > used_b ? cap_b - used_b : 0); }
+        uint64_t remaining() const {
+            uint64_t r = UINT64_MAX;
+            if (experts_set) r = cap_b > used_b ? cap_b - used_b : 0;
+            if (total_set) {
+                const uint64_t tr = total_cap_b > total_used_b ? total_cap_b - total_used_b : 0;
+                r = r < tr ? r : tr;
+            }
+            return r;
+        }
+        // Charge one host allocation against the total ledger; refuses before the allocation when it would
+        // push the planned total past the cap. Without a total cap the charge only keeps the figure for the
+        // report, so the unset path allocates and behaves exactly as before.
+        bool charge(uint64_t bytes, const char* what, std::string& err) {
+            if (total_set && (total_used_b > total_cap_b || bytes > total_cap_b - total_used_b)) {
+                err = nc_host_total_exceeded_error(total_cap_b, total_used_b, bytes, what);
+                return false;
+            }
+            total_used_b += bytes;
+            return true;
+        }
         void absorb(const NcHostArenaLayout& lay) {
             used_b += lay.arena_bytes;
+            total_used_b += lay.arena_bytes;
             host_only_experts        += (uint64_t)lay.needed_host_only;
             host_only_resident       += (uint64_t)lay.resident_host_only;
             host_only_resident_bytes += lay.resident_host_only_bytes;
@@ -4504,13 +4532,22 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         return false;
     }
     opts_ = opts;
-    // --host-experts-gb: the load's single host-arena counter, and the counters a request-time stream read
-    // increments. The flag itself is validated at the has-value level here; a bad value is an argument error
-    // (exit 2 in nc_main.cpp) that this check repeats so no other caller can smuggle one past it.
+    // --host-experts-gb / --host-total-gb: the load's single host-arena counter, the total host ledger, and
+    // the counters a request-time stream read increments. The flags themselves are validated at the has-value
+    // level here; a bad value is an argument error (exit 2 in nc_main.cpp) that this check repeats so no other
+    // caller can smuggle one past it. The total cap is set before any host allocation so every charge below is
+    // checked against it; the fixed slack is charged first, so a cap too small for the slack alone refuses here.
     impl_->host_budget = Impl::NcHostBudget{};
     if (opts.host_experts_cap_gib > 0.0) {
         impl_->host_budget.set = true;
+        impl_->host_budget.experts_set = true;
         impl_->host_budget.cap_b = (uint64_t)(opts.host_experts_cap_gib * 1073741824.0);
+    }
+    if (opts.host_total_cap_gib > 0.0) {
+        impl_->host_budget.set = true;
+        impl_->host_budget.total_set = true;
+        impl_->host_budget.total_cap_b = (uint64_t)(opts.host_total_cap_gib * 1073741824.0);
+        if (!impl_->host_budget.charge(nc_host_total_slack_bytes, "the fixed host slack", err)) return false;
     }
     impl_->req_stats = &stats_;
     const bool capture_taps = opts.capture_dflash2_taps || !opts.dflash2_dir.empty();
@@ -4535,6 +4572,10 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
     // checkpoint. Refused here, before any expert allocation; a safetensors reader would be a separate device.
     if (!impl_->is_gguf && opts.host_experts_cap_gib > 0.0) {
         err = "--host-experts-gb needs a GGUF checkpoint; this model is safetensors";
+        return false;
+    }
+    if (!impl_->is_gguf && opts.host_total_cap_gib > 0.0) {
+        err = "--host-total-gb needs a GGUF checkpoint; this model is safetensors";
         return false;
     }
     if (impl_->is_gguf) {
@@ -4797,12 +4838,14 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         }
         impl_->tok_emb_row_bytes = nc_qtype_row_bytes(impl_->tok_emb_qtype, cfg_.dim);
         size_t nb = (size_t)cfg_.vocab_size * impl_->tok_emb_row_bytes;
+        if (!impl_->host_budget.charge((uint64_t)nb, "the token embedding", err)) return false;
         impl_->tok_emb_raw.reset(new uint8_t[nb]);
         if (!impl_->gguf.read_tensor("token_embd.weight", impl_->tok_emb_raw.get(), nb, err)) return false;
     } else {
         const size_t emb_elems = (size_t)cfg_.vocab_size * (size_t)cfg_.dim;
         impl_->tok_emb_qtype = NcQuantType::BF16;
         impl_->tok_emb_row_bytes = (size_t)cfg_.dim * 2;
+        if (!impl_->host_budget.charge((uint64_t)(emb_elems * 2), "the token embedding", err)) return false;
         impl_->tok_emb_raw.reset(new uint8_t[emb_elems * 2]);
         if (!impl_->st.read_bf16("tok_embeddings.weight",
                                  reinterpret_cast<uint16_t*>(impl_->tok_emb_raw.get()), emb_elems, err)) return false;
@@ -4926,6 +4969,12 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
     const int I = cfg_.expert_hidden_dim;
     const int K = cfg_.num_experts_per_tok;
 
+    {
+        const uint64_t emb_stage_b = (uint64_t)Tmax * (uint64_t)H * sizeof(uint16_t);
+        const uint64_t bridge_b = (uint64_t)Tmax * (uint64_t)R * (uint64_t)H * sizeof(float);
+        if (!impl_->host_budget.charge(emb_stage_b, "the pinned embedding stage", err)) return false;
+        if (!impl_->host_budget.charge(bridge_b, "the pinned streams bridge", err)) return false;
+    }
     NC_CUDA_CHECK(cudaMallocHost(&impl_->h_emb_stage, (size_t)Tmax * H * sizeof(uint16_t)));
     NC_CUDA_CHECK(cudaMallocHost(&impl_->h_streams_bridge, (size_t)Tmax * R * H * sizeof(float)));
 
@@ -5014,6 +5063,20 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             if (!(g.d_moe_inter_q8 = g.dev_alloc<uint8_t>((size_t)Tmax * K * nc_act_img_col_bytes(I), err))) return false;
         }
 
+        const size_t sd2h_cap = Impl::single_d2h_ids_bytes(GpuCtx::SINGLE_D2H_MAX_T, std::max(K, GpuTaskPacket::MAX_K))
+                              + Impl::single_d2h_wts_bytes(GpuCtx::SINGLE_D2H_MAX_T, std::max(K, GpuTaskPacket::MAX_K))
+                              + (size_t)GpuCtx::SINGLE_D2H_MAX_T * (size_t)L * sizeof(float);
+        {
+            const uint64_t tk = (uint64_t)Tmax * (uint64_t)K;
+            const uint64_t tl = (uint64_t)Tmax * (uint64_t)L;
+            const uint64_t pinned_b =
+                tk * sizeof(int32_t) * 2 + tl * sizeof(float) * 2 + tk * sizeof(void*) * 4 +
+                tk * sizeof(int32_t) + tk * sizeof(float) + tk * sizeof(GpuExpertGroup) + (uint64_t)sd2h_cap +
+                (uint64_t)GpuCtx::TASK_PKT_RING * sizeof(GpuTaskPacket) +
+                (uint64_t)GpuCtx::GROUP_PKT_RING * sizeof(GpuGroupPacket) +
+                (uint64_t)GpuCtx::CPU_OUT_RING * tl * sizeof(float);
+            if (!impl_->host_budget.charge(pinned_b, "the per-GPU pinned routing buffers", err)) return false;
+        }
         NC_CUDA_CHECK(cudaMallocHost(&g.h_topk_ids, (size_t)Tmax * K * sizeof(int32_t)));
         NC_CUDA_CHECK(cudaMallocHost(&g.h_topk_wts, (size_t)Tmax * K * sizeof(float)));
         NC_CUDA_CHECK(cudaMallocHost(&g.h_latent_in, (size_t)Tmax * L * sizeof(float)));
@@ -5025,9 +5088,6 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         NC_CUDA_CHECK(cudaMallocHost(&g.h_task_tok, (size_t)Tmax * K * sizeof(int32_t)));
         NC_CUDA_CHECK(cudaMallocHost(&g.h_task_wt, (size_t)Tmax * K * sizeof(float)));
         NC_CUDA_CHECK(cudaMallocHost(&g.h_groups, (size_t)Tmax * K * sizeof(GpuExpertGroup)));
-        const size_t sd2h_cap = Impl::single_d2h_ids_bytes(GpuCtx::SINGLE_D2H_MAX_T, std::max(K, GpuTaskPacket::MAX_K))
-                              + Impl::single_d2h_wts_bytes(GpuCtx::SINGLE_D2H_MAX_T, std::max(K, GpuTaskPacket::MAX_K))
-                              + (size_t)GpuCtx::SINGLE_D2H_MAX_T * (size_t)L * sizeof(float);
         if (!(g.d_router_d2h = g.dev_alloc<uint8_t>(sd2h_cap, err))) return false;
         NC_CUDA_CHECK(cudaMallocHost(&g.h_router_d2h, sd2h_cap));
         if (!(g.d_task_pkt = g.dev_alloc<GpuTaskPacket>(GpuCtx::TASK_PKT_RING, err))) return false;
@@ -5299,6 +5359,8 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             }
         }
         if (opts.promote_thresh > 0 && impl_->max_eb_total > 0) {
+            if (!impl_->host_budget.charge((uint64_t)GpuCtx::PROMO_RING * (uint64_t)impl_->max_eb_total,
+                                           "the pinned promotion ring", err)) return false;
             for (int ri = 0; ri < GpuCtx::PROMO_RING; ++ri) {
                 NC_CUDA_CHECK(cudaMallocHost(&g.h_promo_ring[ri], impl_->max_eb_total));
                 NC_CUDA_CHECK(cudaEventCreateWithFlags(&g.promo_ring_ev[ri], cudaEventDisableTiming));
@@ -5368,10 +5430,14 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         // max_eb_total == 0 means the model has no routed expert at all, so nothing can overflow and there is no
         // buffer to size: the stage is neither forced nor needed.
         const bool host_budget_stage = (opts.host_experts_cap_gib > 0.0) && impl_->max_eb_total > 0;
-        if (host_budget_stage && !enable_cold_stage) {
+        const bool host_total_stage = (opts.host_total_cap_gib > 0.0) && impl_->max_eb_total > 0;
+        if ((host_budget_stage || host_total_stage) && !enable_cold_stage) {
             if (pcie_cold_mode == 0) {
-                err = "STRATA_PCIE_COLD_PREFILL=0 disables the cold staging buffer that --host-experts-gb needs to "
-                      "read an expert past the host budget; unset it or raise --host-experts-gb";
+                err = host_budget_stage
+                    ? "STRATA_PCIE_COLD_PREFILL=0 disables the cold staging buffer that --host-experts-gb needs to "
+                      "read an expert past the host budget; unset it or raise --host-experts-gb"
+                    : "STRATA_PCIE_COLD_PREFILL=0 disables the cold staging buffer that --host-total-gb needs to "
+                      "read an expert past the host budget; unset it or raise --host-total-gb";
                 return false;
             }
             enable_cold_stage = true;
@@ -5383,6 +5449,14 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             const int floor_sl = std::max(4, cfg_.num_experts_per_tok);
             const int cslots = std::min(std::max((int)((32ULL << 20) / impl_->max_eb_total), floor_sl), 32);
             const size_t max_tk = (size_t)Tmax * (size_t)cfg_.num_experts_per_tok;
+            {
+                const uint64_t cold_b = (uint64_t)GpuCtx::COLD_STAGE_BUFS *
+                    ((uint64_t)cslots * (uint64_t)impl_->max_eb_total +
+                     (uint64_t)max_tk * sizeof(GpuExpertGroup) +
+                     (uint64_t)max_tk * sizeof(int32_t) +
+                     (uint64_t)max_tk * sizeof(float));
+                if (!impl_->host_budget.charge(cold_b, "the pinned cold staging buffers", err)) return false;
+            }
             bool ok_cold = true;
             for (int bi = 0; bi < GpuCtx::COLD_STAGE_BUFS && ok_cold; ++bi) {
                 ok_cold = cudaMallocHost(&g.h_cold_stage[bi], (size_t)cslots * impl_->max_eb_total) == cudaSuccess &&
@@ -5396,11 +5470,12 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
                 if (!ok_cold) {
                     // Silent today (the run continues with no stage); with the host budget that silence means
                     // every overflow expert has nowhere to run, so it is a load refusal naming the buffer.
-                    if (!host_budget_stage) {
+                    if (!host_budget_stage && !host_total_stage) {
                         err.clear();
                         break;
                     }
-                    err = "--host-experts-gb needs the cold staging buffer on GPU " +
+                    err = std::string(host_budget_stage ? "--host-experts-gb" : "--host-total-gb") +
+                          " needs the cold staging buffer on GPU " +
                           std::to_string(g.dev_id) + " and its allocation failed" +
                           (err.empty() ? std::string(" (host pinned allocation)") : ": " + err);
                     return false;
@@ -5567,6 +5642,18 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             if (!(p.d_moe_inter_q8 = p.dev_alloc<uint8_t>((size_t)Tmax * K * nc_act_img_col_bytes(I), err))) return false;
         }
 
+        {
+            const uint64_t tk = (uint64_t)Tmax * (uint64_t)K;
+            const uint64_t tl = (uint64_t)Tmax * (uint64_t)L;
+            const uint64_t peer_pinned_b =
+                tk * sizeof(void*) * 4 + tk * sizeof(int32_t) + tk * sizeof(float) +
+                tk * sizeof(GpuExpertGroup) +
+                (uint64_t)PeerCtx::TASK_PKT_RING * sizeof(GpuTaskPacket) +
+                (uint64_t)PeerCtx::GROUP_PKT_RING * sizeof(GpuGroupPacket) +
+                (uint64_t)PeerCtx::RING * tl * (sizeof(__nv_bfloat16) + sizeof(float)) +
+                sizeof(uint32_t);
+            if (!impl_->host_budget.charge(peer_pinned_b, "the peer context pinned buffers", err)) return false;
+        }
         NC_CUDA_CHECK(cudaMallocHost(&p.h_w1_ptrs, (size_t)Tmax * K * sizeof(void*)));
         NC_CUDA_CHECK(cudaMallocHost(&p.h_s1_ptrs, (size_t)Tmax * K * sizeof(void*)));
         NC_CUDA_CHECK(cudaMallocHost(&p.h_w2_ptrs, (size_t)Tmax * K * sizeof(void*)));
@@ -5632,6 +5719,44 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         for (size_t b = 0; b < impl_->blocks.size(); ++b) {
             if (impl_->blocks[b].spec.ffn == FfnKind::MOE) blk_moe_idx[b] = mi++;
         }
+    }
+    // --host-total-gb: the total host ledger now holds every non-arena host allocation of the load (the fixed
+    // slack, the token embedding, the pinned staging and routing buffers, the promotion ring, the cold stage,
+    // the peer context buffers). The load-time expert staging (the 16-expert batch buffer or the per-thread
+    // read buffers, one at a time, freed before serving) is charged here, and so are the per-request host
+    // buffers that are allocated after this point: the CPU expert pool work buffers (grown on the first CPU
+    // expert group, sized from the chunk), the suffix-lookup tables when --lookup is on, and the prefix
+    // checkpoint snapshots. Then the arena cap is derived from what is left: min(--host-experts-gb if set,
+    // total cap minus the planned non-arena bytes). With no total cap this block changes nothing: the arena cap
+    // stays the explicit one and the unset path is byte-identical.
+    if (impl_->host_budget.total_set) {
+        if (!impl_->host_budget.charge(16ull * (uint64_t)impl_->max_eb_total,
+                                       "the load-time expert staging", err)) return false;
+        {
+            const int cpu_thr = (opts.cpu_threads > 0) ? opts.cpu_threads : nc_auto_cpu_threads();
+            const uint64_t pool_b = nc_host_cpu_pool_bytes(Tmax, K, L, I, cpu_thr);
+            if (!impl_->host_budget.charge(pool_b, "the CPU expert pool work buffers", err)) return false;
+            if (opts.lookup_min_match > 0) {
+                const uint64_t sfx_b = strata::spec::SuffixDrafter::host_bytes(
+                    (size_t)std::max(opts.max_ctx, 16384));
+                if (!impl_->host_budget.charge(sfx_b, "the suffix lookup tables", err)) return false;
+            }
+            const uint64_t gdp_layer_b =
+                (uint64_t)cfg_.gdp_q_dim() * 3 * 2 + (uint64_t)cfg_.gdp_k_dim() * 3 * 2 +
+                (uint64_t)cfg_.gdp_v_dim() * 3 * 2 +
+                (uint64_t)cfg_.gdp_n_v_heads * (uint64_t)cfg_.gdp_v_head_dim * (uint64_t)cfg_.gdp_qk_head_dim *
+                    sizeof(float);
+            const uint64_t cp_b = nc_host_prefix_checkpoint_bytes((int)Impl::kMaxCheckpoints, cfg_.num_gdp_layers,
+                                                                  gdp_layer_b, cfg_.dim, opts.max_ctx);
+            if (!impl_->host_budget.charge(cp_b, "the prefix checkpoint snapshots", err)) return false;
+        }
+        impl_->host_budget.non_arena_b = impl_->host_budget.total_used_b;
+        const uint64_t derived = nc_host_total_arena_cap(impl_->host_budget.total_cap_b,
+                                                         impl_->host_budget.non_arena_b,
+                                                         impl_->host_budget.cap_b,
+                                                         impl_->host_budget.experts_set);
+        impl_->host_budget.binding_total = !impl_->host_budget.experts_set || derived <= impl_->host_budget.cap_b;
+        impl_->host_budget.cap_b = derived;
     }
     // --host-experts-gb: the model-wide smallest routed expert. The refusal compares the cap itself with this
     // number, never the remainder (amendment 2026-12-28 in the design doc): the budget is global and spent in
@@ -5711,7 +5836,10 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
                                   ((slots_per_layer + peer_sl >= cfg_.num_experts) ||
                                    (opts.promote_thresh <= 0));
             if (!skip_hfv && nc_host_budget_below_one_expert(impl_->host_budget.cap_b, host_min_eb_all)) {
-                err = nc_host_budget_zero_fit_error(impl_->host_budget.cap_b, host_min_eb_all);
+                err = impl_->host_budget.binding_total
+                    ? nc_host_total_zero_fit_error(impl_->host_budget.total_cap_b, impl_->host_budget.non_arena_b,
+                                                   impl_->host_budget.cap_b, host_min_eb_all)
+                    : nc_host_budget_zero_fit_error(impl_->host_budget.cap_b, host_min_eb_all);
                 return false;
             }
         }
@@ -5866,7 +5994,8 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
                                                     hb.host_only_resident_bytes,
                                                     (int)hb.vram_copy_resident, (int)hb.vram_copy_experts,
                                                     hb.vram_copy_resident_bytes,
-                                                    (int)hb.streamed_experts, hb.streamed_b).c_str());
+                                                    (int)hb.streamed_experts, hb.streamed_b,
+                                                    hb.total_cap_b, hb.total_used_b).c_str());
         }
     }
     // Publish tap capture only after the whole load succeeded and the ring is usable.

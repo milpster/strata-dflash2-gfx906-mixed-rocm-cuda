@@ -13,7 +13,10 @@ usage() {
     "       NC_QWEN4_PORT NC_RADEON_CARDS NC_VRAM_FREE_MAX_MIB NC_MEMAVAIL_MIN_MIB" \
     "       NC_VRAM_RESERVE_GB (default 1.0: --vram-reserve-gb 1.0; empty string disables the flag)" \
     "       NC_VRAM_HEADROOM_MIN_MIB (default 512: post-load gate, fails if total-used < this on any card)" \
-    "  starts strata-nemochonk on 8010 under taskset -c 0-2,4-7 (leaves CPU3, the card2 irq82 core, free)" \
+    "       NC_MEMORY_MAX_GB (default 12) NC_MEMORY_MIN_GB (default 12) NC_MEMORY_SWAP_MAX_GB (default 0)" \
+    "       NC_HOST_TOTAL_GB (optional: passes --host-total-gb; unset means the flag is not passed)" \
+    "  starts strata-nemochonk on 8010 under systemd-run --user --scope with a fixed total memory cap" \
+    "  (MemoryMax/MemoryMin/MemorySwapMax), taskset -c 0-2,4-7 (leaves CPU3, the card2 irq82 core, free)," \
     "  with HIP_VISIBLE_DEVICES=0,1, writes run/nemochonk-probe-<port>.pid and" \
     "  run/nemochonk-probe-<port>.preflight.txt"
 }
@@ -45,6 +48,10 @@ CARDS=${NC_RADEON_CARDS:-card2 card3}
 VRAM_FREE_MAX_MIB=${NC_VRAM_FREE_MAX_MIB:-1024}
 MEMAVAIL_MIN_MIB=${NC_MEMAVAIL_MIN_MIB:-8192}
 VRAM_HEADROOM_MIN_MIB=${NC_VRAM_HEADROOM_MIN_MIB:-512}
+MEMORY_MAX_GB=${NC_MEMORY_MAX_GB:-12}
+MEMORY_MIN_GB=${NC_MEMORY_MIN_GB:-12}
+MEMORY_SWAP_MAX_GB=${NC_MEMORY_SWAP_MAX_GB:-0}
+HOST_TOTAL_GB=${NC_HOST_TOTAL_GB:-}
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -63,6 +70,9 @@ done
 
 for v in "$NPROBE" "$CHUNK" "$CTX" "$PORT" "$GPUS" "$CPU_THREADS" "$PROMOTE" "$TIMEOUT"; do
   case "$v" in ''|*[!0-9]*) bad "every count and port must be a number (got '$v')" ;; esac
+done
+for v in "$MEMORY_MAX_GB" "$MEMORY_MIN_GB" "$MEMORY_SWAP_MAX_GB"; do
+  case "$v" in ''|*[!0-9.]*) bad "memory limits must be numbers in GiB (got '$v')" ;; esac
 done
 case "$PROBE" in 0|1) ;; *) bad "--no-probe/--probe only, NC_PROBE must be 0 or 1" ;; esac
 if [ "$PROBE" = 1 ]; then
@@ -172,6 +182,10 @@ runtime_env_gate || die "refusing, Qwen4 prod on 127.0.0.1:$QWEN4_PORT is not he
   printf 'cpu_threads=%s\n' "$CPU_THREADS"
   printf 'vram_reserve_gb=%s\n' "$VRAM_RESERVE"
   printf 'vram_headroom_min_mib=%s\n' "$VRAM_HEADROOM_MIN_MIB"
+  printf 'memory_max_gb=%s\n' "$MEMORY_MAX_GB"
+  printf 'memory_min_gb=%s\n' "$MEMORY_MIN_GB"
+  printf 'memory_swap_max_gb=%s\n' "$MEMORY_SWAP_MAX_GB"
+  printf 'host_total_gb=%s\n' "$HOST_TOTAL_GB"
   printf 'probe=%s nprobe=%s chunk=%s ctx=%s gpus=%s gpu_ids=%s\n' "$PROBE" "$NPROBE" "$CHUNK" "$CTX" "$GPUS" "$GPU_IDS"
 } > "$GATE"
 
@@ -182,6 +196,7 @@ fi
 FLAGS+=(--gpus "$GPUS" --gpu-ids "$GPU_IDS" --port "$PORT" --host "$HOST" --ctx "$CTX" --cpu-threads "$CPU_THREADS" --promote "$PROMOTE")
 if [ -n "$VRAM_EXPERTS" ]; then FLAGS+=(--vram-experts-gb "$VRAM_EXPERTS"); fi
 if [ -n "$VRAM_RESERVE" ]; then FLAGS+=(--vram-reserve-gb "$VRAM_RESERVE"); fi
+if [ -n "$HOST_TOTAL_GB" ]; then FLAGS+=(--host-total-gb "$HOST_TOTAL_GB"); fi
 if [ -n "$EXTRA" ]; then
   read -r -a EXTRA_ARR <<< "$EXTRA"
   FLAGS+=("${EXTRA_ARR[@]}")
@@ -193,8 +208,11 @@ export HSA_OVERRIDE_GFX_VERSION="9.0.6"
 export HIP_VISIBLE_DEVICES="0,1"
 unset CUDA_VISIBLE_DEVICES
 
+# fixed total memory cap via a systemd user scope; --host-total-gb is an optional engine-side flag, passed only when NC_HOST_TOTAL_GB is set
 setsid nohup bash -c 'printf %s "$$" > "$0"; exec "$@"' "$PIDF" \
-  taskset -c "$CPUSET" "$BIN" "${FLAGS[@]}" \
+  systemd-run --user --scope \
+    -p "MemoryMax=${MEMORY_MAX_GB}G" -p "MemoryMin=${MEMORY_MIN_GB}G" -p "MemorySwapMax=${MEMORY_SWAP_MAX_GB}G" \
+    taskset -c "$CPUSET" "$BIN" "${FLAGS[@]}" \
   > "$LOG" 2>&1 &
 LAUNCH_PID=$!
 
@@ -266,6 +284,7 @@ fi
 
 printf 'start: pid %s, pidfile %s, log %s, gate %s\n' "$PID" "$PIDF" "$LOG" "$GATE"
 printf 'start: VRAM headroom post-load%s (min %s MiB per card)\n' "$HEADROOM_REPORT" "$VRAM_HEADROOM_MIN_MIB"
+printf 'start: memory scope MemoryMax=%sG MemoryMin=%sG MemorySwapMax=%sG\n' "$MEMORY_MAX_GB" "$MEMORY_MIN_GB" "$MEMORY_SWAP_MAX_GB"
 printf 'start: MemAvailable before boot %s MiB, radeons%s, qwen4 %s healthy\n' "$MEMAVAIL" "$CARD_REPORT" "$QWEN4_PORT"
 grep -m1 -E 'OpenAI-compatible HTTP\+SSE server listening on|^READY ' "$LOG" || true
 grep -m1 -E 'Loaded in|Host RAM experts' "$LOG" || true

@@ -41,6 +41,7 @@ struct NcEngineOpts {
     double vram_reserve_gib = 0.375;    // safety VRAM headroom per GPU (384 MiB)
     double vram_experts_cap_gib = -1.0; // <0 = use all remaining VRAM after dense+KV+scratch
     double host_experts_cap_gib = -1.0; // --host-experts-gb: GiB cap on the summed host expert arena, <0 = no cap
+    double host_total_cap_gib = -1.0;   // --host-total-gb: GiB cap on the engine's total planned host memory, <0 = no cap
     int cpu_threads = 0;                // 0 = auto
     int promote_thresh = 3;             // dynamic LRU promote threshold during decode (0 = off/static)
     std::string expert_profile = "auto"; // --expert-profile PATH|auto|off: hot-expert preloading profile

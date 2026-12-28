@@ -138,6 +138,9 @@ void print_usage() {
         "  --vram-experts-gb F    Cap VRAM expert cache per GPU in GiB (-1 = auto fill)\n"
         "  --host-experts-gb F    Cap the host RAM expert arenas (all MoE layers together) in GiB; experts past\n"
         "                         the cap are read from the GGUF on demand (-1 = no cap, default)\n"
+        "  --host-total-gb F      Cap the engine's total planned host memory (expert arenas plus token embedding,\n"
+        "                         pinned staging and a fixed slack) in GiB; the expert arena is derived from what\n"
+        "                         is left (-1 = no cap, default)\n"
         "  --vram-reserve-gb F    VRAM headroom per GPU in GiB (default: 0.375)\n"
         "  --elastic 0|1          Enable CUDA VMM elastic KV <-> experts VRAM borrowing (default: 0)\n"
         "  --kv-init N            Initial mapped KV tokens when --elastic 1 (default: 4096)\n"
@@ -918,6 +921,16 @@ int main(int argc, char** argv) {
             opts.host_experts_cap_gib = hv;
         }
         else if (a == "--vram-reserve-gb") opts.vram_reserve_gib = std::atof(nx().c_str());
+        else if (a == "--host-total-gb") {
+            const std::string raw = nx();
+            double hv = 0.0;
+            if (!parse_f64_safe(raw, hv)) {
+                std::fprintf(stderr, "ERROR: --host-total-gb needs a number of GiB (-1 = no cap), got '%s'\n",
+                             raw.c_str());
+                return 2;
+            }
+            opts.host_total_cap_gib = hv;
+        }
         else if (a == "--elastic") {
             const std::string v = nx();
             opts.elastic = (v == "1" || v == "on" || v == "true");
@@ -1050,6 +1063,15 @@ int main(int argc, char** argv) {
         std::string hb_err;
         if (!nc_host_experts_gb_value_ok(opts.host_experts_cap_gib, hb_err)) {
             std::fprintf(stderr, "ERROR: %s\n", hb_err.c_str());
+            return 2;
+        }
+    }
+    // --host-total-gb accepts exactly -1 (no cap) or a positive number, judged after the whole list is parsed
+    // for the same reason as the arena cap; the refusals that need the model geometry happen in the load.
+    {
+        std::string ht_err;
+        if (!nc_host_total_gb_value_ok(opts.host_total_cap_gib, ht_err)) {
+            std::fprintf(stderr, "ERROR: %s\n", ht_err.c_str());
             return 2;
         }
     }

@@ -177,3 +177,73 @@ amendment 2026-12-28 17:20 - cold-stage group bug (gfx906 streamed experts) and 
     nc_unit_test aborts before its host-budget block on this box (pre-existing rocBLAS teardown abort
     after the GDP parity lines, recorded earlier in this file), so test_mxfp4_grouped_token_plan runs only
     in a full-GPU run; the same rule is covered GPU-free by case 17 and the pytest.
+
+amendment 2026-12-28 - --host-total-gb: fixed cap on the engine's total planned host memory
+  why: operator asked for a FIXED host RAM reservation independent of model shape, like q38fn (systemd scope).
+  The arena-only cap failed leg B r2: arena 12.00 GiB, engine VmHWM 14.49 GiB (+2.49 GiB: token_embd 816 MiB,
+  pinned staging, host transients). New opt-in flag, --host-experts-gb semantics untouched, unset path
+  byte-identical.
+  files
+    engine/include/strata/nemochonk/nc_host_expert_budget.hpp +97 (slack constant :196, total value rule/parse
+      :199/:213, derived arena cap :232, total zero-fit error :241, exceeded error :255, report line total
+      suffix :270-295)
+    engine/src/nemochonk/nc_engine.hpp +1 (:44 host_total_cap_gib)
+    engine/src/nemochonk/nc_main.cpp +19 (help, parse arm :923-933, after-loop check :1069-1077)
+    engine/src/nemochonk/nc_engine.cu +~110 (NcHostBudget total ledger :2277-2320, init+slack :4546-4551,
+      safetensors refusal :4577, charges at :4841/:4848/:4975-4976/:5078/:5365/:5461/:5658, planning point
+      :5732-5741, refusal branch :5821-5824, report args :5980, host_total_stage :5436-5437)
+    engine/tests/nemochonk/test_host_expert_budget.cpp +~100 (cases 18-22, 22 cases OK)
+    engine/src/nemochonk/nc_unit_test.cpp +~35 (total-cap checks in the host budget block)
+    tests/terminal/test_nemochonk_host_expert_budget_flag.py +~150 (driver modes totalvalue/totalcap/
+      totalzerofit/totalexceeded/reporttotal, 8 new cases)
+  semantics: total cap F; arena cap = min(--host-experts-gb if set, max(0, F - planned non-arena)). Planned
+  non-arena = fixed slack 256 MiB + tok_emb + h_emb_stage + h_streams_bridge + per-GPU pinned routing buffers +
+  promo ring + cold stage + peer pinned + 16*max_eb_total load transient. Host KV and dense weights are
+  device-only and excluded (documented). Each host allocation charges the ledger before allocating and refuses
+  with a named error if it would exceed. Report line appends " | total X.XX / Y.XX GiB" only when set.
+  validation
+    host build out/host_total_cap_host_20261228/build_engine: 720 targets, 0 errors; test_host_expert_budget
+      22 cases OK; ctest 310/310 pass, 5 skipped (same set as before).
+    pytest: test_nemochonk_host_expert_budget_flag.py 42 passed; tools/test_nemochonk_benchmark_regime.py
+      64 passed.
+    gfx906 standalone out/host_total_cap_gfx906_20261228 built from engine/src/nemochonk with the runbook
+      flags: 61/61 targets, 0 errors; strata-nemochonk sha256
+      4804b4b489bd7cb011a7af126c5aa8dc52f0bddd890a6f543e8612aa7add8732, nc_unit_test
+      e55a4ef1b111ca1094a68e780b0dd611a3e49377b1f1e231853baf9234e2b88e; ldd under
+      LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib gives libamdhip64.so.6 and
+      libhipblas.so.2 from /opt/rocm-6.1.0/lib and librocblas.so.4 from the xnack tree. nc_unit_test was not
+      run (no GPU boot in this lane).
+  still open: a live boot with --host-total-gb to confirm VmHWM stays under the cap; the slack term is a
+  documented fixed 256 MiB, not a measurement.
+
+amendment 2026-12-28 - Oracle D1: per-request host buffers charged, exclusions named
+  source: Oracle review of the --host-total-gb diff; D1 required before full approval.
+  D1 fix: the header no longer says per-call temporaries are covered by the slack. Three per-request host
+  allocations made after the planning point are now charged at the planning point, before the arena is derived:
+    CPU expert pool work buffers  nc_host_cpu_pool_bytes (hpp:209), charged nc_engine.cu:5737-5738. Exact growth
+      maxima from nc_cpu_mxfp4.cpp:1035-1057: inter_buf_ (Tmax*K*I*4), tls_out_ (threads*Tmax*L*4), kq_x_q8_
+      (Tmax*(L/32)*40), kq_inter_q8_ (Tmax*K*(I/32)*40), sk_x_q8_ (Tmax*(L/64)*128). Both activation formats are
+      charged because the expert format is only known after the layers load (upper bound). Block sizes pinned by
+      static_assert in nc_cpu_mxfp4.cpp:607-609.
+    suffix lookup tables  SuffixDrafter::host_bytes (suffix_drafter.cpp:1805, hpp:93), charged nc_engine.cu:5739-5742
+      only when --lookup > 0. Exact constructor formula: capacity = max(max_ctx, 16384), cap = next_pow2(2*cap),
+      two Slot tables (48 B/slot) under the v2 default, plus the history reserve.
+    prefix checkpoints  nc_host_prefix_checkpoint_bytes (hpp:221), charged nc_engine.cu:5749-5751. Up to
+      kMaxCheckpoints (4) snapshots: per GDP layer q/k/v conv + ssm state, saved last hidden row, token vectors.
+  exclusions named in the header and design section 14: mmproj encoder host tensors (--mmproj, sized from a
+  second GGUF) and DFlash2 draft host-mapped buffers (--dflash2-dir, planned inside the draft module). With either
+  opt-in the planned total is a lower bound; the systemd scope MemoryMax is the hard bound.
+  D2: sd2h_cap computed once at nc_engine.cu:5066 and reused by the charge and the allocation.
+  unset path: all new charges sit inside if (impl_->host_budget.total_set); --host-experts-gb alone and the
+  default path are unchanged.
+  tests: test_host_expert_budget case 23 (23 cases OK); nc_unit_test.cpp host budget block gained the same
+  helper checks; pytest driver modes poolbytes/cpbytes and 2 new cases (44 passed);
+  tools/test_nemochonk_benchmark_regime.py 64 passed.
+  validation
+    host build out/host_total_cap_host_20261228/build_engine: incremental ninja 14 targets, 0 errors;
+      test_host_expert_budget 23 cases OK; focused ctest 5/5 pass.
+    gfx906 standalone out/host_total_cap2_gfx906_20261228 (new dir, runbook flags): 61/61 targets, 0 errors;
+      strata-nemochonk sha256 558f2c9bbc3fb3c109b558c2e5e1ec909674a3c3bf4f674ad1c9a0262ad2e9f8, nc_unit_test
+      8c24bc55bb3c2d81b52c186b6c5007810b8345da40a467d42aff11917f7c852c; ldd under
+      LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib gives libamdhip64.so.6 and
+      libhipblas.so.2 from /opt/rocm-6.1.0/lib and librocblas.so.4 from the xnack tree. nc_unit_test not run.

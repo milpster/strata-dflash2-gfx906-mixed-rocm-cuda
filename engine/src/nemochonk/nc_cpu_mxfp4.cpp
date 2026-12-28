@@ -604,6 +604,10 @@ int nc_auto_cpu_threads() {
     return std::max(1, hc > 4 ? hc - 2 : hc);   // previous default (non-Linux, or the mask could not be read)
 }
 
+static_assert(sizeof(NcCpuActQ8_1) == 40, "nc_host_cpu_pool_bytes assumes a 40-byte Q8_1 activation block");
+static_assert(sizeof(strata::quant::sk::BlockQ8_1_G64) == 128,
+              "nc_host_cpu_pool_bytes assumes a 128-byte aligned 64-wide block");
+
 CpuMxfp4Pool::CpuMxfp4Pool(int num_threads) {
     use_avx2_ = nc_cpu_has_avx2();
     if (num_threads <= 0) {

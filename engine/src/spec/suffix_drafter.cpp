@@ -1802,6 +1802,15 @@ SuffixDrafter::SuffixDrafter(int min_match, int max_match, size_t capacity_token
     hist_.reserve(std::min<size_t>(capacity_tokens, kSamMaxTokens + 4096));
 }
 
+uint64_t SuffixDrafter::host_bytes(size_t capacity_tokens) {
+    if (sam_default()) return 0;
+    size_t cap = 1;
+    while (cap < capacity_tokens * 2) cap <<= 1;
+    const uint64_t slots = (uint64_t)cap * (v2_default() ? 2u : 1u);
+    return slots * (uint64_t)sizeof(Slot) +
+           (uint64_t)std::min<size_t>(capacity_tokens, kSamMaxTokens + 4096) * sizeof(int32_t);
+}
+
 void SuffixDrafter::configure_from_env() {
     if (const char* c = std::getenv("STRATA_SUFFIX_CONS"); c != nullptr && c[0] != '\0') cons_single_ = std::max(0, std::atoi(c));
     if (const char* d = std::getenv("STRATA_SUFFIX_DIGIT0"); d != nullptr && d[0] != '\0') digit0_ = std::atoi(d);
