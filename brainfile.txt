@@ -10419,3 +10419,72 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       operator regime if time allows. No fixed-build boot has run and the Radeons are free (lock file absent)
     HEAD AT THIS WRITE IS 0f2ab28ef1, on top of 1390a329bb, e79ae76cbd, b67e4fe286, 51480ae046 and the earlier chain
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 16:40 FIXED-BUILD WINDOW 20261228-nemochonk-fixed-budget-probe: THE FIX WORKED ON HARDWARE, THEN CARD2 HUNG AND THE WINDOW ABORTED (append)
+    PRE-CHECK as asked: brainfile was exactly 93cf741d with 10421 newlines, HEAD 4fc2dbfd71, tree clean apart from
+      four untracked run artefacts. Evidence out/nemochonk_window_20261228_fix/ holds 33 entries
+    WINDOW: opened 15:22:41, closed 15:39:06, owner nemochonk-window-owner, ABORTED on a card2 GPU hang during
+      Leg B regime cycle 1 prefill. Evidence out/nemochonk_window_20261228_fix/, window_summary.txt 28595 B, 375
+      lines, sha 748e1a5618602860b70a720b12e5f6af9da48e4e48597682f1be5d1e6daf3893
+    BINARIES: fixed engine sha a05adf4d66181e81be3c003bb6deebceb347ff11808420bdaddf5e157628a85d, 4716944 B, built
+      from committed HEAD 0f2ab28ef1 in TWO fresh directories (out/window_binaries_20261228_fix/standalone_gfx906_build
+      and out/sha_proof_20261228/standalone), identical sha, so the FRESH-TREE SHA PROOF PASSED this time. Probe
+      fad114581add02a08a2223f2107513938ee271fa57c7512bdaf17bdef5e52d40. The pre-fix binary fbb6f6b2 was not booted
+    PREFLIGHT PASSED with two DECLARED waivers: W1 fresh-uptime (same boot, uptime 8765 s), W2 card2 reset gate
+      (baseline 150 card2 kernel lines = the Glimmer 15:10:15 event only). Leg A gate 35840 MiB and the 8 GiB abort
+      floor were NOT waived. preflight.txt sha af806cb4
+    LEG B AT 12 GiB BOOTED AND THE FIX IS CONFIRMED ON HARDWARE:
+      load 51.99 s, readiness 15:25:54, boot_exit 0. Placement: GPU0 blocks 0..19 experts 10.72 GiB, GPU1 blocks
+        20..39 experts 9.89 GiB. Report line verbatim: "Host expert budget: 12.00 GiB | host-only 2128/7714
+        resident (6.62 GiB) | vram copies 1727/6622 (5.38 GiB, promotion source) | arena 12.00 GiB total |
+        streamed 5586 experts (17.39 GiB)"
+      the pre-fix build refused the same cap at load; the fixed build loads and prints the budget line. GATES PASS:
+        threads 7, streamed > 0, arena field, no swap growth, no abort floor
+      reply legB_reply.json sha dd3e2463: HTTP 200, wall 25 s, coherent. Engine line: "#1 JSON pp=30 (4.6 tok/s)
+        tg=58 (3.04 tok/s) hit=76.3% mtp=0.0% finish=stop". 3.04 tok/s generation at 12 GiB with 5586 streamed
+        experts and MTP off, NOT comparable with a resident run
+      memory, measured by me from legB_memory.txt (156 samples): min MemAvailable 16664 MiB at 15:34:23 (the
+        dispatched 16840 is a mid-leg value at 15:33:13, so the floor is 16664), swap peak 4680 MiB (+171 from
+        4509), engine VmHWM peak 15170300 kB = 14.47 GiB, VmSwap 0 throughout, card2 16084 MiB and card3 16036 MiB
+        at load. Card total is 16368 MiB, so headroom is 284 MiB on card2 and 332 on card3 (the dispatched 348
+        used 16384). NC_VRAM_RESERVE_GB was not set
+    REGIME CYCLE 1 (120k infill) started 15:27:07 and never finished, about 10 min, died with the engine. NO
+      records.json, NO tps, NO ttfb for any cycle
+    15:37:11 THE ENGINE DIED: "HW Exception by GPU node-1 (Agent handle: 0x24a922e0) reason :GPU Hang". Kernel:
+      amdgpu 0000:04:00.0 Queue preemption failed doorbell 80004000; queue id 0x0 at pasid 3759012 is reset;
+      Queues reset on process strata-nemochon tid 3759012. That is a PER-QUEUE reset, not a full device reset:
+      card2 kernel lines 150 baseline to 153 (+3), ring page0 timeouts 0, full "GPU reset begin" still 1 (the
+      waived 15:10:15 event). Preceding: 15:32:22 snd_hda_intel 0000:04:00.1 D3hot to D0 inaccessible plus CORB
+      reset timeout; 15:34:11 and 15:34:51 watchdog soft lockup CPU#3 stuck 22 s [migration/3:77], 93% hardirq,
+      irq#82 storm 7,058,571 then 8,832,381; /proc/interrupts irq82 PCI-MSI-0000:04:00.0 amdgpu CPU3=128,095,180
+      against card3 irq89 CPU11=56,254, flat after 15:37. No AER, no ring timeout, no GPU reset begin
+    REGIME TOOL CRASHED after the engine death: tools/nemochonk_benchmark_regime.py:872 sampler.stop() on a None
+      sampler, because :863 does MemSampler(...).start() which returns None. I read it: an UNCONDITIONAL bug, not
+      death-only, so every regime run that reaches :872 crashes
+    INVESTIGATIONS, READ-ONLY, two surcharge lanes (kernel timeline ses_d42e731bdffegKpM2ujBK3xUoq, code audit
+      ses_d42e731bbffeIIym1ynZuN2vPr), none of it measured by the window:
+      (1) card2 0000:04:00.0 is the engine's GPU0 and looks degraded: 7 failures across 6 boots in 16 h including
+        one bus loss; boot -3 had the same trio (D3hot inaccessible, Queue preemption failed, GPU reset Source 4)
+        24 h earlier; Glimmer's 15:10:15 was a DIFFERENT signature (qcm fence timeout, BACO full device reset).
+        pp_od_clk_voltage mtime 15:11:15 and OD_VDDC_CURVE 1798MHz 1084mV, which I read myself; clock digest differs
+        from 3756a0ef
+      (2) CRITICAL CODE BUG in the cold-staging group size on gfx906, and I confirmed the sites myself in this
+        tree: nc_engine.cu:3350 max_cg = mxfp4_tc_shape ? 64 : 8 WITHOUT nc_tc_ok(); :3412-3416 passes
+        mxfp4_tc_shape as use_tc; nc_kernels.cu:4670-4672 forces use_tc false on HIP; the kernels at
+        nc_kernels.cu:4008-4009 declare __shared__ int32_t s_toks[8] with threadIdx.x < cnt where cnt can be up to
+        64, so there is an out-of-bounds shared write up to 56 ints past the array plus tokens 8..63 silently
+        dropped (:4053-4061 and :4148-4160 accumulate only m < 8). The resident path at :3034-3035 is correct
+        because it has nc_tc_ok. LIVE FOR EVERY STREAMED EXPERT IN LEG B. A PLAUSIBLE BUT UNPROVEN contributor to
+        the hang, and it makes the prefill results UNTRUSTWORTHY
+      (3) other checks came back clean: no overflow at T=1024 K=10 (cslots 10, max_tk 10240, c_grps <= 160), cold
+        staging has no memory race, KV 1.87 GiB per card already inside dense=, promotion on GPU1 safe
+      (4) recommendations: fix the cold group size (nc_tc_ok gate plus clamp cnt <= 8 in the kernels plus a unit
+        test), fix the regime sampler bug, add a VRAM reserve >= 1 GiB per card (NC_VRAM_RESERVE_GB, gate headroom
+        >= 512 MiB after load), keep the engine off card2's IRQ core (irq82 pinned CPU3, inside taskset 0-7; the
+        policy is 3,5,7,9,11,13,15), reboot before retry, and consider card3-first --gpu-ids 1,0
+    STATUS: the fix lane is dispatched and the Oracle review of the evidence and findings is IN PROGRESS, so
+      nothing in this window is approved yet. Window closed, lock owner=none at 15:39:06, cards idle at 10952704 B,
+      no KFD holders, 8009 healthy. Leg C device-local probe NOT RUN, Leg A gate-refused (31769 against 35840),
+      Leg D not run. The device-local probe is still UNMEASURED on this build
+    HEAD AT THIS WRITE IS 4fc2dbfd71, on top of 0f2ab28ef1, 1390a329bb, e79ae76cbd and the earlier chain
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
