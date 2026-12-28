@@ -9,10 +9,13 @@ usage() {
     "usage: start_dflash2_probe_window_20261227.sh [--nprobe N] [--chunk C] [--ctx N] [--bin PATH] [--no-probe] [--port P] [--cards 'card2 card3']" \
     "  env: NC_BIN NC_MODEL NC_TENSORFOLD NC_HOST NC_PORT NC_CTX NC_GPUS NC_GPU_IDS NC_CPU_THREADS NC_CPUSET" \
     "       NC_BIN_FLAG_CHECK (default 1: refuse a probe binary without --dflash2-multi-gpu; needs strings)" \
-    "       NC_PROBE NC_NPROBE NC_CHUNK NC_VRAM_EXPERTS_GB NC_VRAM_RESERVE_GB NC_PROMOTE NC_EXTRA_ARGS NC_TIMEOUT" \
+    "       NC_PROBE NC_NPROBE NC_CHUNK NC_VRAM_EXPERTS_GB NC_PROMOTE NC_EXTRA_ARGS NC_TIMEOUT" \
     "       NC_QWEN4_PORT NC_RADEON_CARDS NC_VRAM_FREE_MAX_MIB NC_MEMAVAIL_MIN_MIB" \
-    "  starts strata-nemochonk on 8010 under taskset -c 0-7 with HIP_VISIBLE_DEVICES=0,1," \
-    "  writes run/nemochonk-probe-<port>.pid and run/nemochonk-probe-<port>.preflight.txt"
+    "       NC_VRAM_RESERVE_GB (default 1.0: --vram-reserve-gb 1.0; empty string disables the flag)" \
+    "       NC_VRAM_HEADROOM_MIN_MIB (default 512: post-load gate, fails if total-used < this on any card)" \
+    "  starts strata-nemochonk on 8010 under taskset -c 0-2,4-7 (leaves CPU3, the card2 irq82 core, free)" \
+    "  with HIP_VISIBLE_DEVICES=0,1, writes run/nemochonk-probe-<port>.pid and" \
+    "  run/nemochonk-probe-<port>.preflight.txt"
 }
 
 say() { printf '%s\n' "$*" >&2; }
@@ -28,12 +31,12 @@ CTX=${NC_CTX:-4096}
 GPUS=${NC_GPUS:-2}
 GPU_IDS=${NC_GPU_IDS:-0,1}
 CPU_THREADS=${NC_CPU_THREADS:-7}
-CPUSET=${NC_CPUSET:-0-7}
+CPUSET=${NC_CPUSET:-0-2,4-7}
 PROBE=${NC_PROBE:-1}
 NPROBE=${NC_NPROBE:-5}
 CHUNK=${NC_CHUNK:-512}
 VRAM_EXPERTS=${NC_VRAM_EXPERTS_GB:-}
-VRAM_RESERVE=${NC_VRAM_RESERVE_GB:-}
+VRAM_RESERVE=${NC_VRAM_RESERVE_GB:-1.0}
 PROMOTE=${NC_PROMOTE:-3}
 EXTRA=${NC_EXTRA_ARGS:-}
 TIMEOUT=${NC_TIMEOUT:-1800}
@@ -41,6 +44,7 @@ QWEN4_PORT=${NC_QWEN4_PORT:-8009}
 CARDS=${NC_RADEON_CARDS:-card2 card3}
 VRAM_FREE_MAX_MIB=${NC_VRAM_FREE_MAX_MIB:-1024}
 MEMAVAIL_MIN_MIB=${NC_MEMAVAIL_MIN_MIB:-8192}
+VRAM_HEADROOM_MIN_MIB=${NC_VRAM_HEADROOM_MIN_MIB:-512}
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -107,6 +111,11 @@ vram_used_mib() {
   [ -r "$f" ] || { printf '%s' "-1"; return; }
   awk '{print int($1/1048576)}' "$f"
 }
+vram_total_mib() {
+  local f="/sys/class/drm/$1/device/mem_info_vram_total"
+  [ -r "$f" ] || { printf '%s' "-1"; return; }
+  awk '{print int($1/1048576)}' "$f"
+}
 
 kfd_foreign() {
   local p fd t
@@ -161,6 +170,8 @@ runtime_env_gate || die "refusing, Qwen4 prod on 127.0.0.1:$QWEN4_PORT is not he
   printf 'bin_sha256=%s\n' "$(sha256sum "$BIN" | cut -d' ' -f1)"
   printf 'cpuset=%s\n' "$CPUSET"
   printf 'cpu_threads=%s\n' "$CPU_THREADS"
+  printf 'vram_reserve_gb=%s\n' "$VRAM_RESERVE"
+  printf 'vram_headroom_min_mib=%s\n' "$VRAM_HEADROOM_MIN_MIB"
   printf 'probe=%s nprobe=%s chunk=%s ctx=%s gpus=%s gpu_ids=%s\n' "$PROBE" "$NPROBE" "$CHUNK" "$CTX" "$GPUS" "$GPU_IDS"
 } > "$GATE"
 
@@ -229,7 +240,32 @@ case "$CMD" in
   *) say "pid $PID cmdline does not carry --port $PORT: $CMD"; exit 1 ;;
 esac
 
+HEADROOM_REPORT=""
+headroom_fail=0
+for c in $CARDS; do
+  total=$(vram_total_mib "$c")
+  used=$(vram_used_mib "$c")
+  if [ "$total" -lt 0 ] || [ "$used" -lt 0 ]; then
+    say "cannot read VRAM total/used for $c"
+    headroom_fail=1
+    continue
+  fi
+  headroom=$((total - used))
+  HEADROOM_REPORT="$HEADROOM_REPORT $c=total:${total}MiB,used:${used}MiB,headroom:${headroom}MiB"
+  if [ "$headroom" -lt "$VRAM_HEADROOM_MIN_MIB" ]; then
+    say "VRAM headroom gate FAILED on $c: total ${total} MiB, used ${used} MiB, headroom ${headroom} MiB < ${VRAM_HEADROOM_MIN_MIB} MiB"
+    headroom_fail=1
+  fi
+done
+printf 'vram_headroom_postload=%s\n' "$HEADROOM_REPORT" >> "$GATE"
+if [ "$headroom_fail" -ne 0 ]; then
+  say "stopping pid $PID after VRAM headroom gate failure"
+  kill "$PID" 2>/dev/null || true
+  exit 1
+fi
+
 printf 'start: pid %s, pidfile %s, log %s, gate %s\n' "$PID" "$PIDF" "$LOG" "$GATE"
+printf 'start: VRAM headroom post-load%s (min %s MiB per card)\n' "$HEADROOM_REPORT" "$VRAM_HEADROOM_MIN_MIB"
 printf 'start: MemAvailable before boot %s MiB, radeons%s, qwen4 %s healthy\n' "$MEMAVAIL" "$CARD_REPORT" "$QWEN4_PORT"
 grep -m1 -E 'OpenAI-compatible HTTP\+SSE server listening on|^READY ' "$LOG" || true
 grep -m1 -E 'Loaded in|Host RAM experts' "$LOG" || true

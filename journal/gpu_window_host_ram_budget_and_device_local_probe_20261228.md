@@ -99,7 +99,7 @@ Do not lower a gate to make a leg run, and do not shrink --ctx to buy RAM: the r
 The 2026-12-27 window failed exactly here with a 44.62 GiB host arena, MemAvailable down to 768-987 MiB and swap at
 18-19 GiB. Bound that, not the gate.
 
-The start script's own floor is NC_MEMAVAIL_MIN_MIB, default 8192 (journal/start_dflash2_probe_window_20261227.sh:43).
+The start script's own floor is NC_MEMAVAIL_MIN_MIB, default 8192 (journal/start_dflash2_probe_window_20261227.sh:46).
 That default is the abort floor, not a leg gate, so the preferred route enforces nothing stricter unless it is passed:
   NC_MEMAVAIL_MIN_MIB=35840    Leg A at 24 GiB
   NC_MEMAVAIL_MIN_MIB=24576    Leg B at 12 GiB
@@ -671,3 +671,52 @@ in out/window_binaries_20261228_fix and out/sha_proof_20261228; record both shas
   Everything in 9.6, plus: the cost of 8-token streamed prefill groups on HIP is unmeasured (more launches, same
   total work), and nc_unit_test cannot reach its own host-budget or grouped-token blocks on this box because of a
   pre-existing rocBLAS teardown abort after the GDP parity lines.
+
+===============================================================
+11. RETRY WITH COLD-STAGE FIX, 2026-12-28 (no window open yet; card2 decision pending operator)
+===============================================================
+
+Provenance, so no leg runs on unaccounted bytes:
+  source commit  06278c7cf7 "[Engine] fix gfx906 cold-stage grouped token cap and regime sampler"
+  engine         out/window_binaries_20261228_coldfix/standalone_gfx906_build/strata-nemochonk
+                 sha256 2a52a769b2d724f33fcf926f8e09588a9a0105709ec5e720e5f130b425aae6e2, fresh-tree proof
+                 identical in out/sha_proof_20261228_coldfix/standalone
+  probe          out/window_binaries_20261228_coldfix/hip_gfx906_build_probe/nc_tf_probe
+                 sha256 17a5c8ee5820a5affef905acd3692d482b94eac66f31e6ec06f2d917aa974af8
+  The fix is approved (Oracle, 17:21; section 10.5 carries only the validation lines). This build is newer than
+  0f2ab28ef1; do not boot the 0f2ab28ef1 binary.
+
+Operator-selected safety settings for this retry, applied without touching the measuring regime. BOTH were chosen,
+  not one:
+  1 GiB reserve per card: the start script now defaults NC_VRAM_RESERVE_GB=1.0 and passes --vram-reserve-gb 1.0, so
+    every card keeps about 1 GiB back from expert placement (the engine default is 0.375 GiB, nc_engine.hpp:41).
+  Headroom gate, new, post-load and before the first request: read mem_info_vram_total and mem_info_vram_used for
+    card2 and card3, fail the leg if total-used < 512 MiB on either card, and write per-card
+    total/used/headroom into the preflight file as vram_headroom_postload=. Command, inside the start script:
+      headroom_fail=0
+      for c in $CARDS; do
+        total=$(vram_total_mib "$c"); used=$(vram_used_mib "$c"); headroom=$((total - used))
+        if [ "$headroom" -lt "$VRAM_HEADROOM_MIN_MIB" ]; then headroom_fail=1; fi
+      done
+      if [ "$headroom_fail" -ne 0 ]; then kill "$PID" 2>/dev/null || true; exit 1; fi
+    with NC_VRAM_HEADROOM_MIN_MIB default 512. The gate also fails when a card's total/used cannot be read, and the
+    per-card total/used/headroom is written to the preflight file either way, so a failed gate still leaves a record.
+  IRQ core kept free: irq 82 (card2 amdgpu) sits on effective CPU3, and the stratum-irq-affinity policy pins amdgpu
+    IRQs to 3,5,7,9,11,13,15. The engine is now pinned to CPUs 0-2,4-7 instead of 0-7, which leaves CPU3 unused by
+    the engine while still giving it 7 CPUs for --cpu-threads 7. Default NC_CPUSET=0-2,4-7; the launch line reads
+      taskset -c 0-2,4-7 <bin> ... --cpu-threads 7
+  Regime unchanged (rules 45 and 46): ctx 393216, --cpu-threads 7, --promote 3, temperature 0, seed 1,
+    reasoning-effort none, stream, 3 cycles of 120k infill -> 2000 tg, no reset between cycles. No engine flag that
+    defines the regime was touched; only the reserve value, the CPU mask and the new headroom gate were added.
+
+Open investigation, recorded as open: the operator suspects an application bug rather than the card for the two
+  latest hangs (Glimmer 15:10:15 and ours at 15:37:11). One of them is already explained as a tool bug, the regime
+  sampler crash at nemochonk_benchmark_regime.py:863 (section 10.2), which is fixed. Whether the card or the app
+  caused the hangs is NOT decided, so the window must record the reset lines as evidence rather than assume a
+  known card fault.
+
+Not yet decided by the operator, and stated plainly so no leg starts on an assumption: whether card2 needs a host
+  reboot, or whether the 15:10:15 reset is waived as it was for the earlier window. Until that decision is recorded,
+  no leg of this retry may boot. The window record must carry either the reboot proof of section 1.1 or a declared
+  waiver with its reset line count.
+
