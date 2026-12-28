@@ -10293,3 +10293,50 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
     HEAD AT THIS WRITE IS 51480ae046. The tree beyond my own file holds the fix lane's two engine edits, the runbook
       edit and four untracked run/*.json and run/*.txt runtime artefacts, none of them mine
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 14:45 THE RUNBOOK AFTER-ACTION IS COMMITTED AND APPROVED, AND THE ZERO-FIT FIX IS IN THE TREE UNCOMMITTED (append)
+    PRE-CHECK as asked: brainfile was exactly 8d602393 with 10295 newlines. HEAD is e79ae76cbd, so the runbook commit
+      has already landed and the tree is no longer clean beyond my file
+    1 RUNBOOK COMMIT e79ae76cbd71464acbb6b44f678e37e53ab29b3d, "[Other] runbook: record aborted window after-action
+      and zero-fit block", 2026-12-28 14:28:41, ONE file changed with 70 insertions and 11 deletions, the in-place
+      status rewrites. The file on disk is 44912 B, 544 lines, sha
+      b369db0a13eed8fc8fb8c7a2c62669a6d2e24d19ad112cbb3ba62a9f2f559c9d and CLEAN in git
+      ORACLE APPROVED THE WINDOW EVIDENCE AND THE RUNBOOK AFTER-ACTION in ses_d433a4c8affe4wvDYEYMmIP3jb. All ELEVEN
+        evidence defects from my 10240-10250 list are closed, plus FOUR runbook fixes: the preflight-overwrite wording,
+        Leg C's inference labelled as not measured, the section 1.5 citation, and the Leg D abort reason
+      THIS SUPERSEDES THE PENDING STATE at 10288-10289, which said the re-review was in progress and nothing was
+        approved. The window record is now APPROVED AS CORRECTED
+    2 THE ZERO-FIT FIX IS WRITTEN BUT NOT COMMITTED, and I verified the substance myself rather than repeating it:
+      new helper nc_host_budget_below_one_expert at engine/include/strata/nemochonk/nc_host_expert_budget.hpp:212,
+        whose rule is that the cap must hold at least one needed expert of the MODEL, and whose comment at :207-211
+        says a later GPU or layer that finds nothing left plans zero resident experts and streams, and must never be
+        refused. The 2-argument zero_fit_error at :217 drops the remainder from the message
+      nc_engine.cu computes host_min_eb_all BEFORE the GPU loop, at :5634-5645, over every MOE block at :5636-5640
+        plus MTP at :5641-5644. The refusal is now at :5702-5711 and fires only when !skip_hfv and the CAP is below
+        the model's smallest expert, so GPU1 no longer refuses on an exhausted remainder
+      remaining() survives at :2282 and is used only to feed the planner at :2396, which is exactly the design
+      tests: case_refusal_rule :339, case_exhausted_remainder_streams_everything :362 and
+        case_global_budget_second_layer_streams :388 in engine/tests/nemochonk/test_host_expert_budget.cpp, which is
+        16 cases now, plus new pytest cases and source pins in tests/terminal/test_nemochonk_host_expert_budget_flag.py
+      documentation: the design doc gains section 13 at :827 "the zero-fit refusal is about the cap, never the
+        remainder", and the results journal gains a follow-up at :45
+      UNCOMMITTED WEIGHT, numstat as I read it: hpp 13 added 5 removed, nc_engine.cu 21 and 9, nc_unit_test.cpp 15,
+        test_host_expert_budget.cpp 105 and 6, host_ram_budget_design 89, results 36, the pytest file 55 and 10
+      REPORTED VALIDATION, NOT RE-RUN HERE: host build 720 targets 0 errors, test_host_expert_budget 16 cases OK, ctest
+        310 of 310 with 5 environment skips, pytest 62 passed 1 skipped, gfx906 standalone build 61 of 61 with 0 errors
+        and sha a05adf4d66181e81be3c003bb6deebceb347ff11808420bdaddf5e157628a85d, ldd correct
+      TWO KEPT LIMITS, recorded so they are not rediscovered as defects: nc_unit_test on gfx906 aborts in an UNRELATED
+        GDN parity case, and home_cpus_test fails only when pinned
+      THE TRADEOFF IS UNCHANGED AND STATED PLAINLY: the cap is still spent in load order, so GPU0 fills hottest-first
+        and GPU1 streams everything. The fix removes the false refusal; it does NOT balance the two cards
+      ORACLE REVIEW OF THE FIX IS IN PROGRESS, so the fix is not approved yet and has NO hardware run
+    3 THE AUDIT LANE ses_d433d86dcffe4TuANyBmBNmP8y IS STILL RUNNING and has not reported
+    4 GLIMMER NOW HOLDS A NEW LOCK: owner=glimmer-window-s1-exitfix-32k-gate, window_id
+      20261228-glimmer-s1-exitfix-32k-device-gate, 14:38:44 to 15:38:44, p2p_active=1, boot_id 73c20bef,
+      clock_digest 3756a0ef. The earlier merged-timer 32k gate at 14:10:42 is over. So the Radeons are taken and the
+      fix cannot be hardware-tested by our lane yet
+    TREE STATE BEYOND MY FILE, none of it mine: the seven modified files listed above are the fix lane's, the runbook
+      is committed and clean, and four untracked run/*.json and run/*.txt runtime artefacts remain
+    HEAD AT THIS WRITE IS e79ae76cbd, on top of b67e4fe286, 51480ae046, 374cfb17ec, 87aa4fdf4d, 93edf6809c,
+      a5739678a7, 9f5d031af7, 4ff733e196 and 74d8132013
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
