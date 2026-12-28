@@ -9764,3 +9764,38 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       arena is sized for all 14336 slots at 44.62 GiB and is independent of ctx; prod down alone leaves about 2.4 to
       2.5 GiB available against an engine working set of 46.62 GiB, under the floor
     no build, no test, no GPU, no prod, no staging and no commit was performed by this record
+
+  2026-12-28 01:04 ORACLE FINAL VERDICT: THE WINDOW RECORD IS APPROVED AS WRITTEN (append)
+    PRE-CHECK as asked: brainfile was exactly 064188d1 with 9766 newlines, committed at HEAD a48e38e0fb, tree clean
+    THE VERDICT is APPROVED as written, from Oracle re-review round 6, session ses_d4628f60effejKhA7LeKvzdGya, at
+      about 01:04 on 2026-12-28. THE APPROVED RECORD IS LINES 9479 THROUGH 9766: the window block, the D1 to D7
+      corrections, the addendum, the round-4 fix, the FINAL STATE block and the round-5 pin. So the whole chain is
+      signed off and no earlier part of it needs re-reading as unapproved
+    THIS SUPERSEDES EVERY PENDING LINE ABOVE, naming them so none survives as current:
+      the "ORACLE ROUND-5 REVIEW IS STILL PENDING" line at 9761
+      the round-4 pending note, and the earlier "Nothing here is Oracle-approved yet" line in the correction block
+      the round-3 addendum's closing caution that nothing was approved at that time
+      nothing above needs editing, because this block is the later statement and takes precedence
+    TWO NON-BLOCKING NOTES, recorded for precision rather than as defects:
+      W1 the round-5 pending line at 9761 was one review behind, which is why it says pending while this block says
+        approved. This block supersedes it and the line stays as history
+      W2 the per-slot value at 9750-9751 is a DISPLAY rounding, not an error, and I re-derived both forms: the exact
+        figure is 20.74 GiB over 6664 slots equals 3.1869388 MiB, the record shows it as 3.18694, and the products
+        come out at 7672 times that is 23.877143 GiB which reports as 23.88 to two places, and 14336 times that is
+        44.6171 GiB which is the reported 44.62 arena. So 23.8771 and 23.88 stand exactly as intended
+    THE THREE FINAL FILES ARE CONFIRMED ON DISK by my own hash, not by the report:
+      window_summary.txt 20375 B, 254 newlines, sha
+        ba7e86903b4e2c13e1843c64869eb809615b338b0e76be3320abd5ccb5499d4c, mtime 01:01:32
+      bench_memory_finding.txt 3392 B, sha
+        08dd7e9e6701bd1a293fb76e3b5d16f05a1f9070b035d699dd13ba6686573188
+      step0_result_note.txt 1589 B, sha 8e54cc2a
+      the evidence directory still holds 19 files
+    STANDING CONCLUSIONS, unchanged by the approval and still the operative facts:
+      NO SPEED AND NO QUALITY NUMBER exists from this window, and none may be inferred from it
+      host_mapped_alias blocks the Option A draft probe on gfx906 with the ROCm 6.1.0 userspace, until a device-local
+        seq and probs plan or a flush path exists
+      under --promote 3 the host arena is sized for all 14336 slots at 44.62 GiB and is INDEPENDENT OF CTX
+      a prod-down window alone leaves about 2.46 GiB available against an engine working set of 46.62 GiB, which is
+        under the 8 GiB floor
+      the window owner performed NO staging, NO commit, NO GPU work beyond the approved window, and NO prod action
+    no build, no test, no GPU, no prod, no staging and no commit was performed by this record
