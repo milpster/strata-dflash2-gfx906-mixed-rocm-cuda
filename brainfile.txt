@@ -10219,3 +10219,77 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
     HEAD AT THIS WRITE IS 374cfb17ec, "[Other] brainfile: record host reboot, card2 recovery and agreed Radeon window
       order", on top of 87aa4fdf4d, 93edf6809c, a5739678a7, 9f5d031af7, 4ff733e196 and 74d8132013
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 14:18 ORACLE FOUND 11 EVIDENCE DEFECTS IN THE WINDOW RECORD, AND MY "ANY FINITE CAP" CLAIM IS OVERBROAD (append)
+    PRE-CHECK as asked: brainfile was exactly 6476f844 with 10221 newlines, HEAD 51480ae046
+    THE OVERBROAD CLAIM IS AT LINE 10166, not 10170, and here is the exact wording being superseded: "CONSEQUENCE: ANY
+      FINITE CAP FAILS ON TWO GPUs in this configuration". That is Oracle defect 4 and it is WRONG as written
+      THE CORRECT STATEMENT, and this line is the one to quote from now on: a cap refuses on GPU1 only when GPU0's
+        greedy fill EXHAUSTS it, so that the remainder falls below GPU1's smallest needed expert, which is about
+        3.19 MiB. A cap ABOVE GPU0's own host-only need passes and leaves GPU1 streaming. GPU0's share of the
+        44.62 GiB is about 22 GiB, so a 24 GiB cap would pass that test
+      SO THE DEFECT IS NARROWER THAN I WROTE: "any cap, at any size, fails on two GPUs" is false. What is true is
+        "any cap that GPU0's fill can exhaust, for example 12 GiB at ctx 393216, refuses on GPU1". The bug is real and
+        the 12 GiB refusal is real; only the generalisation was wrong
+      also corrected with it: my line at 10169 said the 24 GiB leg could not have rescued the day because the defect
+        is structural and not a cap value. That reasoning does not survive the correction, because a 24 GiB cap would
+        not exhaust on GPU0. The 24 GiB leg did not run because its RAM GATE refused at 27.03 GiB against 35 GiB,
+        which stands, and not because of the zero-fit bug
+    ORACLE WINDOW EVIDENCE REVIEW ses_d433a4c8affe4wvDYEYMmIP3jb RETURNED NOT APPROVED with ELEVEN concrete evidence
+      defects, which the window lane is fixing now. Named as dispatched so none is lost:
+      1 closeout_check sha mismatch: the summary cites c4d9e4c4, the file on disk hashed 6f45e6ec when I read it
+      2 the tree-clean-at-close claim was false
+      3 the fresh-tree sha proof was NOT RUN and that was undeclared
+      4 the overbroad cap claim, corrected above
+      5 the MemAvailable column, the 27161 figure unsourced, and no VmHWM sample note
+      6 a missing pgrep -f deviation note
+      7 the stop count says three where two engine stops happened
+      8 the 101 kernel-line sample was absent
+      9 legB cites :2394 where it should cite :5684
+      10 the Leg B preflight was overwritten
+      11 no lock close snapshot
+      plus runbook after-action notes, which are a separate lane's job
+    I CHECKED TWO OF THEM MYSELF AND THEY ARE REAL:
+      closeout_check.txt is 718 B, 14 newlines, sha 6f45e6ec9574640d, so the c4d9e4c4 in the summary is WRONG
+      the summary has grown from 12005 B to 13210 B while I worked, its sha moved from e5754f8f to 14c0cc72, and the
+        evidence directory now holds 22 entries instead of 20, with preflight_0000_04_sample.txt 8692 B sha 77cc21cb
+        and run_pci_sample.sh 1733 B sha 2bc9807f added. SO EVERY SUMMARY SIZE AND SHA IN MY 14:12 BLOCK IS A
+        SNAPSHOT AND THE FILES THEMSELVES ARE THE AUTHORITY
+      my 12005 B and e5754f8f pin, and the 20-file count, are therefore SUPERSEDED and must not be quoted as current
+    LANES WORKING THIS AND NONE HAS REPORTED: the fix lane ses_d433d86dfffeBCWsGwnH1fnmYN implements the zero-fit
+      fix; the audit lane ses_d433d86dcffe4TuANyBmBNmP8y audits the zero-resident GPU streaming path read-only; a
+      runbook after-action lane updates journal/gpu_window_host_ram_budget_and_device_local_probe_20261228.md
+    GLIMMER STILL HOLDS THE TWO RADEON CARDS: lock owner=glimmer-window-merged-timer-32k-gate, window_id
+      20261228-glimmer-merged-timer-32k-device-gate, 14:10:42 to 15:10:42, p2p_active=1, boot_id 73c20bef,
+      clock_digest 3756a0ef. Verified in the file, unchanged
+    HEAD AT THIS WRITE IS 51480ae046, "[Other] brainfile: record aborted NemoChonk GPU window and zero-fit refusal bug"
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 14:21 EVIDENCE DEFECTS FIXED AND THE RUNBOOK IS NOW AFTER-ACTION UPDATED AND MARKED BLOCKED (append)
+    PRE-CHECK as asked: brainfile was exactly 727fa5b2 with 10266 newlines, HEAD 51480ae046
+    THE WINDOW EVIDENCE WAS REWRITTEN AND I HASHED THE RESULTS MYSELF:
+      window_summary.txt is now 16412 B, 229 lines, sha a9be7aa042a290d9a97722e5f484c00c60eb6a220c38b35fbe3d15b6a21606a6
+      legB_RESULT_refused_at_load.txt is now 4173 B, 57 lines, sha 9ab548d36e84bbfd
+      preflight_0000_04_sample.txt is the new 101-line PCI sample, 8692 B, 137 lines, sha 77cc21cb
+      the evidence directory holds 23 entries, one more than the 22 I counted at 14:18, and the addition is
+        run_evidence_verify.sh. closeout_check.txt is still 718 B sha 6f45e6ec, so the c4d9e4c4 mismatch noted at
+        10240 and 10253 has NOT been corrected in the files yet
+      EVERY SIZE AND SHA IN MY 14:12 AND 14:18 BLOCKS IS A SNAPSHOT. The summary has now moved 12005 then 13210
+        then 16412 B in twenty minutes. Quote the file, never my pin
+    THE RUNBOOK WAS UPDATED BY THE AFTER-ACTION LANE, which I did not touch: journal/
+      gpu_window_host_ram_budget_and_device_local_probe_20261228.md is now 44274 B, 539 lines, sha
+      72d316a674eba229f6dee24cae1cae44034f1f5367fdac31606fe81ee84bc3e1, status "PREPARED AND RUN ONCE, ZERO
+      MEASUREMENTS"
+      section 3 and 4.1 are marked BLOCKED on the zero-fit fix in six places, and I read the wording: Leg B is
+        BLOCKED on the code and not on the venue, and Leg C is BLOCKED on the same accounting
+      it adds the after-action notes the Oracle review asked for: per-leg preflight and log copies, lock snapshot
+        handling, a rule that the fresh-tree sha proof must be EXECUTED or DECLARED as not run, and that the pgrep -f
+        ban covers READ-ONLY checks too
+    ORACLE RE-REVIEW OF THE EVIDENCE IS IN PROGRESS in ses_d433a4c8affe4wvDYEYMmIP3jb, so the fixes are not yet
+      approved and nothing in the window record is approved evidence
+    THE LANES ARE WORKING AND NONE HAS REPORTED: the fix lane ses_d433d86dfffeBCWsGwnH1fnmYN is editing
+      engine/include/strata/nemochonk/nc_host_expert_budget.hpp and engine/src/nemochonk/nc_engine.cu, which I can see
+      as modified in the tree and did not touch; the audit lane ses_d433d86dcffe4TuANyBmBNmP8y is running
+    HEAD AT THIS WRITE IS 51480ae046. The tree beyond my own file holds the fix lane's two engine edits, the runbook
+      edit and four untracked run/*.json and run/*.txt runtime artefacts, none of them mine
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
