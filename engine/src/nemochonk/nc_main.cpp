@@ -4,6 +4,7 @@
 #include "nc_tekken.hpp"
 #include "nc_http_server.hpp"
 #include "nc_sampling.hpp"
+#include "strata/nemochonk/nc_host_expert_budget.hpp"
 #include "strata/nemochonk/nc_prefill_chunk.hpp"
 #include "strata/nemochonk/nc_tensorfold_cli.hpp"
 
@@ -66,6 +67,18 @@ bool parse_f32_safe(const std::string& s, float& out) {
     return true;
 }
 
+// std::atof cannot fail, so --host-experts-gb parses through this instead: a typo in a RAM cap must not
+// quietly become 0 (which the value rule then refuses) or a huge limit.
+bool parse_f64_safe(const std::string& s, double& out) {
+    if (s.empty()) return false;
+    errno = 0;
+    char* end = nullptr;
+    const double v = std::strtod(s.c_str(), &end);
+    if (end == s.c_str() || *end != '\0' || errno == ERANGE || !std::isfinite(v)) return false;
+    out = v;
+    return true;
+}
+
 std::vector<int> parse_csv_ints(const std::string& s) {
     std::vector<int> out;
     std::stringstream ss(s);
@@ -123,6 +136,8 @@ void print_usage() {
         "  --ctx N                Max KV context length (default: 8192)\n"
         "  --chunk N              Prefill chunk size (default: 0 = auto 256..4096)\n"
         "  --vram-experts-gb F    Cap VRAM expert cache per GPU in GiB (-1 = auto fill)\n"
+        "  --host-experts-gb F    Cap the host RAM expert arenas (all MoE layers together) in GiB; experts past\n"
+        "                         the cap are read from the GGUF on demand (-1 = no cap, default)\n"
         "  --vram-reserve-gb F    VRAM headroom per GPU in GiB (default: 0.375)\n"
         "  --elastic 0|1          Enable CUDA VMM elastic KV <-> experts VRAM borrowing (default: 0)\n"
         "  --kv-init N            Initial mapped KV tokens when --elastic 1 (default: 4096)\n"
@@ -890,6 +905,18 @@ int main(int argc, char** argv) {
         else if (a == "--ctx") opts.max_ctx = std::atoi(nx().c_str());
         else if (a == "--chunk") opts.max_chunk = std::max(0, std::atoi(nx().c_str()));
         else if (a == "--vram-experts-gb") opts.vram_experts_cap_gib = std::atof(nx().c_str());
+        else if (a == "--host-experts-gb") {
+            // The raw text is read once: nx() advances the argument cursor, so a second call in the error
+            // path would consume the argument after the value.
+            const std::string raw = nx();
+            double hv = 0.0;
+            if (!parse_f64_safe(raw, hv)) {
+                std::fprintf(stderr, "ERROR: --host-experts-gb needs a number of GiB (-1 = no cap), got '%s'\n",
+                             raw.c_str());
+                return 2;
+            }
+            opts.host_experts_cap_gib = hv;
+        }
         else if (a == "--vram-reserve-gb") opts.vram_reserve_gib = std::atof(nx().c_str());
         else if (a == "--elastic") {
             const std::string v = nx();
@@ -1013,6 +1040,16 @@ int main(int argc, char** argv) {
         if (!nc_dflash2_multi_gpu_flags_ok(opts.dflash2_multi_gpu, opts.dflash2_dir,
                                            opts.capture_dflash2_taps, probe_err)) {
             std::fprintf(stderr, "ERROR: %s\n", probe_err.c_str());
+            return 2;
+        }
+    }
+    // --host-experts-gb accepts exactly -1 (no cap) or a positive number. Judged here, after the whole list is
+    // parsed, so the order of the flags does not matter; the refusals that need the expert geometry (a budget
+    // below every needed expert, a safetensors checkpoint) need the model and happen in the load, exit 1.
+    {
+        std::string hb_err;
+        if (!nc_host_experts_gb_value_ok(opts.host_experts_cap_gib, hb_err)) {
+            std::fprintf(stderr, "ERROR: %s\n", hb_err.c_str());
             return 2;
         }
     }

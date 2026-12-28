@@ -1,0 +1,548 @@
+"""The opt-in host-RAM budget entry of the NemoChonk GGUF engine, `--host-experts-gb F`.
+
+Every decision the flag makes lives in the CUDA-free header engine/include/strata/nemochonk/
+nc_host_expert_budget.hpp, so this file compiles a small driver against that header and RUNS it: the value rule, the
+parse and the placement planner are exercised for real, not read off the source. The wiring in nc_main.cpp (where the
+parse branch and the after-loop refusal sit in main()), nc_engine.hpp (the option and the report fields) and
+nc_engine.cu (the accessor guards, the one blob reader, the four call sites, the forced staging block, the refusal
+placement) are pinned in the source, because none of that links without a GPU engine. No GPU, no model, no network.
+
+The flag is a cap in GiB on the summed host expert arena over every MoE layer, the MTP layer included. It is spent in
+two phases, host-only experts first, because an expert with no VRAM slot has nowhere else to run, while a VRAM
+resident only wants the host slice as a cheap promotion source. Residency is carried by a SIZE_MAX sentinel, never by
+offset 0, so expert 0 keeps offset 0 and an unplaced slice can never be read as expert 0. Unset (-1) must behave and
+print exactly as before, and the full-budget case is pinned byte for byte against the loader's historical layout.
+"""
+from __future__ import annotations
+
+import contextlib
+import os
+import shlex
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+MAIN = ROOT / "engine/src/nemochonk/nc_main.cpp"
+HEADER_OPTS = ROOT / "engine/src/nemochonk/nc_engine.hpp"
+ENGINE_CU = ROOT / "engine/src/nemochonk/nc_engine.cu"
+HEADER = ROOT / "engine/include/strata/nemochonk/nc_host_expert_budget.hpp"
+FLAG = "--host-experts-gb"
+# Build artifacts live in an ignored folder inside the checkout (no /tmp), never in engine/build.
+SCRATCH_ROOT = ROOT / ".pytest_cache" / "root-regress"
+KEEP = ROOT / "out" / "host_ram_budget_pytest_20261228"
+
+
+@contextlib.contextmanager
+def _scratch(name):
+    """A unique folder per call under the ignored project-local scratch root, removed on success and on failure."""
+    SCRATCH_ROOT.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix=name + "-", dir=str(SCRATCH_ROOT)))
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _cxx_command():
+    """The token list CXX names, or None when it names no compiler (a Windows path with spaces survives)."""
+    raw = os.environ.get("CXX", "").strip()
+    if not raw:
+        return None
+    whole = raw.strip('"')
+    if Path(whole).is_file():
+        return [whole]
+    for posix in (True, False):
+        try:
+            parts = [p.strip('"') for p in shlex.split(raw, posix=posix) if p.strip('"')]
+        except ValueError:
+            continue
+        if parts and (shutil.which(parts[0]) or Path(parts[0]).is_file()):
+            return parts
+    return None
+
+
+def _toolchain():
+    parts = _cxx_command()
+    if parts:
+        return parts
+    for name in ("c++", "g++", "clang++"):
+        exe = shutil.which(name)
+        if exe:
+            return [exe]
+    return None
+
+
+NL = chr(10)
+QUOTE = chr(34)
+BQ = chr(96)
+
+# The driver is written line by line so that the C escapes never collide with Python's own: NL is a real newline
+# inside the C string literals, and the C source file itself is the joined lines.
+DRIVER_LINES = [
+    "#include " + QUOTE + "strata/nemochonk/nc_host_expert_budget.hpp" + QUOTE,
+    "#include <cstdio>",
+    "#include <cstdlib>",
+    "#include <limits>",
+    "#include <string>",
+    "#include <vector>",
+    "",
+    "using namespace strata::nemochonk;",
+    "",
+    "static uint64_t mib(uint64_t n) { return n << 20; }",
+    "static uint64_t gib(uint64_t n) { return n << 30; }",
+    "",
+    "int main(int argc, char** argv) {",
+    '    const std::string mode = (argc >= 2) ? argv[1] : "";',
+    "    std::string err;",
+    '    if (mode == "value") {',
+    "        if (argc < 3) return 5;",
+    "        double v = 0.0;",
+    '        if (!nc_parse_host_experts_gb(argv[2], v, err)) { std::printf("REFUSE %s", err.c_str()); return 3; }',
+    '        std::printf("ACCEPT %.17g", v);',
+    "        return 0;",
+    "    }",
+    '    if (mode == "plan") {',
+    '        /* plan <experts> <sizeMiB> <capMiB, -1 = no cap> <vramCopyCount> [hotOrder] */',
+    "        if (argc < 6) return 5;",
+    "        const int E = std::atoi(argv[2]);",
+    "        const uint64_t total = mib((uint64_t)std::atoll(argv[3]));",
+    "        const long long cap_mib = std::atoll(argv[4]);",
+    "        const int vram_copies = std::atoi(argv[5]);",
+    "        std::vector<NcHostExpertSizes> sz((size_t)E);",
+    "        for (int e = 0; e < E; ++e) sz[(size_t)e] = {total, total * 3 / 4, total / 8, total / 8};",
+    "        std::vector<uint8_t> klass((size_t)E, NcHostExpertClass::HostOnly);",
+    "        for (int e = 0; e < vram_copies && e < E; ++e) klass[(size_t)e] = NcHostExpertClass::VramCopy;",
+    "        std::vector<int> order((size_t)E);",
+    "        for (int e = 0; e < E; ++e) order[(size_t)e] = e;",
+    "        if (argc >= 7) {",
+    "            order.clear();",
+    "            const std::string list = argv[6];",
+    "            size_t at = 0;",
+    "            while (at <= list.size()) {",
+    "                const size_t comma = list.find(',', at);",
+    "                const size_t len = (comma == std::string::npos) ? std::string::npos : comma - at;",
+    "                order.push_back(std::atoi(list.substr(at, len).c_str()));",
+    "                if (comma == std::string::npos) break;",
+    "                at = comma + 1;",
+    "            }",
+    "        }",
+    "        const uint64_t cap = (cap_mib < 0) ? std::numeric_limits<uint64_t>::max() : mib((uint64_t)cap_mib);",
+    "        const NcHostArenaLayout lay = nc_plan_host_arena(sz, klass, order, cap, 64);",
+    '        std::printf("arena=%llu resident=%d streamed=%d resident_bytes=%llu streamed_bytes=%llu '
+    'vc_resident=%d vc_needed=%d host_only_resident=%d' + chr(92) + 'n",',
+    "                    (unsigned long long)lay.arena_bytes, lay.resident_host_only, lay.streamed_host_only(),",
+    "                    (unsigned long long)lay.resident_host_only_bytes,",
+    "                    (unsigned long long)lay.streamed_host_only_bytes(),",
+    "                    lay.resident_vram_copy, lay.needed_vram_copy, lay.resident_host_only);",
+    '        std::printf("offsets=");',
+    "        for (int e = 0; e < E; ++e) {",
+    '            if (lay.w1_off[(size_t)e] == nc_host_expert_not_resident) std::printf("S");',
+    '            else std::printf("%llu", (unsigned long long)lay.w1_off[(size_t)e]);',
+    '            if (e + 1 < E) std::printf(",");',
+    "        }",
+    '        std::printf("' + chr(92) + 'n");',
+    "        return 0;",
+    "    }",
+    '    if (mode == "report") {',
+    "        /* report <capGiB> <arenaGiB> <hoRes> <hoTot> <hoResMiB> <vcRes> <vcTot> <vcResMiB> <streamed> <streamedMiB> */",
+    "        if (argc < 12) return 5;",
+    "        const std::string line = nc_host_budget_report_line(",
+    "            gib((uint64_t)std::atoll(argv[2])), gib((uint64_t)std::atoll(argv[3])),",
+    "            std::atoi(argv[4]), std::atoi(argv[5]), mib((uint64_t)std::atoll(argv[6])),",
+    "            std::atoi(argv[7]), std::atoi(argv[8]), mib((uint64_t)std::atoll(argv[9])),",
+    "            std::atoi(argv[10]), mib((uint64_t)std::atoll(argv[11])));",
+    '        std::printf("%s", line.c_str());',
+    "        return 0;",
+    "    }",
+    '    if (mode == "zerofit") {',
+    "        if (argc < 5) return 5;",
+    "        const std::string msg = nc_host_budget_zero_fit_error(",
+    "            gib((uint64_t)std::atoll(argv[2])), mib((uint64_t)std::atoll(argv[3])),",
+    "            mib((uint64_t)std::atoll(argv[4])));",
+    '        std::printf("%s", msg.c_str());',
+    "        return 0;",
+    "    }",
+    "    return 5;",
+    "}",
+]
+DRIVER = NL.join(DRIVER_LINES) + NL
+
+
+@pytest.fixture(scope="module")
+def driver() -> Path:
+    command = _toolchain()
+    if command is None:
+        pytest.skip("no C++ compiler: CXX is unset and no c++/g++/clang++ is on PATH")
+    with _scratch("host-expert-budget") as folder:
+        source = folder / "driver.cpp"
+        source.write_text(DRIVER, encoding="utf-8")
+        exe = folder / "driver"
+        build = subprocess.run([*command, "-std=c++20", "-O1", "-Wall", "-Wextra", "-Werror",
+                                "-I" + str(ROOT / "engine/include"), str(source), "-o", str(exe)],
+                               capture_output=True, text=True)
+        assert build.returncode == 0, build.stderr[-2000:]
+        # The built driver is kept beside the other artifacts under out/ before the scratch folder is removed, so a
+        # failing case can be re-run by hand without rebuilding.
+        KEEP.mkdir(parents=True, exist_ok=True)
+        kept = KEEP / "driver"
+        shutil.copy2(exe, kept)
+        yield kept
+
+
+def run(exe: Path, *args: str) -> tuple[int, str]:
+    done = subprocess.run([str(exe), *args], capture_output=True, text=True)
+    return done.returncode, done.stdout
+
+
+def plan_args(exe: Path, *args: str) -> tuple[dict, list]:
+    code, out = run(exe, "plan", *args)
+    assert code == 0, out
+    head, _, offsets = out.partition(NL)
+    fields = {}
+    for part in head.split():
+        key, sep, value = part.partition("=")
+        if sep:
+            fields[key] = value
+    tail = offsets.partition("offsets=")[2]
+    parsed = ["S" if v == "S" else int(v) for v in tail.strip().split(",") if v]
+    return fields, parsed
+
+
+# --- the value rule: exactly -1, or a positive number of GiB, nothing else -----------------------------------
+
+def test_minus_one_is_the_only_off_spelling(driver) -> None:
+    """-1 means "no cap" and must be accepted; a typo must never pass for a limit, so the accepted spellings are
+    numbers only and there is no "auto" or "off" word."""
+    assert run(driver, "value", "-1") == (0, "ACCEPT -1")
+    for word in ("auto", "off", "none", "unlimited", "1-", "1e999", "nan", "inf", "-inf"):
+        code, out = run(driver, "value", word)
+        assert code == 3, word
+        assert out.startswith("REFUSE ") and FLAG in out, word
+
+
+def test_the_minus_one_acceptance_is_the_value_rule_not_a_lucky_parse(driver) -> None:
+    """The planner and the CLI share one rule: -1 is accepted, and the first value below -1 is not."""
+    for good in ("-1", "0.5", "24", "1e-3", "64"):
+        code, out = run(driver, "value", good)
+        assert code == 0 and out.startswith("ACCEPT "), good
+    for bad in ("-1.0001", "-2", "-0.5"):
+        code, out = run(driver, "value", bad)
+        assert code == 3 and "positive number of GiB" in out, bad
+
+
+def test_positive_values_are_accepted_and_zero_is_not(driver) -> None:
+    code, out = run(driver, "value", "24")
+    assert (code, out) == (0, "ACCEPT 24")
+    code, out = run(driver, "value", "0.25")
+    assert code == 0 and out == "ACCEPT 0.25"
+    for bad in ("0", "-0", "0.0", "-2", "-1.5", "-100"):
+        code, out = run(driver, "value", bad)
+        assert code == 3, bad
+        assert "positive number of GiB" in out and "or -1 for no cap" in out, bad
+
+
+def test_garbage_is_a_number_error_with_the_flag_named(driver) -> None:
+    for bad in ("", "12x", "x12", "1,5", "1 2"):
+        code, out = run(driver, "value", bad)
+        assert code == 3, repr(bad)
+        assert "needs a number of GiB" in out and "(-1 = no cap)" in out, repr(bad)
+
+
+# --- the planner ---------------------------------------------------------------------------------------------
+
+def test_a_full_budget_reproduces_todays_layout_byte_for_byte(driver) -> None:
+    """The default path (no cap) must place every needed expert in ascending index at 64-byte alignment, expert 0 at
+    offset 0, exactly as the loader always did. This is the case that keeps the unset path identical."""
+    fields, offsets = plan_args(driver, "8", "4", "-1", "0")
+    assert offsets == [e * (4 << 20) for e in range(8)]
+    assert fields["resident"] == "8" and fields["streamed"] == "0"
+    assert int(fields["arena"]) == 8 * (4 << 20)
+    assert int(fields["resident_bytes"]) == 8 * (4 << 20)
+    assert offsets[0] == 0
+    assert "S" not in offsets
+
+
+def test_a_cap_keeps_the_hot_head_and_sentinels_the_tail(driver) -> None:
+    """Two experts fit: the two hottest in the loader's order are resident, everything else is SIZE_MAX, and the
+    offsets are assigned in ascending index over the selected set, so expert 0 can be a sentinel."""
+    fields, offsets = plan_args(driver, "8", "4", "8", "0", "5,2,7,0,1,3,4,6")
+    assert fields["resident"] == "2" and fields["streamed"] == "6"
+    assert offsets[2] == 0                              # the lowest index of the selected set takes offset 0
+    assert offsets[5] == 4 << 20                        # the other resident follows it
+    assert offsets[7] == "S" and offsets[0] == "S"
+    assert int(fields["streamed_bytes"]) == 6 * (4 << 20)
+
+
+def test_a_budget_of_one_gib_places_exactly_what_fits(driver) -> None:
+    fields, offsets = plan_args(driver, "4", "2", "8", "0")
+    assert offsets == [0, 2 << 20, 4 << 20, 6 << 20]
+    assert fields["resident"] == "4" and fields["streamed"] == "0"
+
+
+def test_a_budget_below_one_expert_streams_all_of_them(driver) -> None:
+    """The planner keeps its contract (a layout, not a refusal); the loader is what refuses this case, before it
+    allocates an arena of zero bytes."""
+    fields, offsets = plan_args(driver, "4", "8", "1", "0")
+    assert fields["arena"] == "0" and fields["resident"] == "0" and fields["streamed"] == "4"
+    assert offsets == ["S"] * 4
+    assert fields["host_only_resident"] == "0"
+
+
+def test_an_empty_needed_set_is_a_layout_not_a_refusal(driver) -> None:
+    fields, offsets = plan_args(driver, "0", "4", "-1", "0")
+    assert fields["arena"] == "0" and fields["resident"] == "0" and fields["streamed"] == "0"
+    assert offsets == []
+
+
+def test_vram_copies_never_take_bytes_from_a_host_only_expert(driver) -> None:
+    """Two phases: every host-only expert is placed first, so a hotter VRAM resident cannot push one into
+    streaming. Only the remainder of the cap goes to the promotion sources."""
+    # Eight experts of 4 MiB, two of them VRAM copies (indices 0 and 1, the hottest), cap 8 MiB: the six
+    # host-only experts come first, so the two VRAM copies get nothing.
+    fields, offsets = plan_args(driver, "8", "4", "8", "2", "0,1,2,3,4,5,6,7")
+    assert fields["resident"] == "2"
+    assert offsets[0] == "S" and offsets[1] == "S"
+    assert offsets[2] != "S"
+    assert fields["vc_resident"] == "0"
+    # With room for all six host-only experts the leftover is 8 MiB: both VRAM copies fit, and nothing streams.
+    fields, offsets = plan_args(driver, "8", "4", "32", "2", "0,1,2,3,4,5,6,7")
+    assert fields["streamed"] == "0"
+    assert offsets[0] != "S" and offsets[1] != "S"
+    assert fields["vc_resident"] == "2"
+
+
+def test_the_24_gib_case_places_every_host_only_expert(driver) -> None:
+    """The operator case scaled: a cap that holds every host-only expert streams nothing, and the leftover is what
+    the VRAM residents get."""
+    # 600 host-only experts of 4 MiB are 2.34 GiB; a 3 GiB cap holds them all and still has 660 MiB for the
+    # 100 VRAM copies (400 MiB), so nothing streams.
+    fields, offsets = plan_args(driver, "600", "4", "3072", "100")
+    assert fields["streamed"] == "0" and fields["host_only_resident"] == "500"
+    assert fields["vc_resident"] == "100"
+
+
+def test_a_tight_budget_spends_nothing_on_vram_copies(driver) -> None:
+    # 1 GiB holds 256 of the 500 host-only experts, so the streamed remainder is 244 and the 100 VRAM copies
+    # get nothing.
+    fields, offsets = plan_args(driver, "600", "4", "1024", "100")
+    assert fields["resident"] == "256"
+    assert fields["vc_resident"] == "0"
+    assert fields["streamed"] == "244"
+    assert int(fields["streamed_bytes"]) == 244 * (4 << 20)
+
+
+# --- messages -------------------------------------------------------------------------------------------------
+
+def test_the_report_line_names_every_field_in_order(driver) -> None:
+    code, out = run(driver, "report", "24", "24", "7672", "7672", "25634", "38", "6664", "123", "0", "0")
+    assert code == 0
+    assert out.startswith("[nc] Host expert budget: 24.00 GiB | host-only 7672/7672 resident (")
+    assert "GiB) | vram copies 38/6664 (" in out
+    assert "GiB, promotion source) | arena 24.00 GiB total | streamed 0 experts (0.00 GiB)" in out
+    code, out = run(driver, "report", "12", "12", "3856", "7672", "12300", "0", "6664", "0", "3816", "12163")
+    assert "host-only 3856/7672 resident" in out and "streamed 3816 experts" in out
+    assert "vram copies 0/6664 (0.00 GiB, promotion source)" in out
+    code, out = run(driver, "report", "1", "0", "0", "4", "0", "0", "0", "0", "4", "32")
+    assert "host-only 0/4 resident (0.00 GiB)" in out and "arena 0.00 GiB total" in out
+
+
+def test_the_zero_fit_refusal_names_cap_leftover_and_smallest_expert(driver) -> None:
+    code, out = run(driver, "zerofit", "1", "512", "3194")
+    assert code == 0
+    assert FLAG in out and "too small for this model" in out
+    assert "cap 1.00 GiB" in out and "0.50 GiB left" in out
+    assert "smallest needed expert 3.12 GiB" in out
+    assert "raise it or leave it unset" in out
+
+
+# --- the wiring in the sources --------------------------------------------------------------------------------
+
+def test_the_cli_parses_through_a_safe_parser_and_refuses_after_the_loop() -> None:
+    """atof cannot fail, so a typo in a RAM cap must not reach the option: the arm uses parse_f64_safe and reads the
+    raw text once (nx() advances the cursor). The value rule is judged after the whole list, so flag order is free."""
+    text = MAIN.read_text(encoding="utf-8")
+    assert "bool parse_f64_safe(const std::string& s, double& out) {" in text
+    arm = text[text.index('a == "--host-experts-gb"'):text.index('a == "--vram-reserve-gb"')]
+    assert "parse_f64_safe(raw, hv)" in arm
+    assert "atof" not in arm                            # atof cannot report a bad value
+    assert arm.count("= nx();") == 1                    # the argument is read exactly once
+    assert "opts.host_experts_cap_gib = hv;" in arm
+    assert "return 2;" in arm
+    assert arm.index("opts.host_experts_cap_gib = hv;") > arm.index("return 2;")   # set only after the parse
+
+    main_text = text[text.index("int main("):]
+    start = main_text.index("if (!nc_host_experts_gb_value_ok(opts.host_experts_cap_gib")
+    at = start
+    guard = main_text[start:main_text.index("return 2;", start)]
+    assert "nc_host_experts_gb_value_ok(opts.host_experts_cap_gib, hb_err)" in guard
+    for later in ("run_info(", "tok.load_auto(", "eng.load("):
+        assert main_text.index(later) > at              # refused before --info, the tokenizer and device work
+
+
+def test_the_help_text_next_to_the_vram_cap_states_the_default() -> None:
+    usage = MAIN.read_text(encoding="utf-8")
+    usage = usage[usage.index("void print_usage"): usage.index("int run_serve")]
+    flat = " ".join(usage.replace(chr(92) + "n", " ").replace('"', " ").split())
+    block = flat[flat.index(FLAG + " F"): flat.index("--vram-reserve-gb F")]
+    assert "Cap the host RAM expert arenas" in block
+    assert "all MoE layers together" in block
+    assert "read from the GGUF on demand" in block
+    assert "-1 = no cap, default" in block
+
+
+def test_the_option_and_the_report_fields_live_in_the_engine_header() -> None:
+    opts = HEADER_OPTS.read_text(encoding="utf-8")
+    assert "double host_experts_cap_gib = -1.0;" in opts
+    assert opts.index("double vram_experts_cap_gib = -1.0;") < opts.index("double host_experts_cap_gib = -1.0;")
+    for field in ("host_file_streams", "host_file_stream_bytes"):
+        assert field in opts
+    for field in ("host_budget_set", "host_budget_gib", "host_host_only_experts", "host_host_only_resident",
+                  "host_vram_copy_experts", "host_vram_copy_resident", "host_streamed_experts", "host_streamed_gib"):
+        assert field in opts, field
+
+
+def test_the_accessors_guard_on_the_sentinel_and_one_helper_reads_the_file() -> None:
+    """A getter never reads the file and never hands back expert 0's bytes for an unplaced expert: it returns
+    nullptr. Every byte of a non-resident expert goes through read_expert_blob, which is the only request-time
+    reader and carries the format guard, the bad_alloc catch and the counters."""
+    text = ENGINE_CU.read_text(encoding="utf-8")
+    for acc in ("host_w1_p", "host_w1_s", "host_w2_p", "host_w2_s"):
+        start = text.index("host_resident(int e) const {")
+        body = text[text.index("const uint8_t* " + acc + "(int e) const {", start):]
+        body = body[:body.index(chr(10) + "    }")]
+        assert "SIZE_MAX" in body and "return nullptr" in body, acc
+    assert "bool host_resident(int e) const {" in text
+    assert "slices[(size_t)e].w1_off != SIZE_MAX" in text
+    blob = text[text.index("bool read_expert_blob(const MoeLayerWeights& m, int e, const NcConfig& cfg"):]
+    blob = blob[:blob.index("bool gguf_load_moe_experts_placed(")]
+    assert "catch (const std::bad_alloc&)" in blob
+    assert "cannot be streamed with --host-experts-gb" in blob          # the format guard
+    assert "host_file_streams" in blob and "count_stats" in blob
+    assert "gguf_read_one_expert(m, e, cfg, dst, err)" in blob
+
+
+def test_the_gguf_loader_plans_the_arena_and_refuses_a_failed_allocation() -> None:
+    text = ENGINE_CU.read_text(encoding="utf-8")
+    loader = text[text.index("bool gguf_load_moe_experts_placed("):text.index("void run_dsa_mixer(")]
+    assert "nc_plan_host_arena(hs, klass, exp_order, host_left, 64)" in loader
+    assert "host expert arena allocation of" in loader and "lower --host-experts-gb" in loader
+    assert "host_budget.absorb(lay)" in loader
+    assert "if (!lay.resident[(size_t)e]) continue;" in loader          # the fill loop skips on the layout
+    # the VRAM upload can no longer assume a host slice: it branches on nullptr and reads through the helper
+    assert "const uint8_t* src = m.host_w1_p(e);" in loader
+    assert "read_expert_blob(m, e, cfg, load_stage.data(), lerr, /*count_stats=*/false)" in loader
+    # sentinel, not 0, for every unplaced slice: the slice default and both loaders' excluded branches
+    assert "size_t w1_off = SIZE_MAX, s1_off = SIZE_MAX, w2_off = SIZE_MAX, s2_off = SIZE_MAX;" in text
+    st_loader = text[text.index("bool load_moe_experts_placed("):text.index("bool gguf_upload_bf16(")]
+    assert "sl.w1_off = sl.s1_off = sl.w2_off = sl.s2_off = SIZE_MAX;" in st_loader
+    assert "sl.w1_off = sl.s1_off = sl.w2_off = sl.s2_off = 0;" not in text
+
+
+def test_the_four_call_sites_read_through_the_one_helper() -> None:
+    text = ENGINE_CU.read_text(encoding="utf-8")
+    assert "read_expert_blob(m, e, cfg, h_stage_base + off, rerr)" in text       # the cold stage
+    assert "read_expert_blob(m, cand, cfg, g.h_promo_ring[ri], perr)" in text    # the promotion ring
+    assert "std::memcpy(g.h_promo_ring[ri], m.host_w1_p(cand)" not in text
+    # the decode else branch pushes an unplaced expert into the cold stage instead of a CPU group
+    assert "plan.cold_pcie.push_back({e, {{0, wt}}});" in text
+    # the prefill bucket loop sends an unplaced bucket to the cold stage regardless of the resident gate
+    assert "if (!m.host_resident(e) ||" in text
+    # the load upload reads a VRAM slot whose host slice is past the budget
+    assert "g.h_promo_ring[ri] == nullptr || cudaEventQuery(g.promo_ring_ev[ri]) != cudaSuccess" in text
+
+
+def test_the_staging_force_and_the_report_print_sit_inside_the_flag_guard() -> None:
+    """The performance gate and probe stay exactly as they were; only a second decision, inside the flag guard, makes
+    the stage mandatory. The report line prints after the load lines and only under the same guard."""
+    text = ENGINE_CU.read_text(encoding="utf-8")
+    force = text[text.index("const bool host_budget_stage = (opts.host_experts_cap_gib > 0.0)"):]
+    force = force[:force.index("if (enable_cold_stage) {", 200)]
+    # a model with no routed expert geometry has no buffer to size: the stage is neither forced nor needed
+    assert "impl_->max_eb_total > 0;" in force.split(chr(10))[0]
+    assert "enable_cold_stage = true;" in force
+    assert "STRATA_PCIE_COLD_PREFILL=0" in force                        # the env override refuses, never falls back
+    assert "const int floor_sl = std::max(4, cfg_.num_experts_per_tok);" in text
+    assert "std::clamp((int)((32ULL << 20) / impl_->max_eb_total), 4, 32)" not in text
+    report_at = text.index("if (impl_->host_budget.set) {")
+    report = text[report_at:]
+    report = report[:report.index(NL + "    }")]
+    assert "nc_host_budget_report_line(" in report
+    assert "if (!opts.quiet)" in report
+    assert text.index("Total VRAM experts") < report_at
+    # the stage is guaranteed whenever the flag is set, so the executor's step cannot divide by zero; the defensive
+    # refusal sits before any asynchronous work is launched
+    guard = text[text.index("is streamed but no cold staging buffer exists"):]
+    guard = guard[:guard.index(NL + "            return false;")]
+    assert "plan.cold_pcie.empty()" in text[text.rindex("if (!plan.cold_pcie.empty() && g.cold_stage_slots <= 0) {",
+                                                        0, text.index("is streamed but no cold staging buffer exists")):]
+    assert text.index("is streamed but no cold staging buffer exists") < text.index(
+        "// Launch Peer GPU experts asynchronously", text.index("is streamed but no cold staging buffer exists"))
+
+
+def test_the_safetensors_path_never_sees_the_budget_and_the_refusal_sits_after_is_gguf() -> None:
+    text = ENGINE_CU.read_text(encoding="utf-8")
+    st_loader = text[text.index("bool load_moe_experts_placed("):text.index("bool gguf_upload_bf16(")]
+    for forbidden in ("host_budget", "host_experts_cap_gib", "nc_plan_host_arena", "read_expert_blob"):
+        assert forbidden not in st_loader, forbidden
+    at = text.index("impl_->is_gguf = NcGgufDir::is_gguf_path(opts.model_dir);")
+    refusal = text[at:text.index("if (impl_->is_gguf) {", at)]
+    assert "opts.host_experts_cap_gib > 0.0" in refusal
+    assert "needs a GGUF checkpoint; this model is safetensors" in refusal
+    assert "return false;" in refusal
+
+
+def test_the_zero_fit_refusal_is_a_load_error_before_the_first_layer_arena() -> None:
+    """The budget-below-one-expert refusal needs the expert geometry, so it is a load failure (exit 1), placed where
+    slots_per_layer and the peer slots are final and before that GPU's first loader call."""
+    text = ENGINE_CU.read_text(encoding="utf-8")
+    at = text.index("nc_host_budget_zero_fit_error(impl_->host_budget.cap_b, left, min_eb)")
+    block = text[text.rindex("if (impl_->host_budget.set && !gpu_moes.empty()) {", 0, at):]
+    block = block[:block.index("placement_.vram_slots_per_moe[(size_t)gi] = slots_per_layer;")]
+    assert "const bool skip_hfv" in block                # the empty-needed-set case is not a refusal
+    assert "return false;" in block
+    assert at < text.index("? impl_->gguf_load_moe_experts_placed(")
+    main_text = MAIN.read_text(encoding="utf-8")
+    load_fail = main_text[main_text.index("if (!eng.load(opts, err)) {"):]
+    load_fail = load_fail[:load_fail.index("}")]
+    assert "ERROR loading engine" in load_fail and "return 1;" in load_fail
+
+
+def test_a_failed_read_is_a_bool_error_and_poisons_the_state() -> None:
+    """Both MoE phases answer bool + err now, and a failure that begins a chunk poisons the engine: every later
+    forward refuses with the position, and reset_state() is the one recovery."""
+    text = ENGINE_CU.read_text(encoding="utf-8")
+    assert "bool sync_and_dispatch_moe(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg," in text
+    assert "MoeDispatchPlan& plan, std::string& err) {" in text
+    assert "bool finish_moe_routed(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg," in text
+    assert "NcStats& stats, MoeDispatchPlan& plan, std::string& err) {" in text
+    assert "bool run_mtp_batch(GpuCtx& gl, const NcConfig& cfg, const int* tok_ids," in text
+    assert "bool forward_poisoned = false;" in text
+    assert "engine state poisoned by a failed expert read at position " in text
+    assert text.count("if (impl_->forward_poisoned) {") >= 2       # the trunk and the MTP entry
+    reset = text[text.index("void NcEngine::reset_state() {"):]
+    reset = reset[:reset.index(NL + "}")]
+    assert "impl_->forward_poisoned = false;" in reset
+
+
+def test_the_header_helpers_exist_and_the_two_phases_are_ordered() -> None:
+    header = HEADER.read_text(encoding="utf-8")
+    for helper in ("nc_plan_host_arena(", "nc_host_experts_gb_value_ok(", "nc_parse_host_experts_gb(",
+                   "nc_host_budget_report_line(", "nc_host_budget_zero_fit_error("):
+        assert helper in header, helper
+    assert "nc_host_expert_not_resident = std::numeric_limits<uint64_t>::max()" in header
+    assert "enum Kind : uint8_t { HostOnly = 0, VramCopy = 1, Exempt = 2 };" in header
+    assert "spend(NcHostExpertClass::HostOnly);" in header
+    assert header.index("spend(NcHostExpertClass::HostOnly);") < header.index("spend(NcHostExpertClass::VramCopy);")
+    assert "#include <cuda" not in header and "cublas" not in header     # CUDA-free, so the tests can build it
+
+
+def test_the_pack_suite_registers_the_same_source() -> None:
+    pack = (ROOT / "engine/src/nemochonk/pack/CMakeLists.txt").read_text(encoding="utf-8")
+    host = (ROOT / "engine/CMakeLists.txt").read_text(encoding="utf-8")
+    assert "nemochonk_add_test(test_host_expert_budget)" in pack
+    assert "add_test(NAME test_host_expert_budget COMMAND test_host_expert_budget)" in host
+    assert "tests/nemochonk/test_host_expert_budget.cpp" in host

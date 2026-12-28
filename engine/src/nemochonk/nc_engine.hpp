@@ -40,6 +40,7 @@ struct NcEngineOpts {
     int max_chunk = 0;                  // max prefill chunk size (0 = auto: 256..4096 based on VRAM headroom)
     double vram_reserve_gib = 0.375;    // safety VRAM headroom per GPU (384 MiB)
     double vram_experts_cap_gib = -1.0; // <0 = use all remaining VRAM after dense+KV+scratch
+    double host_experts_cap_gib = -1.0; // --host-experts-gb: GiB cap on the summed host expert arena, <0 = no cap
     int cpu_threads = 0;                // 0 = auto
     int promote_thresh = 3;             // dynamic LRU promote threshold during decode (0 = off/static)
     std::string expert_profile = "auto"; // --expert-profile PATH|auto|off: hot-expert preloading profile
@@ -117,12 +118,17 @@ struct NcStats {
     uint64_t lookup_steps = 0;
     uint64_t elastic_borrows = 0;
     uint64_t elastic_returns = 0;
+    // --host-experts-gb: one per expert blob read from the GGUF at request time (residents are memcpy only).
+    // No existing print, bench column or stats line reads them, so disabling the flag changes no output.
+    uint64_t host_file_streams = 0;
+    uint64_t host_file_stream_bytes = 0;
 
     void reset() {
         total_expert_lookups = vram_expert_hits = peer_expert_hits = cpu_expert_misses = lru_promotions = 0;
         mtp_drafted = mtp_accepted = mtp_steps = 0;
         lookup_drafted = lookup_accepted = lookup_steps = 0;
         elastic_borrows = elastic_returns = 0;
+        host_file_streams = host_file_stream_bytes = 0;
     }
 };
 
@@ -145,6 +151,16 @@ struct NcPlacementSummary {
     bool peer_direct_signal = false;
     bool mtp_loaded = false;
     bool eprof_loaded = false;
+    // --host-experts-gb (all zero / false when the flag is unset): the cap, and both phases' residents and
+    // totals summed over every MoE layer, plus what will be read from the GGUF on demand.
+    bool host_budget_set = false;
+    double host_budget_gib = 0.0;
+    int host_host_only_experts = 0;
+    int host_host_only_resident = 0;
+    int host_vram_copy_experts = 0;
+    int host_vram_copy_resident = 0;
+    int host_streamed_experts = 0;
+    double host_streamed_gib = 0.0;
 };
 
 

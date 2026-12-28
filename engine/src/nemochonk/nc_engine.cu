@@ -14,6 +14,7 @@
 #include "strata/nemochonk/nc_dflash2_embed_stage.hpp"
 #include "strata/nemochonk/nc_dflash2_prompt_absorb.hpp"
 #include "strata/nemochonk/nc_dflash2_taps.hpp"
+#include "strata/nemochonk/nc_host_expert_budget.hpp"
 #include "strata/nemochonk/nc_tensorfold_cli.hpp"
 #define NC_MMPROJ_STB_IMPL
 #include "nc_mmproj.hpp"
@@ -313,9 +314,11 @@ struct DenseFfnWeights {
     NcLinearWeight w1, w2;
 };
 
+// A slice nobody placed carries SIZE_MAX, never 0: offset 0 is expert 0's real slice, so a zero default
+// would make an unplaced (peer, skip_host_for_vram, or past the host budget) expert read as a valid one.
 struct HostExpertSlice {
     ExpertFmt fmt = ExpertFmt::MXFP4;
-    size_t w1_off = 0, s1_off = 0, w2_off = 0, s2_off = 0;
+    size_t w1_off = SIZE_MAX, s1_off = SIZE_MAX, w2_off = SIZE_MAX, s2_off = SIZE_MAX;
     size_t nbytes = 0;
 };
 
@@ -370,10 +373,32 @@ struct MoeLayerWeights {
     int  promo_slots[MAX_PROMO_BATCH] = {};
     cudaEvent_t promo_ev = nullptr;
 
-    const uint8_t* host_w1_p(int e) const { return host_arena.get() + slices[(size_t)e].w1_off; }
-    const uint8_t* host_w1_s(int e) const { return slices[(size_t)e].fmt == ExpertFmt::MXFP4 ? (host_arena.get() + slices[(size_t)e].s1_off) : nullptr; }
-    const uint8_t* host_w2_p(int e) const { return host_arena.get() + slices[(size_t)e].w2_off; }
-    const uint8_t* host_w2_s(int e) const { return slices[(size_t)e].fmt == ExpertFmt::MXFP4 ? (host_arena.get() + slices[(size_t)e].s2_off) : nullptr; }
+    // The one place the null rule lives. A getter never reads the file: it is called from the shape of the
+    // routing plan, so it may not block or allocate. Non-resident experts return nullptr and are served by
+    // read_expert_blob, the only file reader at request time.
+    bool host_resident(int e) const {
+        return host_arena && slices[(size_t)e].w1_off != SIZE_MAX;
+    }
+    const uint8_t* host_w1_p(int e) const {
+        const auto& s = slices[(size_t)e];
+        if (!host_arena || s.w1_off == SIZE_MAX) return nullptr;
+        return host_arena.get() + s.w1_off;
+    }
+    const uint8_t* host_w1_s(int e) const {
+        const auto& s = slices[(size_t)e];
+        if (!host_arena || s.s1_off == SIZE_MAX || s.fmt != ExpertFmt::MXFP4) return nullptr;
+        return host_arena.get() + s.s1_off;
+    }
+    const uint8_t* host_w2_p(int e) const {
+        const auto& s = slices[(size_t)e];
+        if (!host_arena || s.w2_off == SIZE_MAX) return nullptr;
+        return host_arena.get() + s.w2_off;
+    }
+    const uint8_t* host_w2_s(int e) const {
+        const auto& s = slices[(size_t)e];
+        if (!host_arena || s.s2_off == SIZE_MAX || s.fmt != ExpertFmt::MXFP4) return nullptr;
+        return host_arena.get() + s.s2_off;
+    }
 
     uint8_t* gpu_slot_base(int slot, const ExpertBytes& eb) const { return d_expert_pool + (size_t)slot * eb.total(); }
     const uint8_t* gpu_w1_p(int slot, const ExpertBytes& eb) const { return gpu_slot_base(slot, eb); }
@@ -831,6 +856,11 @@ struct NcEngine::Impl {
     NcMmprojEncoder mmproj;
     bool is_gguf = false;
     bool has_mtp_gguf = false;
+    // Set when a forward failed after it had begun writing device state and no caller can undo that: a failed
+    // expert read leaves the chunk's KV/GDP rows of unknown content. Every later forward refuses with the
+    // position, and reset_state() is the one recovery. The flag never trips without --host-experts-gb.
+    bool forward_poisoned = false;
+    int  forward_poison_pos = 0;
     std::string mtp_gguf_bpref;
     ExpertBytes eb;
     size_t max_eb_total = 0;
@@ -1746,12 +1776,14 @@ struct NcEngine::Impl {
             if (!m.d_peer_expert_pool) return false;
         }
 
-        // Size host RAM arena ONLY for experts that need a host copy!
+        // Size host RAM arena ONLY for experts that need a host copy! --host-experts-gb is GGUF only (load()
+        // refuses it for a safetensors checkpoint), so this loader keeps its sizing and ordering untouched; the
+        // excluded slices carry the same SIZE_MAX sentinel as the GGUF loader's, which host_resident() reads.
         size_t cur_off = 0;
         for (int e = 0; e < E; ++e) {
             auto& sl = m.slices[(size_t)e];
             if (in_peer[(size_t)e] || (in_vram[(size_t)e] && skip_host_for_vram)) {
-                sl.w1_off = sl.s1_off = sl.w2_off = sl.s2_off = 0;
+                sl.w1_off = sl.s1_off = sl.w2_off = sl.s2_off = SIZE_MAX;
                 continue;
             }
             if (sl.fmt == ExpertFmt::MXFP4) {
@@ -2236,6 +2268,36 @@ struct NcEngine::Impl {
         return gguf_load_moe_dense_only(gguf, g, bpref, cfg, m, err, wide_shortcut);
     }
 
+    // --host-experts-gb: one counter for every host expert arena of the load. The loader is the only writer
+    // (it calls absorb once per MoE layer it places); the caller that sums host_arena_bytes for the existing
+    // report never touches it, so no byte is counted twice and no caller recomputes a total.
+    struct NcHostBudget {
+        bool     set = false;              // --host-experts-gb given and > 0
+        uint64_t cap_b = 0, used_b = 0;
+        uint64_t host_only_experts = 0, host_only_resident = 0;
+        uint64_t vram_copy_experts = 0, vram_copy_resident = 0;
+        uint64_t host_only_resident_bytes = 0, vram_copy_resident_bytes = 0;
+        uint64_t streamed_experts = 0, streamed_b = 0;
+        int      layers_applied = 0;
+        uint64_t remaining() const { return !set ? UINT64_MAX : (cap_b > used_b ? cap_b - used_b : 0); }
+        void absorb(const NcHostArenaLayout& lay) {
+            used_b += lay.arena_bytes;
+            host_only_experts        += (uint64_t)lay.needed_host_only;
+            host_only_resident       += (uint64_t)lay.resident_host_only;
+            host_only_resident_bytes += lay.resident_host_only_bytes;
+            vram_copy_experts        += (uint64_t)lay.needed_vram_copy;
+            vram_copy_resident       += (uint64_t)lay.resident_vram_copy;
+            vram_copy_resident_bytes += lay.resident_vram_copy_bytes;
+            streamed_experts         += (uint64_t)lay.streamed_host_only();
+            streamed_b               += lay.streamed_host_only_bytes();
+            layers_applied           += 1;
+        }
+    };
+    NcHostBudget host_budget;
+    // Request-time counters live on NcEngine; Impl keeps the address so read_expert_blob needs no extra
+    // parameter and the loader (which passes count_stats=false) needs no access to them at all.
+    NcStats* req_stats = nullptr;
+
     bool gguf_read_one_expert(const MoeLayerWeights& m, int e, const NcConfig& cfg,
                               uint8_t* dst, std::string& err) const {
         const NcGgufDir& src = m.gguf_src ? *m.gguf_src : gguf;
@@ -2255,6 +2317,38 @@ struct NcEngine::Impl {
                                             cfg.expert_latent_dim, cfg.expert_hidden_dim);
             return true;
         }
+    }
+
+    // The one bytes-of-one-expert helper: a resident slice is a memcpy out of the arena, a non-resident one
+    // is read from the GGUF into the caller's buffer. gguf_read_one_expert already writes the packed OCP
+    // layout for MXFP4 and the raw K-quant layout, so a streamed expert and a resident one are bit identical.
+    // count_stats is false at load time (the report does not use these counters for load figures) and true at
+    // request time, which makes them count exactly the streamed reads.
+    bool read_expert_blob(const MoeLayerWeights& m, int e, const NcConfig& cfg, uint8_t* dst,
+                          std::string& err, bool count_stats = true) const {
+        if (m.host_resident(e)) {
+            std::memcpy(dst, m.host_w1_p(e), m.eb.total());
+            return true;
+        }
+        // A streamed expert reaches the GPU staging kernel, so it is restricted to the two formats that path
+        // accepts (:the resident cold gate tests the same pair). Refused, never a silent CPU fallback.
+        const ExpertFmt f = m.slices[(size_t)e].fmt;
+        if (f != ExpertFmt::MXFP4 && f != ExpertFmt::KQUANT) {
+            err = "expert " + std::to_string(e) + ": format cannot be streamed with --host-experts-gb";
+            return false;
+        }
+        try {
+            if (!gguf_read_one_expert(m, e, cfg, dst, err)) return false;
+        } catch (const std::bad_alloc&) {
+            err = "out of memory reading expert " + std::to_string(e) + " from the GGUF (" +
+                  std::to_string(m.eb.total() >> 20) + " MiB blob)";
+            return false;
+        }
+        if (count_stats && req_stats != nullptr) {
+            req_stats->host_file_streams += 1;
+            req_stats->host_file_stream_bytes += m.eb.total();
+        }
+        return true;
     }
 
     bool gguf_load_moe_experts_placed(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
@@ -2288,6 +2382,20 @@ struct NcEngine::Impl {
                                   m.peer_expert_to_slot, m.peer_slot_to_expert, in_vram, in_peer);
         m.lru_clock = 1;
 
+        // Host arena placement: the class split is this loader's own rule (in_peer / in_vram / skip_host_for_vram),
+        // and exp_order is the order the VRAM slots were just handed out in, so the arena follows the same heat.
+        std::vector<NcHostExpertSizes> hs((size_t)E);
+        std::vector<uint8_t> klass((size_t)E, NcHostExpertClass::HostOnly);
+        for (int e = 0; e < E; ++e) {
+            hs[(size_t)e] = {m.eb.total(), m.eb.w1_packed, m.eb.w1_scale, m.eb.w2_packed};
+            klass[(size_t)e] = (in_peer[(size_t)e] || (in_vram[(size_t)e] && skip_host_for_vram))
+                               ? NcHostExpertClass::Exempt
+                               : (in_vram[(size_t)e] ? NcHostExpertClass::VramCopy
+                                                     : NcHostExpertClass::HostOnly);
+        }
+        const uint64_t host_left = host_budget.remaining();   // UINT64_MAX when no cap
+        const NcHostArenaLayout lay = nc_plan_host_arena(hs, klass, exp_order, host_left, 64);
+
         if (m.vram_slots > 0 && !m.d_expert_pool) {
             cudaSetDevice(g.dev_id);
             m.d_expert_pool = g.dev_alloc<uint8_t>((size_t)m.vram_slots * m.eb.total(), err);
@@ -2299,31 +2407,36 @@ struct NcEngine::Impl {
             if (!m.d_peer_expert_pool) return false;
         }
 
-        size_t cur_off = 0;
+        // The planner owns the offsets now: ascending expert index over its selected set, SIZE_MAX for every
+        // expert it did not select and for every exempt one, so no unplaced slice can alias expert 0.
         for (int e = 0; e < E; ++e) {
             auto& sl = m.slices[(size_t)e];
-            if (in_peer[(size_t)e] || (in_vram[(size_t)e] && skip_host_for_vram)) {
-                sl.w1_off = sl.s1_off = sl.w2_off = sl.s2_off = 0;
-                continue;
-            }
-            sl.w1_off = cur_off;
-            sl.s1_off = cur_off + m.eb.w1_packed;
-            sl.w2_off = cur_off + m.eb.w1_packed + m.eb.w1_scale;
-            sl.s2_off = cur_off + m.eb.w1_packed + m.eb.w1_scale + m.eb.w2_packed;
-            cur_off = (cur_off + m.eb.total() + 63u) & ~size_t(63);
+            sl.w1_off = (size_t)lay.w1_off[(size_t)e];
+            sl.s1_off = (size_t)lay.s1_off[(size_t)e];
+            sl.w2_off = (size_t)lay.w2_off[(size_t)e];
+            sl.s2_off = (size_t)lay.s2_off[(size_t)e];
         }
-        m.host_arena_bytes = cur_off;
-        if (cur_off > 0) m.host_arena.reset(new uint8_t[cur_off]);
+        m.host_arena_bytes = (size_t)lay.arena_bytes;
+        if (lay.arena_bytes > 0) {
+            try {
+                m.host_arena.reset(new uint8_t[(size_t)lay.arena_bytes]);
+            } catch (const std::bad_alloc&) {
+                err = "host expert arena allocation of " + std::to_string(lay.arena_bytes >> 20) +
+                      " MiB failed; lower --host-experts-gb";
+                return false;
+            }
+        }
+        host_budget.absorb(lay);   // the loader is the only writer of the counter
 
         const int n_thr = std::min(16, nc_usable_cpu_count());   // the affinity mask, not every online CPU
-        if (cur_off > 0) {
+        if (lay.arena_bytes > 0) {
             std::vector<std::string> terrs((size_t)n_thr);
             std::vector<std::thread> threads;
             threads.reserve((size_t)n_thr);
             for (int t = 0; t < n_thr; ++t) {
                 threads.emplace_back([&, t]() {
                     for (int e = t; e < E; e += n_thr) {
-                        if (in_peer[(size_t)e] || (in_vram[(size_t)e] && skip_host_for_vram)) continue;
+                        if (!lay.resident[(size_t)e]) continue;
                         std::string lerr;
                         if (!gguf_read_one_expert(m, e, cfg, m.host_arena.get() + m.slices[(size_t)e].w1_off, lerr)) {
                             terrs[(size_t)t] = lerr; return;
@@ -2335,16 +2448,30 @@ struct NcEngine::Impl {
             for (const auto& te : terrs) if (!te.empty()) { err = te; return false; }
         }
 
+        // VRAM upload: a resident slice is today's direct copy, a VRAM slot whose host slice is past the budget
+        // (only possible with --promote > 0 and a cap) is read through read_expert_blob into the one stage, so the
+        // format guard, the bad_alloc catch and the single reader are the same here as everywhere else.
         if (m.vram_slots > 0) {
             cudaSetDevice(g.dev_id);
+            constexpr int BATCH = 16;
+            std::vector<uint8_t> load_stage;   // allocated on first use, so the default path adds no bytes
             if (!skip_host_for_vram) {
                 for (int s = 0; s < m.vram_slots; ++s) {
                     int e = m.slot_to_expert[(size_t)s];
-                    NC_CUDA_CHECK(cudaMemcpy(m.gpu_slot_base(s, m.eb), m.host_w1_p(e), m.eb.total(), cudaMemcpyHostToDevice));
+                    const uint8_t* src = m.host_w1_p(e);   // nullptr when past the budget
+                    if (src == nullptr) {
+                        if (load_stage.empty()) load_stage.resize((size_t)m.eb.total());
+                        std::string lerr;
+                        if (!read_expert_blob(m, e, cfg, load_stage.data(), lerr, /*count_stats=*/false)) {
+                            err = lerr;
+                            return false;
+                        }
+                        src = load_stage.data();
+                    }
+                    NC_CUDA_CHECK(cudaMemcpy(m.gpu_slot_base(s, m.eb), src, m.eb.total(), cudaMemcpyHostToDevice));
                 }
             } else {
-                constexpr int BATCH = 16;
-                std::vector<uint8_t> stage((size_t)BATCH * m.eb.total());
+                load_stage.assign((size_t)BATCH * m.eb.total(), 0);
                 for (int s0 = 0; s0 < m.vram_slots; s0 += BATCH) {
                     int cnt = std::min(BATCH, m.vram_slots - s0);
                     std::vector<std::string> berrs((size_t)cnt);
@@ -2354,14 +2481,14 @@ struct NcEngine::Impl {
                         bths.emplace_back([&, j]() {
                             int e = m.slot_to_expert[(size_t)(s0 + j)];
                             std::string lerr;
-                            if (!gguf_read_one_expert(m, e, cfg, stage.data() + (size_t)j * m.eb.total(), lerr)) {
+                            if (!gguf_read_one_expert(m, e, cfg, load_stage.data() + (size_t)j * m.eb.total(), lerr)) {
                                 berrs[(size_t)j] = lerr;
                             }
                         });
                     }
                     for (auto& th : bths) th.join();
                     for (const auto& be : berrs) if (!be.empty()) { err = be; return false; }
-                    NC_CUDA_CHECK(cudaMemcpy(m.gpu_slot_base(s0, m.eb), stage.data(),
+                    NC_CUDA_CHECK(cudaMemcpy(m.gpu_slot_base(s0, m.eb), load_stage.data(),
                                              (size_t)cnt * m.eb.total(), cudaMemcpyHostToDevice));
                 }
             }
@@ -2684,9 +2811,9 @@ struct NcEngine::Impl {
     }
 
     // Phase 2: sync ONLY ev_router (GPU is busy with mixer + shared FFN!), build plan, kick off CPU pool + single H2D packet
-    void sync_and_dispatch_moe(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
+    bool sync_and_dispatch_moe(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
                                int T, bool overlap_cpu, int promote_thresh, NcStats& stats,
-                               MoeDispatchPlan& plan) {
+                               MoeDispatchPlan& plan, std::string& err) {
         const int L = cfg.expert_latent_dim;
         const int E = cfg.num_experts;
         const int K = cfg.num_experts_per_tok;
@@ -2792,18 +2919,24 @@ struct NcEngine::Impl {
                     ++pcnt;
                 } else {
                     stats.cpu_expert_misses++;
-                    CpuExpertGroup cg;
-                    cg.fmt       = m.slices[(size_t)e].fmt;
-                    cg.w1_qtype  = m.w1_qtype;
-                    cg.w2_qtype  = m.w2_qtype;
-                    cg.w1_packed = m.host_w1_p(e);
-                    cg.w1_scale  = m.host_w1_s(e);
-                    cg.w2_packed = m.host_w2_p(e);
-                    cg.w2_scale  = m.host_w2_s(e);
-                    cg.count     = 1;
-                    cg.token_idx[0] = 0;
-                    cg.weight[0]    = wt;
-                    plan.cpu_groups.push_back(cg);
+                    if (m.host_resident(e)) {
+                        CpuExpertGroup cg;
+                        cg.fmt       = m.slices[(size_t)e].fmt;
+                        cg.w1_qtype  = m.w1_qtype;
+                        cg.w2_qtype  = m.w2_qtype;
+                        cg.w1_packed = m.host_w1_p(e);
+                        cg.w1_scale  = m.host_w1_s(e);
+                        cg.w2_packed = m.host_w2_p(e);
+                        cg.w2_scale  = m.host_w2_s(e);
+                        cg.count     = 1;
+                        cg.token_idx[0] = 0;
+                        cg.weight[0]    = wt;
+                        plan.cpu_groups.push_back(cg);
+                    } else {
+                        // Past the host budget (or a peer/exempt slice nobody filled): the expert has nowhere
+                        // resident to run from, so it is staged from the GGUF through plan.cold_pcie.
+                        plan.cold_pcie.push_back({e, {{0, wt}}});
+                    }
                     if (promote_thresh > 0 && !m.pinned_mxfp4_no_host && m.vram_slots > 0 &&
                         (m.slices[(size_t)e].fmt == ExpertFmt::MXFP4 || m.slices[(size_t)e].fmt == ExpertFmt::KQUANT) &&
                         (int)m.expert_hits[(size_t)e] >= promote_thresh) {
@@ -2975,7 +3108,10 @@ struct NcEngine::Impl {
                 }
                 auto& cb = cpu_buckets[(size_t)e];
                 if (!cb.empty()) {
-                    if (use_pcie_cold && (m.slices[(size_t)e].fmt == ExpertFmt::MXFP4 || m.slices[(size_t)e].fmt == ExpertFmt::KQUANT)) {
+                    // An overflow expert bypasses the resident cold gate (it must run somewhere), a resident
+                    // one keeps the existing use_pcie_cold decision verbatim.
+                    if (!m.host_resident(e) ||
+                        (use_pcie_cold && (m.slices[(size_t)e].fmt == ExpertFmt::MXFP4 || m.slices[(size_t)e].fmt == ExpertFmt::KQUANT))) {
                         plan.cold_pcie.push_back({e, std::move(cb)});
                     } else {
                         for (size_t i = 0; i < cb.size(); i += 8) {
@@ -3014,6 +3150,16 @@ struct NcEngine::Impl {
                     g.h2d_groups_pending = true;
                 }
             }
+        }
+
+        // Hard guard, before any asynchronous work is started: the executor steps plan.cold_pcie by
+        // g.cold_stage_slots, so a streamed expert with no stage would never terminate. Load guarantees the stage
+        // when the flag is set (4.7), so this is defensive only; it sits here because the plan is complete and
+        // nothing has been launched yet, so a failure leaves no CPU work running.
+        if (!plan.cold_pcie.empty() && g.cold_stage_slots <= 0) {
+            err = "expert " + std::to_string(plan.cold_pcie.front().first) +
+                  " is streamed but no cold staging buffer exists";
+            return false;
         }
 
         // Launch Peer GPU experts asynchronously (100% parallel with GPU0 mixer+shared+hot MoE & CPU AVX2!)
@@ -3146,12 +3292,13 @@ struct NcEngine::Impl {
                 plan.cpu_async_started = true;
             }
         }
+        return true;
     }
 
     // Phase 3: run GPU routed experts, merge CPU cold experts, latent RMSNorm -> up_proj, async LRU promotion
-    void finish_moe_routed(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
+    bool finish_moe_routed(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
                            __nv_bfloat16* routed_out, int T,
-                           NcStats& stats, MoeDispatchPlan& plan) {
+                           NcStats& stats, MoeDispatchPlan& plan, std::string& err) {
         const int L = cfg.expert_latent_dim;
         const int I = cfg.expert_hidden_dim;
 
@@ -3215,7 +3362,13 @@ struct NcEngine::Impl {
                     const int e = plan.cold_pcie[(size_t)(base + si)].first;
                     const auto& toks = plan.cold_pcie[(size_t)(base + si)].second;
                     const size_t off = (size_t)si * m.eb.total();
-                    std::memcpy(h_stage_base + off, m.host_w1_p(e), m.eb.total());
+                    // Resident: a memcpy out of the arena. Past the budget: a pread of this one expert, after the
+                    // top-of-batch event wait and before the copy on g.copy_stream, so no read runs into a buffer
+                    // the GPU still reads.
+                    {
+                        std::string rerr;
+                        if (!read_expert_blob(m, e, cfg, h_stage_base + off, rerr)) { err = rerr; return false; }
+                    }
                     const uint8_t* dw1_p = d_stage_base + off;
                     const uint8_t* dw1_s = dw1_p + m.eb.w1_packed;
                     const uint8_t* dw2_p = dw1_s + m.eb.w1_scale;
@@ -3338,7 +3491,12 @@ struct NcEngine::Impl {
                 int old_e = m.slot_to_expert[(size_t)victim_slot];
                 if (old_e >= 0) m.expert_to_slot[(size_t)old_e] = -1;
                 m.slot_to_expert[(size_t)victim_slot] = -1;
-                std::memcpy(g.h_promo_ring[ri], m.host_w1_p(cand), m.eb.total());
+                // Nothing is written into the arena: promotion never grows the host budget, so a candidate whose
+                // slice is past it is read from the GGUF into the pinned ring, after the event query above.
+                {
+                    std::string perr;
+                    if (!read_expert_blob(m, cand, cfg, g.h_promo_ring[ri], perr)) { err = perr; return false; }
+                }
                 cudaMemcpyAsync(m.gpu_slot_base(victim_slot, m.eb),
                                 g.h_promo_ring[ri], m.eb.total(),
                                 cudaMemcpyHostToDevice, g.copy_stream);
@@ -3356,16 +3514,20 @@ struct NcEngine::Impl {
                 m.promo_in_flight = true;
             }
         }
+        return true;
     }
 
     // Batched MTP forward (T=1 for drafting/boundary, T=chunk-1 for fast prefill KV catchup)
-    void run_mtp_batch(GpuCtx& gl, const NcConfig& cfg, const int* tok_ids, const __nv_bfloat16* prev_h,
+    bool run_mtp_batch(GpuCtx& gl, const NcConfig& cfg, const int* tok_ids, const __nv_bfloat16* prev_h,
                        int T, __nv_bfloat16* out_h, bool overlap_cpu, int promote_thresh, NcStats& stats,
-                       bool is_speculative_draft = false) {
-        if (T <= 0) return;
+                       std::string& err, bool is_speculative_draft = false) {
+        if (T <= 0) return true;
         const int H = cfg.dim;
         auto& m = mtp;
-        if (!stage_token_embeddings(tok_ids, T, H, cfg.vocab_size, h_emb_stage)) return;
+        if (!stage_token_embeddings(tok_ids, T, H, cfg.vocab_size, h_emb_stage)) {
+            err = "failed to stage MTP token embeddings";
+            return false;
+        }
         cudaMemcpyAsync(gl.d_emb_in, h_emb_stage, (size_t)T * H * 2, cudaMemcpyHostToDevice, gl.stream);
 
         nc_rmsnorm_bf16(gl.d_emb_in, m.norm_e, gl.d_normed, T, H, cfg.norm_eps, gl.stream);
@@ -3393,20 +3555,23 @@ struct NcEngine::Impl {
             queue_moe_router(gl, m.moe, cfg, gl.d_ffn_in, T);
         }
         queue_moe_shared(gl, m.moe, cfg, gl.d_ffn_in, gl.d_shared_out, T);
-        sync_and_dispatch_moe(gl, m.moe, cfg, T, has_sc && overlap_cpu, promote_thresh, stats, plan);
-        finish_moe_routed(gl, m.moe, cfg, gl.d_routed_out, T, stats, plan);
+        if (!sync_and_dispatch_moe(gl, m.moe, cfg, T, has_sc && overlap_cpu, promote_thresh, stats, plan, err))
+            return false;
+        if (!finish_moe_routed(gl, m.moe, cfg, gl.d_routed_out, T, stats, plan, err)) return false;
 
         nc_add_bf16(gl.d_routed_out, gl.d_shared_out, gl.d_ffn_out, (int64_t)T * H, gl.stream);
         nc_add_bf16(gl.d_mtp_res, gl.d_ffn_out, gl.d_mtp_res, (int64_t)T * H, gl.stream);
         if (out_h != nullptr) {
             nc_rmsnorm_bf16(gl.d_mtp_res, m.final_norm, out_h, T, H, cfg.norm_eps, gl.stream);
         }
+        return true;
     }
 
-    void run_mtp_step(GpuCtx& gl, const NcConfig& cfg, int tok_id, const __nv_bfloat16* prev_h,
+    bool run_mtp_step(GpuCtx& gl, const NcConfig& cfg, int tok_id, const __nv_bfloat16* prev_h,
                       __nv_bfloat16* out_h, bool overlap_cpu, int promote_thresh, NcStats& stats,
-                      bool is_speculative_draft = false) {
-        run_mtp_batch(gl, cfg, &tok_id, prev_h, 1, out_h, overlap_cpu, promote_thresh, stats, is_speculative_draft);
+                      std::string& err, bool is_speculative_draft = false) {
+        return run_mtp_batch(gl, cfg, &tok_id, prev_h, 1, out_h, overlap_cpu, promote_thresh, stats, err,
+                             is_speculative_draft);
     }
 };
 
@@ -4333,6 +4498,15 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         return false;
     }
     opts_ = opts;
+    // --host-experts-gb: the load's single host-arena counter, and the counters a request-time stream read
+    // increments. The flag itself is validated at the has-value level here; a bad value is an argument error
+    // (exit 2 in nc_main.cpp) that this check repeats so no other caller can smuggle one past it.
+    impl_->host_budget = Impl::NcHostBudget{};
+    if (opts.host_experts_cap_gib > 0.0) {
+        impl_->host_budget.set = true;
+        impl_->host_budget.cap_b = (uint64_t)(opts.host_experts_cap_gib * 1073741824.0);
+    }
+    impl_->req_stats = &stats_;
     const bool capture_taps = opts.capture_dflash2_taps || !opts.dflash2_dir.empty();
     // Opt-in --dflash2-multi-gpu: capture on two compute GPUs, ring on the head GPU. It only changes
     // anything while capture runs, so a load without capture behaves exactly as before.
@@ -4351,6 +4525,12 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
     auto t0 = std::chrono::steady_clock::now();
 
     impl_->is_gguf = NcGgufDir::is_gguf_path(opts.model_dir);
+    // --host-experts-gb streams overflow experts through the GGUF pread descriptor, so it needs a GGUF
+    // checkpoint. Refused here, before any expert allocation; a safetensors reader would be a separate device.
+    if (!impl_->is_gguf && opts.host_experts_cap_gib > 0.0) {
+        err = "--host-experts-gb needs a GGUF checkpoint; this model is safetensors";
+        return false;
+    }
     if (impl_->is_gguf) {
         if (!impl_->gguf.open(opts.model_dir, err)) return false;
         if (!parse_nc_config_from_gguf(impl_->gguf, cfg_, err)) return false;
@@ -5175,22 +5355,49 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
                 if (h_pr) cudaFreeHost(h_pr);
             }
         }
+        // --host-experts-gb: a streamed expert is staged through this buffer at any T and on HIP (where the
+        // resident-cold gate above is false), and with the flag set a missing stage means an overflow expert has
+        // nowhere to run. The perf gate and probe above stay exactly as they were; only this second decision is
+        // added, so a run without the flag allocates nothing new.
+        // max_eb_total == 0 means the model has no routed expert at all, so nothing can overflow and there is no
+        // buffer to size: the stage is neither forced nor needed.
+        const bool host_budget_stage = (opts.host_experts_cap_gib > 0.0) && impl_->max_eb_total > 0;
+        if (host_budget_stage && !enable_cold_stage) {
+            if (pcie_cold_mode == 0) {
+                err = "STRATA_PCIE_COLD_PREFILL=0 disables the cold staging buffer that --host-experts-gb needs to "
+                      "read an expert past the host budget; unset it or raise --host-experts-gb";
+                return false;
+            }
+            enable_cold_stage = true;
+            cold_min_t = 32;
+        }
         if (enable_cold_stage) {
-            const int cslots = std::clamp((int)((32ULL << 20) / impl_->max_eb_total), 4, 32);
+            // The floor is the routing width, and std::clamp(x, lo, hi) is undefined when lo > hi: a model with
+            // more than 32 experts per token would hit that through the old literal 4/32 clamp.
+            const int floor_sl = std::max(4, cfg_.num_experts_per_tok);
+            const int cslots = std::min(std::max((int)((32ULL << 20) / impl_->max_eb_total), floor_sl), 32);
             const size_t max_tk = (size_t)Tmax * (size_t)cfg_.num_experts_per_tok;
             bool ok_cold = true;
             for (int bi = 0; bi < GpuCtx::COLD_STAGE_BUFS && ok_cold; ++bi) {
-                if (cudaMallocHost(&g.h_cold_stage[bi], (size_t)cslots * impl_->max_eb_total) != cudaSuccess ||
-                    cudaMallocHost(&g.h_cold_groups[bi], max_tk * sizeof(GpuExpertGroup)) != cudaSuccess ||
-                    cudaMallocHost(&g.h_cold_tok[bi], max_tk * sizeof(int32_t)) != cudaSuccess ||
-                    cudaMallocHost(&g.h_cold_wt[bi], max_tk * sizeof(float)) != cudaSuccess ||
-                    !(g.d_cold_stage[bi]  = g.dev_alloc<uint8_t>((size_t)cslots * impl_->max_eb_total, err)) ||
-                    !(g.d_cold_groups[bi] = g.dev_alloc<GpuExpertGroup>(max_tk, err)) ||
-                    !(g.d_cold_tok[bi]    = g.dev_alloc<int32_t>(max_tk, err)) ||
-                    !(g.d_cold_wt[bi]     = g.dev_alloc<float>(max_tk, err))) {
-                    ok_cold = false;
-                    err.clear();
-                    break;
+                ok_cold = cudaMallocHost(&g.h_cold_stage[bi], (size_t)cslots * impl_->max_eb_total) == cudaSuccess &&
+                          cudaMallocHost(&g.h_cold_groups[bi], max_tk * sizeof(GpuExpertGroup)) == cudaSuccess &&
+                          cudaMallocHost(&g.h_cold_tok[bi], max_tk * sizeof(int32_t)) == cudaSuccess &&
+                          cudaMallocHost(&g.h_cold_wt[bi], max_tk * sizeof(float)) == cudaSuccess &&
+                          (g.d_cold_stage[bi]  = g.dev_alloc<uint8_t>((size_t)cslots * impl_->max_eb_total, err)) &&
+                          (g.d_cold_groups[bi] = g.dev_alloc<GpuExpertGroup>(max_tk, err)) &&
+                          (g.d_cold_tok[bi]    = g.dev_alloc<int32_t>(max_tk, err)) &&
+                          (g.d_cold_wt[bi]     = g.dev_alloc<float>(max_tk, err));
+                if (!ok_cold) {
+                    // Silent today (the run continues with no stage); with the host budget that silence means
+                    // every overflow expert has nowhere to run, so it is a load refusal naming the buffer.
+                    if (!host_budget_stage) {
+                        err.clear();
+                        break;
+                    }
+                    err = "--host-experts-gb needs the cold staging buffer on GPU " +
+                          std::to_string(g.dev_id) + " and its allocation failed" +
+                          (err.empty() ? std::string(" (host pinned allocation)") : ": " + err);
+                    return false;
                 }
                 NC_CUDA_CHECK(cudaEventCreateWithFlags(&g.ev_cold_copy[bi], cudaEventDisableTiming));
                 NC_CUDA_CHECK(cudaEventCreateWithFlags(&g.ev_cold_compute[bi], cudaEventDisableTiming));
@@ -5471,6 +5678,25 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
                 g.elastic_moes[i]->d_expert_pool = g.elastic_exp_vmm.base() + g.elastic_moe_off[i];
             }
         }
+        // --host-experts-gb fail-closed check (the exact place: slots_per_layer and peer_slots_per_layer are
+        // final, and no host arena of this GPU exists yet, so a refusal has nothing to free). With skip_hfv
+        // every expert is exempt and the needed set is empty, which is a legitimate configuration, not a
+        // refusal. remaining() is the honest number: the budget is global and spent in load order.
+        if (impl_->host_budget.set && !gpu_moes.empty()) {
+            const int peer_sl = (gi == 0 && impl_->peer.active()) ? peer_slots_per_layer : 0;
+            const bool skip_hfv = (g.elastic_exp_vmm.chunks() == 0) &&
+                                  ((slots_per_layer + peer_sl >= cfg_.num_experts) ||
+                                   (opts.promote_thresh <= 0));
+            if (!skip_hfv) {
+                uint64_t min_eb = UINT64_MAX;
+                for (auto& pr : gpu_moes) min_eb = std::min<uint64_t>(min_eb, pr.first->eb.total());
+                const uint64_t left = impl_->host_budget.remaining();
+                if (min_eb != UINT64_MAX && left < min_eb) {
+                    err = nc_host_budget_zero_fit_error(impl_->host_budget.cap_b, left, min_eb);
+                    return false;
+                }
+            }
+        }
         placement_.vram_slots_per_moe[(size_t)gi] = slots_per_layer;
         for (auto& pr : gpu_moes) {
             MoeLayerWeights* mp = pr.first;
@@ -5603,6 +5829,28 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
                      100.0 * (total_vram_exp + total_peer_exp) / total_moe_exp,
                      total_peer_exp, placement_.expert_ram_gib);
     }
+    // --host-experts-gb: one line, only when the flag was given, after the load lines. Every figure is summed
+    // over the layers by the loaders' counter, so it is what the cap actually limited, not a plan.
+    if (impl_->host_budget.set) {
+        const Impl::NcHostBudget& hb = impl_->host_budget;
+        placement_.host_budget_set = true;
+        placement_.host_budget_gib = opts.host_experts_cap_gib;
+        placement_.host_host_only_experts = (int)hb.host_only_experts;
+        placement_.host_host_only_resident = (int)hb.host_only_resident;
+        placement_.host_vram_copy_experts = (int)hb.vram_copy_experts;
+        placement_.host_vram_copy_resident = (int)hb.vram_copy_resident;
+        placement_.host_streamed_experts = (int)hb.streamed_experts;
+        placement_.host_streamed_gib = (double)hb.streamed_b / (1024.0 * 1024.0 * 1024.0);
+        if (!opts.quiet) {
+            std::fprintf(stderr, "%s\n",
+                         nc_host_budget_report_line(hb.cap_b, hb.used_b,
+                                                    (int)hb.host_only_resident, (int)hb.host_only_experts,
+                                                    hb.host_only_resident_bytes,
+                                                    (int)hb.vram_copy_resident, (int)hb.vram_copy_experts,
+                                                    hb.vram_copy_resident_bytes,
+                                                    (int)hb.streamed_experts, hb.streamed_b).c_str());
+        }
+    }
     // Publish tap capture only after the whole load succeeded and the ring is usable.
     impl_->tap_capture = capture_taps;
     draft_load_cleanup.committed = true;
@@ -5612,6 +5860,8 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
 void NcEngine::reset_state() {
     cur_pos_ = 0;
     active_tokens_.clear();
+    impl_->forward_poisoned = false;
+    impl_->forward_poison_pos = 0;
     // Ring bookkeeping for the draft session, and only for an active one: a parked session
     // keeps its state untouched because its free outcomes are unknown.
     if (impl_->dflash2_session) impl_->dflash2_session->reset_ring();
@@ -5960,6 +6210,13 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
               " > max_ctx=" + std::to_string(opts_.max_ctx);
         return false;
     }
+    // A poisoned state carries KV/GDP rows nothing finished writing. Refused before any further mutation, and
+    // only reset_state() clears it.
+    if (impl_->forward_poisoned) {
+        err = "engine state poisoned by a failed expert read at position " +
+              std::to_string(impl_->forward_poison_pos) + "; reset_state() and prefill again";
+        return false;
+    }
 
     // Everything below mutates device state, and a failure part way through leaves the KV rows of
     // the chunk it was writing of unknown content. The guard records that once, keeping this call's
@@ -6135,10 +6392,19 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                 }
 
                 if (spec.ffn == FfnKind::MOE) {
-                    impl_->sync_and_dispatch_moe(g, bw.moe, cfg_, chunk,
-                                                 opts_.shortcut_overlap, opts_.promote_thresh,
-                                                 stats_, moe_plan);
-                    impl_->finish_moe_routed(g, bw.moe, cfg_, g.d_routed_out, chunk, stats_, moe_plan);
+                    // A failed expert read aborts here, before cur_pos_ += chunk, and poisons the state: the
+                    // chunk already wrote KV rows, so no later request may reuse them.
+                    if (!impl_->sync_and_dispatch_moe(g, bw.moe, cfg_, chunk,
+                                                      opts_.shortcut_overlap, opts_.promote_thresh,
+                                                      stats_, moe_plan, err) ||
+                        !impl_->finish_moe_routed(g, bw.moe, cfg_, g.d_routed_out, chunk, stats_, moe_plan, err)) {
+                        impl_->forward_poisoned = true;
+                        impl_->forward_poison_pos = cur_pos_;
+                        if (err.find(" at position ") == std::string::npos) {
+                            err += " (at position " + std::to_string(cur_pos_) + ")";
+                        }
+                        return false;
+                    }
                     nc_wide_write(g.d_streams, g.d_routed_out, g.d_shared_out,
                                   bw.ffn_conn.d_write_logit, bw.ffn_conn.d_ret_logit,
                                   cfg_.wide_max_forget, chunk, H, R, g.stream, pb);
@@ -6180,15 +6446,27 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
         // If MTP is loaded, populate MTP KV cache for (token[done], prev_last_h) whenever continuing
         // an existing sequence (had_prev || done > 0), then batch-populate the remaining chunk - 1 pairs.
         if (token_ids && impl_->mtp.loaded) {
+            // These run after cur_pos_ += chunk, so a failure cannot abort before the advance; the poison is what
+            // stops every later request instead.
+            auto mtp_failed = [&]() {
+                impl_->forward_poisoned = true;
+                impl_->forward_poison_pos = cur_pos_;
+                if (err.find(" at position ") == std::string::npos) {
+                    err += " (at position " + std::to_string(cur_pos_) + ")";
+                }
+                return false;
+            };
             if ((done > 0 || had_prev) && impl_->mtp.pos < opts_.max_ctx) {
-                impl_->run_mtp_step(gl, cfg_, token_ids[done], gl.d_saved_last_h,
-                                    nullptr, opts_.shortcut_overlap, 0, stats_);
+                if (!impl_->run_mtp_step(gl, cfg_, token_ids[done], gl.d_saved_last_h,
+                                         nullptr, opts_.shortcut_overlap, 0, stats_, err))
+                    return mtp_failed();
             }
             if (chunk > 1) {
                 int mtp_batch = std::min(chunk - 1, opts_.max_ctx - impl_->mtp.pos);
                 if (mtp_batch > 0) {
-                    impl_->run_mtp_batch(gl, cfg_, token_ids + done + 1, gl.d_final_h,
-                                         mtp_batch, nullptr, opts_.shortcut_overlap, 0, stats_);
+                    if (!impl_->run_mtp_batch(gl, cfg_, token_ids + done + 1, gl.d_final_h,
+                                              mtp_batch, nullptr, opts_.shortcut_overlap, 0, stats_, err))
+                        return mtp_failed();
                 }
             }
         }
@@ -6256,6 +6534,12 @@ bool NcEngine::step_mtp_impl(int last_token, int depth, const NcSamplingParams* 
                              std::vector<int>& out_tokens, std::string& err) {
     // Reject before any side effect: internal forwards and cur_pos() rollback break the tap position contract.
     if (!nc_dflash2_tap_step_mtp_ok(impl_->tap_capture, err)) return false;
+    // Same slot, same reason: the MTP path is called after the trunk advanced, so the poison is what refuses it.
+    if (impl_->forward_poisoned) {
+        err = "engine state poisoned by a failed expert read at position " +
+              std::to_string(impl_->forward_poison_pos) + "; reset_state() and prefill again";
+        return false;
+    }
     out_tokens.clear();
     depth = std::min(depth, std::min(nc_max_verify_drafts_live, std::max(0, opts_.max_ctx - cur_pos_ - 1))); // history holds 1 + nc_max_verify_drafts_live = 6 positions
     const bool have_lookup = (impl_->suffix_drafter && opts_.lookup_min_match > 0 &&
@@ -6329,8 +6613,9 @@ bool NcEngine::step_mtp_impl(int last_token, int depth, const NcSamplingParams* 
 
         for (int d = 0; d < req_depth; ++d) {
             if (m.pos >= opts_.max_ctx) break;
-            impl_->run_mtp_step(gl, cfg_, cur_tok, cur_h, gl.d_final_h,
-                                opts_.shortcut_overlap, opts_.promote_thresh, stats_, d > 0);
+            if (!impl_->run_mtp_step(gl, cfg_, cur_tok, cur_h, gl.d_final_h,
+                                     opts_.shortcut_overlap, opts_.promote_thresh, stats_, err, d > 0))
+                return false;
             cur_h = gl.d_final_h;
             nc_linear_f32(gl.cublas, gl.d_final_h, gl.output_w, gl.d_logits, 1, gl.d_fp8_deq, gl.stream, nullptr, gl.d_act_q8, gl.fp8_deq_elems);
             nc_argmax_f32(gl.d_logits, cfg_.vocab_size, gl.d_argmax_id, gl.d_argmax_val, gl.stream);
@@ -6507,13 +6792,15 @@ bool NcEngine::step_mtp_impl(int last_token, int depth, const NcSamplingParams* 
         if (impl_->mtp.loaded) {
             if (used_lookup) {
                 if (m.pos < opts_.max_ctx) {
-                    impl_->run_mtp_step(gl, cfg_, last_token, gl.d_mtp_x, nullptr,
-                                        opts_.shortcut_overlap, opts_.promote_thresh, stats_);
+                    if (!impl_->run_mtp_step(gl, cfg_, last_token, gl.d_mtp_x, nullptr,
+                                             opts_.shortcut_overlap, opts_.promote_thresh, stats_, err))
+                        return false;
                 }
                 if (accepted > 0 && m.pos < opts_.max_ctx) {
                     const int catchup = std::min(accepted, opts_.max_ctx - m.pos);
-                    impl_->run_mtp_batch(gl, cfg_, draft_ids.data(), gl.d_final_h, catchup, nullptr,
-                                         opts_.shortcut_overlap, opts_.promote_thresh, stats_);
+                    if (!impl_->run_mtp_batch(gl, cfg_, draft_ids.data(), gl.d_final_h, catchup, nullptr,
+                                              opts_.shortcut_overlap, opts_.promote_thresh, stats_, err))
+                        return false;
                 }
             } else {
                 m.pos = saved_mtp_pos + accepted + 1;
@@ -6525,19 +6812,22 @@ bool NcEngine::step_mtp_impl(int last_token, int depth, const NcSamplingParams* 
         NC_CUDA_CHECK(cudaSetDevice(gl.dev_id));
         if (used_lookup) {
             if (m.pos < opts_.max_ctx) {
-                impl_->run_mtp_step(gl, cfg_, last_token, gl.d_mtp_x, nullptr,
-                                    opts_.shortcut_overlap, opts_.promote_thresh, stats_);
+                if (!impl_->run_mtp_step(gl, cfg_, last_token, gl.d_mtp_x, nullptr,
+                                         opts_.shortcut_overlap, opts_.promote_thresh, stats_, err))
+                    return false;
             }
             if (accepted > 0 && m.pos < opts_.max_ctx) {
                 const int catchup = std::min(accepted, opts_.max_ctx - m.pos);
-                impl_->run_mtp_batch(gl, cfg_, draft_ids.data(), gl.d_final_h, catchup, nullptr,
-                                     opts_.shortcut_overlap, opts_.promote_thresh, stats_);
+                if (!impl_->run_mtp_batch(gl, cfg_, draft_ids.data(), gl.d_final_h, catchup, nullptr,
+                                          opts_.shortcut_overlap, opts_.promote_thresh, stats_, err))
+                    return false;
             }
         } else {
             m.pos = saved_mtp_pos + accepted;
             if (m.pos < opts_.max_ctx && accepted > 0) {
-                impl_->run_mtp_step(gl, cfg_, draft_ids.back(), gl.d_final_h + (size_t)(accepted - 1) * H,
-                                    gl.d_mtp_x, false, 0, stats_);
+                if (!impl_->run_mtp_step(gl, cfg_, draft_ids.back(), gl.d_final_h + (size_t)(accepted - 1) * H,
+                                         gl.d_mtp_x, false, 0, stats_, err))
+                    return false;
             }
         }
     }

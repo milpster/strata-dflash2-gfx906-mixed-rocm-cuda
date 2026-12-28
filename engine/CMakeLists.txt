@@ -1646,6 +1646,19 @@ if(STRATA_BUILD_TESTS)
     endif()
     add_test(NAME test_prefill_chunk COMMAND test_prefill_chunk)
   endif()
+  # Host-only --host-experts-gb planner check (full-budget layout equality, cap, skip-if-not-fit, two-phase
+  # priority, sentinel, value rule, report wording). The NemoChonk pack suite registers the same source when
+  # STRATA_BUILD_NEMOCHONK_PACK is on, so skip it here.
+  if(NOT TARGET test_host_expert_budget AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/nemochonk/test_host_expert_budget.cpp")
+    add_executable(test_host_expert_budget tests/nemochonk/test_host_expert_budget.cpp)
+    target_include_directories(test_host_expert_budget PRIVATE include)
+    target_compile_features(test_host_expert_budget PRIVATE cxx_std_20)
+    target_link_libraries(test_host_expert_budget PRIVATE strata_warnings)
+    if(MSVC)
+      target_compile_definitions(test_host_expert_budget PRIVATE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+    endif()
+    add_test(NAME test_host_expert_budget COMMAND test_host_expert_budget)
+  endif()
   # Host-only DFlash2 allocator adapter check (ownership dispatch, plan-order acquire, parked
   # fates, fail-closed refusals). The NemoChonk pack suite registers the same source when
   # STRATA_BUILD_NEMOCHONK_PACK is on, so skip it here.

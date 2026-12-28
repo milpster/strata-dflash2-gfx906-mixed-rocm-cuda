@@ -7,6 +7,7 @@
 #include "nc_mmproj.hpp"
 #include "nc_tekken.hpp"
 #include "nc_http_server.hpp"
+#include "strata/nemochonk/nc_host_expert_budget.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -2070,6 +2071,103 @@ static bool test_max_verify_drafts() {
     return ok;
 }
 
+// --host-experts-gb planner, through the same header the engine loads: the layout the loader will store.
+static bool test_host_expert_budget_planner() {
+    using namespace strata::nemochonk;
+    const uint64_t MiB = 1024ull * 1024ull;
+    auto sizes = [&](int n, uint64_t total) {
+        std::vector<NcHostExpertSizes> s((size_t)n);
+        for (auto& e : s) e = {total, total * 3 / 4, total / 8, total / 8};
+        return s;
+    };
+    bool ok = true;
+
+    // Full budget: every expert placed in ascending index, 64-byte aligned, expert 0 at offset 0.
+    {
+        auto sz = sizes(8, 4 * MiB);
+        std::vector<uint8_t> klass(8, NcHostExpertClass::HostOnly);
+        std::vector<int> order{7, 6, 5, 4, 3, 2, 1, 0};
+        auto lay = nc_plan_host_arena(sz, klass, order, UINT64_MAX, 64);
+        ok &= lay.arena_bytes == 8 * (4 * MiB);
+        ok &= lay.resident_host_only == 8 && lay.streamed_host_only() == 0;
+        for (int e = 0; e < 8; ++e) ok &= lay.w1_off[(size_t)e] == (uint64_t)e * 4 * MiB;
+    }
+    // One cap that fits the two hottest host-only experts only.
+    {
+        auto sz = sizes(8, 4 * MiB);
+        std::vector<uint8_t> klass(8, NcHostExpertClass::HostOnly);
+        std::vector<int> order{5, 2, 7, 0, 1, 3, 4, 6};
+        auto lay = nc_plan_host_arena(sz, klass, order, 8 * MiB, 64);
+        ok &= lay.resident_host_only == 2 && lay.streamed_host_only() == 6;
+        ok &= lay.resident[5] == 1 && lay.resident[2] == 1 && lay.resident[7] == 0;
+        ok &= lay.w1_off[2] == 0 && lay.w1_off[5] == 4 * MiB;
+    }
+    // Variables: the sum of residents never exceeds the cap and every cursor stays 64-byte aligned.
+    {
+        std::vector<NcHostExpertSizes> sz(6);
+        for (int e = 0; e < 6; ++e) {
+            const uint64_t t = (uint64_t)(1 + e) * 3 * MiB;
+            sz[(size_t)e] = {t, t * 3 / 4, t / 8, t / 8};
+        }
+        std::vector<uint8_t> klass(6, NcHostExpertClass::HostOnly);
+        std::vector<int> order{0, 1, 2, 3, 4, 5};
+        auto lay = nc_plan_host_arena(sz, klass, order, 20 * MiB, 64);
+        ok &= lay.arena_bytes <= 20 * MiB;
+        for (int e = 0; e < 6; ++e) {
+            if (!lay.resident[(size_t)e]) continue;
+            ok &= lay.w1_off[(size_t)e] % 64 == 0;
+            ok &= lay.w1_off[(size_t)e] + sz[(size_t)e].total <= lay.arena_bytes;
+        }
+    }
+    // Two phases: every host-only expert is placed before a VramCopy expert gets a byte.
+    {
+        auto sz = sizes(4, 4 * MiB);
+        std::vector<uint8_t> klass(4, NcHostExpertClass::HostOnly);
+        klass[0] = NcHostExpertClass::VramCopy;
+        std::vector<int> order{0, 1, 2, 3};
+        auto lay = nc_plan_host_arena(sz, klass, order, 12 * MiB, 64);
+        ok &= lay.resident[1] && lay.resident[2] && lay.resident[3];   // all host-only first
+        ok &= !lay.resident[0];                                        // phase 2 gets what is left: nothing
+        ok &= lay.streamed_host_only() == 0 && lay.resident_vram_copy == 0;
+    }
+    // Exempt experts are never charged and always SIZE_MAX.
+    {
+        auto sz = sizes(4, 4 * MiB);
+        std::vector<uint8_t> klass{ NcHostExpertClass::Exempt, NcHostExpertClass::HostOnly,
+                                    NcHostExpertClass::Exempt, NcHostExpertClass::HostOnly };
+        std::vector<int> order{0, 1, 2, 3};
+        auto lay = nc_plan_host_arena(sz, klass, order, UINT64_MAX, 64);
+        ok &= lay.arena_bytes == 8 * MiB;
+        ok &= lay.w1_off[0] == nc_host_expert_not_resident && lay.s2_off[2] == nc_host_expert_not_resident;
+        ok &= lay.needed_host_only == 2;
+    }
+    // Empty needed set, and a budget below the smallest expert: both return a layout, no refusal here.
+    {
+        auto sz = sizes(3, 4 * MiB);
+        std::vector<uint8_t> klass(3, NcHostExpertClass::Exempt);
+        auto lay = nc_plan_host_arena(sz, klass, {0, 1, 2}, UINT64_MAX, 64);
+        ok &= lay.arena_bytes == 0 && lay.needed_host_only == 0 && lay.resident_host_only == 0;
+        std::vector<uint8_t> all(3, NcHostExpertClass::HostOnly);
+        auto zero = nc_plan_host_arena(sz, all, {0, 1, 2}, 1 * MiB, 64);
+        ok &= zero.arena_bytes == 0 && zero.resident_host_only == 0 && zero.streamed_host_only() == 3;
+    }
+    // The value rule: -1 and positives accepted, everything else refused.
+    {
+        std::string err;
+        ok &= nc_host_experts_gb_value_ok(-1.0, err) && nc_host_experts_gb_value_ok(24.0, err);
+        ok &= !nc_host_experts_gb_value_ok(0.0, err) && !nc_host_experts_gb_value_ok(-2.0, err);
+        ok &= !nc_host_experts_gb_value_ok(std::nan(""), err) && !nc_host_experts_gb_value_ok(INFINITY, err);
+        double v = 0.0;
+        ok &= nc_parse_host_experts_gb("24", v, err) && v == 24.0;
+        ok &= nc_parse_host_experts_gb("-1", v, err) && v == -1.0;
+        ok &= !nc_parse_host_experts_gb("0", v, err) && !nc_parse_host_experts_gb("auto", v, err);
+        ok &= !nc_parse_host_experts_gb("12x", v, err) && !nc_parse_host_experts_gb("", v, err);
+    }
+    std::printf("[PASS/CHECK] Host expert budget planner (full budget, cap, alignment, two phases, exempt, "
+                "empty set, value rule): %s\n", ok ? "OK" : "FAIL");
+    return ok;
+}
+
 static bool test_peer_link_decision() {
     auto link = [](double gbs, double us, size_t mem = 24ull << 30, int sm = 86) {
         NcHostLink l; l.ok = true; l.h2d_gbs = gbs; l.d2h_small_us = us; l.total_mem = mem; l.sm_version = sm; return l;
@@ -2995,6 +3093,7 @@ int main() {
     ok &= test_http_json_escape_utf8();
     ok &= test_peer_link_decision();
     ok &= test_max_verify_drafts();
+    ok &= test_host_expert_budget_planner();
     ok &= test_rollback_copy();
     ok &= test_prefix_split_pos();
     ok &= test_decode_serve_path();
