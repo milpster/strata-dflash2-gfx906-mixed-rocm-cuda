@@ -1,0 +1,485 @@
+GPU window runbook: host expert RAM budget and device-local draft probe, 2026-12-28
+repo /mnt/srcds/land-nemochonk/merge, branch nemochonk-merge
+two opt-in features to validate on 2x Radeon VII gfx906 beside Qwen4 prod on the 3080
+status: PREPARED, NOT RUN. No window is open. No leg has run. Operator go is required first.
+Leg order is set by the RAM arithmetic in 1.5: 12 GiB first, 24 GiB only if its 35 GiB gate clears on the day.
+
+Scope of this window: only these two flags, on this box, beside a production Qwen4 that is never stopped.
+(a) 4ff733e196  --host-experts-gb F, host expert RAM budget, engine/include/strata/nemochonk/nc_host_expert_budget.hpp
+(b) 74d8132013  --dflash2-draft-probe-device-state, device-local seq/probs plan for the draft probe
+Nothing is promoted. The window measures and records; the operator decides every promotion.
+
+===============================================================
+1. PRECONDITIONS AND PREFLIGHT (all must pass, in this order)
+===============================================================
+
+1.1 Host reboot for card2, and how to prove it
+Card2 is 0000:04:00.0 (drm card2). Card3 is 0000:09:00.0 (drm card3).
+Card2 reset eight times on 2026-12-27/28 and needs an OPERATOR HOST REBOOT before any two-card GPU work.
+Measured by this lane on 2026-12-28 06:07, before that reboot:
+  journalctl -k --since '2026-12-28 02:00' | grep -c '0000:04:00.0: ring page0 timeout'  -> 4099
+  journalctl -k --since '2026-12-28 02:00' | grep -c '0000:09:00.0: ring page0 timeout'  -> 0
+  kernel coredumps for card2 start 03:49:29 and repeat about every 2 s through 06:08
+  card2 VRAM held 12,727,951,360 B with zero /dev/kfd holders; card3 6,105,214,976 B
+That is a card that is still failing: do not take it into a window on the strength of an idle reading of one card.
+
+Gate: boot_id and uptime must both be newer than the reboot.
+  cat /proc/sys/kernel/random/boot_id
+  cut -d' ' -f1 /proc/uptime
+Pre-reboot values recorded here, so the change is checkable:
+  boot_id ed52de5b-326b-4a0e-b28b-3186f57d1fef, btime 2026-12-28 02:00:46 CET, uptime 14437 s
+PASS = a DIFFERENT boot_id and an uptime under about 600 s. Anything else: stop and ask the operator.
+Then re-check the log for resets after the reboot, and refuse the window on any new line:
+  journalctl -k --since '@<btime>' | grep -c '0000:04:00.0'
+
+1.2 Cards idle
+  for c in card2 card3; do printf '%s ' "$c"; cat /sys/class/drm/$c/device/mem_info_vram_used; done
+PASS = both about 10 MiB (10485760 B is the idle reading this box shows). Any figure above 1 GiB: stop.
+The 2026-12-27 window saw 12.7 GiB and 6.1 GiB held by nobody; only a reboot cleared it.
+
+1.3 No /dev/kfd holder
+  for p in /proc/[0-9]*; do for fd in $p/fd/*; do t=$(readlink $fd 2>/dev/null||true); case $t in /dev/kfd*) printf 'pid %s ' "${p##*/}"; tr '\0' ' ' < $p/cmdline | cut -c1-120; echo;; esac; done; done
+PASS = no output, or only the scanning shell. A strata, nemochonk or glimmer holder means another lane owns the cards.
+
+1.4 Port 8010 free, 8009 up and answering for real
+  ss -H -ltn 'sport = :8010'    # PASS = no line
+  ss -H -ltn 'sport = :8009'    # PASS = one listener
+  curl -sS --max-time 5 http://127.0.0.1:8009/health
+PASS health = {"status": "ok", ... "model": "qwen4-35b-a3b-gsq-rco-q4_k_s" ...}
+Health is not proof. Send one real completion and require HTTP 200 with non-empty text, body inspected:
+  curl -sS --max-time 300 -o run/qwen4-check.json -w '%{http_code}\n' \
+    -H 'Content-Type: application/json' \
+    -d '{"model":"qwen4-35b-a3b-gsq-rco-q4_k_s","messages":[{"role":"user","content":"Reply with the single word ready."}],"max_tokens":16,"stream":false}' \
+    http://127.0.0.1:8009/v1/chat/completions
+  python3 -c 'import json;d=json.load(open("run/qwen4-check.json"));m=d["choices"][0]["message"];print(repr((m.get("content") or "")+(m.get("reasoning_content") or "")))'
+PASS = 200 and a non-empty string. Recorded 2026-12-28: 8009 listener pid 2917150, engine pid 2917168, model
+qwen4-35b-a3b-gsq-rco-q4_k_s, health ok, 3080 at 7241 of 8192 MiB. Pids change on every restart: never key a gate to a pid.
+
+1.5 Host RAM, and the arithmetic that decides which budget can run today
+  awk '/^MemAvailable:/ {printf "%d MiB  %.2f GiB\n", $2/1024, $2/1048576}' /proc/meminfo
+Re-measured on this box on 2026-12-28 with Qwen4 up, because the design's coexistence figures are operator numbers
+from an earlier window (design R9) and must not be carried over:
+  MemTotal            62.15 GiB (65,171,796 kB)
+  MemAvailable        about 28.8 GiB. Samples read on disk: 30,154,384 kB = 28.76 GiB at 06:07,
+                      30,258,740 kB = 28.86 GiB at 06:43
+  Qwen4 engine        VmRSS 25,629,048 kB = 24.4 GiB, VmSwap 0 kB (pid 2917168). The design assumed 16.35 GiB RSS
+                      plus 1.44 GiB swap: 8.1 GiB short on RSS (3.3 GiB above the design's 17.8 GiB total), and
+                      wrong about swap
+  swap                about 321 MiB used of 96 GiB
+Three numbers govern a leg, and they are not the same number:
+  gate    the pre-boot requirement, derived as arena + ~2 GiB engine + the 8 GiB floor
+  after   what MemAvailable should read once the model is loaded
+  abort   MemAvailable < 8 GiB (8192 MiB) at any sample during a leg, or swap growth above 2 GiB
+The subtraction, so the gate cannot be argued with:
+  budget 24 GiB  ->  24 + 2 = 26 GiB engine RAM;  28.8 - 26 = about 2.8 GiB left, BELOW the 8 GiB floor
+  budget 12 GiB  ->  12 + 2 = 14 GiB engine RAM;  28.8 - 14 = about 14.8 GiB left, clears the floor
+So with Qwen4 up at its present 24.4 GiB the 24 GiB leg cannot run today. Its gate is 35 GiB and the box reads about
+28.8 GiB, so the leg refuses by design and that refusal is a legitimate first result of the window.
+  gate, Leg A at 24 GiB:  MemAvailable >= 35 GiB = 35840 MiB
+  gate, Leg B at 12 GiB:  MemAvailable >= 24 GiB = 24576 MiB, which this box passes today
+Do not lower a gate to make a leg run, and do not shrink --ctx to buy RAM: the regime's 393216 is the operator's.
+The 2026-12-27 window failed exactly here with a 44.62 GiB host arena, MemAvailable down to 768-987 MiB and swap at
+18-19 GiB. Bound that, not the gate.
+
+The start script's own floor is NC_MEMAVAIL_MIN_MIB, default 8192 (journal/start_dflash2_probe_window_20261227.sh:43).
+That default is the abort floor, not a leg gate, so the preferred route enforces nothing stricter unless it is passed:
+  NC_MEMAVAIL_MIN_MIB=35840    Leg A at 24 GiB
+  NC_MEMAVAIL_MIN_MIB=24576    Leg B at 12 GiB
+Pass the value for the leg you are running and let the script refuse. A hand-computed check that is never passed to the
+script leaves the preflight record claiming an 8 GiB gate.
+
+Primary leg, decided by this arithmetic and recorded so nobody has to redo it: Leg B at 12 GiB runs today; Leg A at
+24 GiB runs only if Qwen4's footprint drops or the operator accepts a different venue. Run Leg B first and Leg A as the
+second leg if the gate clears at the time.
+
+1.6 Window lock, evidence directory, and the neighbours
+  Create both filesystem facts at window open, before anything else, so no later command can fail on a missing path:
+    mkdir -p out/nemochonk_window_20261228
+  lock file /mnt/srcds/Strata/run/gfx906-window-owner.lock
+  The file DOES NOT EXIST as of 2026-12-28 06:07. Create it at window open with these five lines:
+    owner=nemochonk-window-owner
+    window_id=20261228-nemochonk-budget-optiona-1
+    created=<ISO 8601>
+    window_end=<ISO 8601>
+    p2p_active=1
+Then announce window_id and window_end to both lanes and wait for an answer. Until both answer, the window is not open:
+    Glimmer  ses_d580506bbffeFBaoX96E1u7JEp   confirm no engine of theirs is running and none starts before window_end
+    Qwen4    ses_d52ddaec5ffeyPsu0SzOGtveuy   confirm no 8009 stop/restore and no 8101 benchmark inside window_end
+The Qwen4 session id ses_d52ddaec5ffeyPsz0SzOGtveuy that earlier notes carry is WRONG; use the one above.
+On close: restore the file to a plain free state (owner=none) and announce the release to both lanes.
+Checking the lock is not optional: the 2026-12-27 incident (old runbook section 9.1) was a hand-started boot that no
+live-process gate refused while another lane held the cards between legs.
+
+1.7 Binaries: prove the sha does not depend on the build directory
+Commit line, stated so it cannot be misread: the engine sources are commit 4ff733e196 ("[Engine] add opt-in host
+expert RAM budget"). git log -1 on the branch prints 9f5d031af7, and that commit touches brainfile.txt ONLY, so
+  git diff 4ff733e196 9f5d031af7 --name-only -- engine/ | wc -l   -> 0
+is the check to run. Never read git log -1 as the engine commit: it is a bookkeeping commit on top.
+Two binaries are already built from exactly those bytes, in out/window_binaries_20261228 (its BUILD_NOTES.txt, section
+2 and 9, has the whole record, including the two-line sha comparison):
+  engine   out/window_binaries_20261228/standalone_gfx906_build/strata-nemochonk   4,716,824 B
+           sha256 fbb6f6b2c36a34cb54cf56a87b92a179a02f5ecabfa4e93cfcdd2135f96ab7a9   mtime 2026-12-28 06:06:32
+  probe    out/window_binaries_20261228/hip_gfx906_build_probe/nc_tf_probe        4,404,544 B
+           sha256 9394aa22567ad9952a2bbadca74a60c396608e06ab40d3009f9fe0b57ae5869c   mtime 2026-12-28 06:08
+The engine sha is also what out/host_ram_budget_gfx906_20261228/strata-nemochonk carries (05:27:53), i.e. the same
+bytes from a different build directory. That agreement is the property to re-prove once, in a directory that does not
+exist yet, because a build into an existing tree is a no-op and proves nothing:
+  export PATH=/opt/rocm-6.1.0/bin:$PATH
+  taskset -c 0-7 nice -n 10 cmake -S engine/src/nemochonk -B out/sha_proof_20261228/standalone -G Ninja \
+    -DNEMOCHONK_HIP=ON -DSTRATA_HIP_GFX906=ON -DCMAKE_HIP_ARCHITECTURES=gfx906 \
+    -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++ -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0 \
+    -DCMAKE_HIP_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -isystem /opt/rocm-6.1.0/include" \
+    -DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF
+  taskset -c 0-7 nice -n 10 cmake --build out/sha_proof_20261228/standalone -j 6 --target strata-nemochonk
+  sha256sum out/sha_proof_20261228/standalone/strata-nemochonk \
+            out/window_binaries_20261228/standalone_gfx906_build/strata-nemochonk
+-DNEMOCHONK_HIP=ON is mandatory: without it the standalone CMake takes the CUDA branch and nvcc builds nc_engine.cu.
+Time, measured on these bytes today rather than estimated: standalone BUILD_TARGET=strata-nemochonk BUILD_EXIT=0
+WALL_S=32, and the HIP-route nc_tf_probe target 39 s, both at -j 6 with taskset -c 0-7 nice -n 10
+(out/window_binaries_20261228/standalone_pass.status and probe_pass.status). A cold tree needs the configure step too,
+so give it a few minutes and run it backgrounded.
+PASS = all three shas equal: out/sha_proof_20261228/standalone/strata-nemochonk, out/window_binaries_20261228/
+standalone_gfx906_build/strata-nemochonk and out/host_ram_budget_gfx906_20261228/strata-nemochonk, all fbb6f6b2.
+If the fresh tree differs, STOP: do not measure on bytes you cannot account for; record the difference as a finding
+and ask the operator before continuing.
+
+Device-free checks on the built binary, all before any boot:
+  sha256sum <bin>
+  strings -a <bin> | grep -c -- '--host-experts-gb'                    # expect 11 on fbb6f6b2
+  strings -a <bin> | grep -c -- '--dflash2-draft-probe-device-state'   # expect 5
+  strings -a <bin> | grep -c -- '--dflash2-multi-gpu'                  # expect 5
+  LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib ldd <bin> | grep -E 'amdhip64|hipblas|rocblas|not found'
+PASS ldd = libamdhip64.so.6 and libhipblas.so.2 from /opt/rocm-6.1.0/lib, librocblas.so.4 from
+/home/srcds/rocm-gfx906-xnack/lib, zero "not found". Verified for fbb6f6b2 on 2026-12-28.
+  <bin> --help | grep -n -E 'host-experts-gb|dflash2-draft-probe|dflash2-draft-probe-device-state'
+Flag names confirmed from that help output on 2026-12-28; quote these lines in the report:
+  "  --host-experts-gb F    Cap the host RAM expert arenas (all MoE layers together) in GiB; experts past
+                           the cap are read from the GGUF on demand (-1 = no cap, default)"
+  "  --dflash2-draft-probe N"
+  "  --dflash2-draft-probe-device-state"   takes NO value; exits 2 without --dflash2-draft-probe N, and with --bench
+Do NOT boot out/window_binaries_20261227/standalone_gfx906_build/strata-nemochonk (sha 08b96643): it carries neither
+flag (strings counts 0 and 0). Do NOT boot out/option_a_device_state_gfx906_20261228/strata-nemochonk (sha 37f745ae):
+it has the probe flag but no --host-experts-gb, so it cannot run Leg A at all.
+
+1.8 Environment for every boot, unchanged
+  export LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib
+  export HSA_OVERRIDE_GFX_VERSION=9.0.6
+  export HIP_VISIBLE_DEVICES=0,1
+  unset CUDA_VISIBLE_DEVICES
+  taskset -c 0-7, and --cpu-threads 7 on the command line. Never pin 8-15: that is Qwen4's.
+Never CUDA device 0: that is Qwen4's 3080. Port 8010 only: never 8009, never 8101.
+Refusals to expect, checked on this tree rather than remembered:
+  --elastic     "CUDA VMM (--elastic) is not supported on GPU <n>" at nc_engine.cu:1229: HIP reports no VMM
+                granularity, so the flag is a load error on this box
+  --peer-device the tap gate refuses it with the multi-GPU opt-in on, nc_dflash2_taps.hpp:168-171
+                ("DFlash2 tap capture conflicts with peer_device=<n> (no peer expert device)")
+  --mtp*, --lookup N>0, --dump-taps  refused with the tensorfold capture, exit 2
+  --bench       refused with a draft probe, exit 2
+
+===============================================================
+2. LEG A: two-card boot with --host-experts-gb 24 (runs only if its gate clears)
+===============================================================
+
+Order of legs, fixed by the section 1.5 arithmetic and not by preference:
+  1st  Leg B at 12 GiB (section 3), which this box can hold today at about 14.8 GiB left
+  2nd  Leg A at 24 GiB (this section), only if MemAvailable reads 35 GiB or more when you get to it
+  then Leg C (section 4) at the same cap the venue holds, then Leg D (section 5) if there is room
+A refused Leg A is a result, not a gap: record the gate refusal, the MemAvailable reading and the Qwen4 VmRSS that
+caused it, then move on.
+
+2.1 Boot
+Direct command, the form to quote in the report:
+  taskset -c 0-7 out/window_binaries_20261228/standalone_gfx906_build/strata-nemochonk \
+    --model /mnt/srcds/ai/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL \
+    --host-experts-gb 24 --ctx 393216 --gpus 2 --gpu-ids 0,1 --promote 3 --cpu-threads 7 \
+    --port 8010 --host 127.0.0.1
+Preferred route, because it runs its own preflight and writes the gate record. Its gates, in script order, so nothing
+is assumed about a count: values numeric and the probe count in range and the port not Qwen4's (:60-68) / binary,
+model dir and tensorfold dir present (:69-71) / the probe strings check (:72-80) / no live pid in the pid files
+(:88-97) / port 8010 free (:99-102) / MemAvailable (:136-137) / no strata, nemochonk or glimmer holder of /dev/kfd
+(:139-140) / both Radeons under NC_VRAM_FREE_MAX_MIB (:142-148) / Qwen4 8009 health ok (:150).
+  NC_PROBE=0 NC_CTX=393216 NC_MEMAVAIL_MIN_MIB=35840 \
+  NC_BIN=out/window_binaries_20261228/standalone_gfx906_build/strata-nemochonk \
+  NC_EXTRA_ARGS="--host-experts-gb 24" journal/start_dflash2_probe_window_20261227.sh
+NC_MEMAVAIL_MIN_MIB=35840 is the leg's gate and must be passed: the script default is 8192, which is the abort floor
+and would let a boot start with 2.8 GiB projected to be free after load.
+The start script exports the environment itself, writes run/nemochonk-probe-8010.pid and
+run/nemochonk-probe-8010.preflight.txt, and waits for
+  [nc-http] OpenAI-compatible HTTP+SSE server listening on http://127.0.0.1:8010/v1
+A refused preflight writes no record file: copy the refusal text into the journal as the evidence.
+
+2.2 Expected new stderr line, exact wording
+Printed once, only when the flag is set, after the load lines, suppressed by --quiet
+(formatter nc_host_expert_budget.hpp nc_host_budget_report_line, called at nc_engine.cu 5834-5847):
+
+  [nc] Host expert budget: 24.00 GiB | host-only 7672/7672 resident (23.88 GiB) | vram copies 38/6664 (0.12 GiB, promotion source) | arena 23.88 GiB total | streamed 0 experts (0.00 GiB)
+
+Field by field, so a mismatch is readable rather than mysterious:
+  24.00 GiB             the cap given
+  host-only R/T         phase 1 residents and phase 1 total, with their GiB
+  vram copies R/T       phase 2 residents and phase 2 total, with their GiB and the words "promotion source"
+  arena X GiB total     the summed host_arena_bytes actually mapped, i.e. what the cap really limited
+  streamed N experts    phase 1 misses and their GiB; this field IS the overflow count
+Two honest notes about the numbers:
+  the design record's worked example prints "arena 24.00 GiB total", but the code formats the summed
+  arena_bytes, so expect about 23.88 GiB here. Read the field, record what prints, and note the difference in the
+  report instead of adjusting it.
+  7672/7672, 38/6664 and 23.88 depend on the real slots per card on the day. Take them from the line.
+
+2.3 Checkpoint pass, before any benchmark
+Read these from the same log and write them into the leg record:
+  [nc] Loaded in ... | CPU=7 thr | ... | chunk=...      threads must read 7
+  [nc]   GPU 0 ... experts ... slots / GPU 1 ...         per-card expert slots
+  [nc]   Total VRAM experts: N/14336 (... peer=0) | Host RAM experts: X.XX GiB
+  the Host expert budget line above, verbatim
+Gates:
+  streamed 0 experts        the whole point of budget 24; anything else means the budget did not cover phase 1
+  no swap growth            /proc/<pid>/status VmSwap stays small; compare with the pre-boot reading
+  MemAvailable recorded     take it at load end; with budget 24 expect about 2.8 GiB left, which is why the
+                            section 1.5 gate is 35 GiB before the boot
+  per-card VRAM             read /sys/class/drm/cardN/device/mem_info_vram_used; both under 16384 MiB
+  engine RSS and swap       grep -E 'VmHWM|VmRSS|VmSwap' /proc/<pid>/status
+If streamed > 0 while the budget was 24, that is the finding: stop the leg, record the line, and do not claim that
+nothing is read from disk during a step. At 12 GiB streamed > 0 is the expected, wanted result; see section 3.
+
+2.4 Benchmark regime, operator-defined and unchanged (rules 45 and 46)
+No separate boot is needed: this leg carries no probe flags, so the probe path cannot interfere. The same command runs
+against the 12 GiB boot of section 3 with --out-dir out/nemochonk_window_20261228/legB_regime; the numbers are never
+compared across the two caps (section 3 says why).
+The regime is the operator's: 3 cycles, 120k infill then 2k generation, one boot, no engine reset, no context reset.
+  python3 tools/nemochonk_benchmark_regime.py \
+    --url http://127.0.0.1:8010 --engine-pid <pid from run/nemochonk-probe-8010.pid> \
+    --chunk-file out/window_binaries_20261227/nemochonk_regime_chunks.json \
+    --cycles 3 --infill-tokens 120000 --max-tokens 2000 \
+    --temperature 0 --seed 1 --reasoning-effort none --stream \
+    --elog run/nemochonk-probe-8010.log --coexist-pid <qwen4 engine pid> \
+    --confound "qwen4 prod serving on 8009" --out-dir out/nemochonk_window_20261228/legA_regime
+--engine-pid is required; --coexist-pid names Qwen4 as the neighbour. Omit --gguf: every block in the pinned chunk
+file carries tokens 120000, so no tokenizer count is needed. If a future chunk file lacks counts, --gguf takes the
+first shard FILE, never the directory.
+Pinned inputs, re-hashed on disk on 2026-12-28:
+  out/window_binaries_20261227/nemochonk_regime_chunks.json  1,589,823 B  sha256 9d4f8accf01fa2856069c1a9a800adee18ee7cc3e5c62370f164788b5387b899
+  tools/nemochonk_benchmark_regime.py  1059 lines  sha256 512cc04eef1d1e17ff73b592de5c3ee5603be98fa85501bbac62e3bc406dfbfa
+  blocks: 0-520072 sha 5b985f6d, 520072-1056625 sha ca6ecb88, 1056625-1578061 sha 6d230535 (character spans)
+The sha pins are enforced at load, so a different cut stops the run instead of measuring another corpus.
+Runner gates: cycle 1 cache_n == 0; cycles 2 and 3 cache_n >= the previous prompt_tokens and prompt_n ==
+prompt_tokens - cache_n; predicted_n == max_tokens - 1 unless finish_reason is stop; and a memory sample per leg.
+Record per leg: tps, ttfb, max_rss_mib, min_avail_mib, max_swap_used_mib, per-card max VRAM. A speed figure never
+travels without its memory cost. Evidence lands in <out-dir>/records.json.
+
+2.5 Stop Leg A
+  NC_BIN=out/window_binaries_20261228/standalone_gfx906_build/strata-nemochonk NC_PORT=8010 \
+    journal/stop_dflash2_probe_window_20261227.sh
+The script signals only the pid in the pid file, after matching the cmdline to the binary name and to --port 8010.
+It then verifies in order: 8010 free, both Radeons back under 1024 MiB, 8009 health ok, and one real completion with
+HTTP 200 and non-empty text. It contains no pgrep and no pkill.
+NEVER run /mnt/srcds/Strata/stop-prod.sh or stop-all.sh: stop-prod.sh:19 and stop-all.sh:33 pattern-match
+"strata --serve", which is exactly Qwen4's engine, so either one kills prod.
+
+===============================================================
+3. LEG B: 12 GiB budget, forced overflow (the primary leg today)
+===============================================================
+
+Purpose, two things at once: prove the budget bounds the footprint to something this box can hold beside Qwen4, and
+prove the overflow path works, i.e. streamed > 0 with a coherent reply that used a streamed expert.
+Why 12 GiB is the primary leg: the section 1.5 subtraction leaves about 14.8 GiB after a 12 GiB arena, against about
+2.8 GiB after a 24 GiB arena. 12 GiB is the leg the box can actually take today.
+Boot the same way, with the gate that belongs to this cap:
+  NC_PROBE=0 NC_CTX=393216 NC_MEMAVAIL_MIN_MIB=24576 \
+  NC_BIN=out/window_binaries_20261228/standalone_gfx906_build/strata-nemochonk \
+  NC_EXTRA_ARGS="--host-experts-gb 12" journal/start_dflash2_probe_window_20261227.sh
+Expected arithmetic, from design section 11.5, to be checked against the printed line:
+  phase 1 fills 12 GiB with the hottest ~3856 of the 7672 host-only experts, phase 2 gets nothing, about 3816 stream
+  the report line then reads a nonzero "streamed N experts (X.XX GiB)" and a smaller arena field
+Gates:
+  streamed > 0                   otherwise the budget did not overflow and the leg proves nothing
+  HTTP 200 and a coherent reply  one request with real text; record status and the body path
+  no pread error in the log      no "pread failed on GGUF shard", no "poisoned", no NaN
+  promote path exercised         --promote 3 is on; a promoted overflow expert reads into h_promo_ring from the
+                                 file and takes a VRAM slot, never growing the arena
+  timing recorded and named: one streamed expert costs two synchronous preads, plus two conversion temporaries for
+  MXFP4, on the inference thread. The read is NOT interruptible: a client disconnect is honoured at the next request
+  boundary, not inside a read. Say that in the report rather than calling a slow step a hang.
+The operator regime runs against this boot too, with its own record directory and the same arguments as 2.4:
+  ... --elog run/nemochonk-probe-8010.log --confound "qwen4 prod serving on 8009" \
+    --out-dir out/nemochonk_window_20261228/legB_regime
+Whether the regime is run at 12 GiB or at 24 GiB is the operator's call and is recorded, not inferred: a regime at 12 GiB
+carries streamed experts through every cycle, which is exactly the streaming cost 11.5 predicts, so its tps is not
+comparable with a 24 GiB run's tps. Label which cap produced which number.
+Keep this leg short: one request, one memory sample, stop with the same pidfile script.
+
+===============================================================
+4. LEG C: Option A device-local probe (the second feature)
+===============================================================
+
+One boot, one request, one result. The probe contract is unchanged: ctx 4096, N_eff = min(N, chunk-1, 5), one usable
+result per process start, and a prompt of at least 16 tokens, because a position below the block size is refused as
+cur_pos_below_block (still a DPROBE line with that why token, exit 0).
+
+4.1 Boot
+The cap here must be one the venue holds, chosen from the same subtraction as section 1.5 and written down beside it:
+  --host-experts-gb 12  ->  14 GiB engine RAM, about 14.8 GiB left: runs today, this is the default choice
+  --host-experts-gb 24  ->  26 GiB engine RAM, about 2.8 GiB left: only if the 35 GiB gate clears first
+Both caps hold every host-only expert once 24 is reached, but the probe needs no such thing: one 16-row block, one
+request, and the overflow path is exercised at 12. Use 12 unless Leg A's gate passed.
+  NC_PROBE=1 NC_NPROBE=1 NC_CHUNK=512 NC_CTX=4096 NC_MEMAVAIL_MIN_MIB=24576 \
+  NC_BIN=out/window_binaries_20261228/standalone_gfx906_build/strata-nemochonk \
+  NC_EXTRA_ARGS="--dflash2-draft-probe-device-state --host-experts-gb 12" \
+  journal/start_dflash2_probe_window_20261227.sh
+Swap the cap to 24 and NC_MEMAVAIL_MIN_MIB=35840 together, never one without the other, if the 24 GiB leg has already
+passed its gate in this window. Record the cap actually used with the arithmetic that allowed it.
+The script adds, in this order:
+  --model /mnt/srcds/ai/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL
+  --tensorfold-weights /mnt/srcds/ai/NemoChonk-Nano-95B-A7B-DFlash2 --dflash2-multi-gpu --dflash2-draft-probe 1 --chunk 512
+  --gpus 2 --gpu-ids 0,1 --port 8010 --host 127.0.0.1 --ctx 4096 --cpu-threads 7 --promote 3
+  ... then NC_EXTRA_ARGS, which is why the two new flags ride in that variable
+Pass NC_NPROBE=1 explicitly: the script's own default is 5, and the contract is one request per boot.
+--tensorfold-weights must point at /mnt/srcds/ai/NemoChonk-Nano-95B-A7B-DFlash2, never /mnt/srcds/dflash2/checkpoint.
+The budget flag belongs in this boot too: without it the probe boot pays the 44.62 GiB host-expert footprint that
+stopped the 2026-12-27 window, and these two cards cannot hold it.
+NC_BIN_FLAG_CHECK=1 (the default) refuses a binary without --dflash2-multi-gpu; it is a strings check, so the
+strings tool must exist or the script refuses and names it.
+
+4.2 One request, at least 16 tokens
+  curl -sS --max-time 900 -o out/nemochonk_window_20261228/legC_response.json -w '%{http_code}\n' \
+    -H 'Content-Type: application/json' \
+    -d '{"model":"nemochonk","messages":[{"role":"user","content":"Explain in two sentences why a mapped host buffer can be read stale by a CPU after a kernel writes it."}],"max_tokens":32,"stream":false}' \
+    http://127.0.0.1:8010/v1/chat/completions
+
+4.3 Expected DPROBE line, and what it does NOT say
+One line on stderr for the HTTP path, so it lands in run/nemochonk-probe-8010.log. Exactly nine whitespace-separated
+fields:
+  DPROBE n_requested=1 n_eff=1 produced_slots=15 verify_slots=1 status=drafted ids=<15 csv> probs=<15 csv> why=-
+Status words are lowercase: none, drafted, refused, abandoned, parked. A run that drafts prints status=drafted, not
+"Drafted". ids and probs carry fifteen comma-separated values only for a drafted run, and "-" otherwise. why is "-"
+or a token such as cur_pos_below_block. The why token rewrites every byte outside printable non-space ASCII, i.e.
+everything outside 0x21..0x7E, as an underscore, which includes the space, tab, newline and every non-ASCII byte
+(nc_dflash2_probe_report.hpp:455-467). That is why the line always splits into exactly nine fields.
+The line carries NO mapped-mode field. That is deliberate and fixed, so the mode is read from the step result
+(Dflash2DraftStepResult::mapped_mode, copied from the request at nc_dflash2_draft_step.hpp 1236) and from the staging
+path actually taken, i.e. that the plan declared seq/probs device-local and the probe copied 64 and 60 bytes back into
+its own staging vectors (nc_engine.cu 4242-4258). Read those two facts from the engine side or the code path, and say
+in the report that the mode is not on the DPROBE line. Do not infer the mode from the line.
+Also record, beside the line: the JSON member "dflash2_probe" from the response body, the load lines (budget line,
+per-card experts), and the memory sample.
+Gates:
+  status=drafted with 15 ids and 15 probs   the device-local path worked end to end
+  status=refused                             read the why token; host_mapped_alias here would mean the
+                                             device-state flag never reached the plan, which is a finding
+  status=parked                              exit 1, session poisoned: stop and restart, never retry in place
+  HTTP 200 with the drafted result            a drafted probe must not turn the request into a failure
+A second drafted probe in the same session is NOT planned: a drafted result leaves the ring DraftDirty and a failed
+draft poisons it. One result per process start.
+4.4 Stop with the same pidfile script, then verify as in section 2.5.
+
+===============================================================
+5. LEG D: quality determinism, only if time and venue allow
+===============================================================
+Claim stated as an argument claim, which is what it is: nc_tf_probe's own CLI accepts neither new flag. Its source
+engine/src/nemochonk/hip/nc_tf_probe.cu carries 0 occurrences of --host-experts-gb and 1 of tensorfold-weights, and
+that one is a comment saying the flag does not exist here. The BUILT probe binary does carry both strings from the
+shared core (--host-experts-gb 6 times, the device-state flag once, dflash2-multi-gpu twice), and it rejects them as
+arguments, which was measured on 2026-12-28:
+  out/window_binaries_20261228/hip_gfx906_build_probe/nc_tf_probe --host-experts-gb 24                        -> exit 2
+  out/window_binaries_20261228/hip_gfx906_build_probe/nc_tf_probe --dflash2-draft-probe-device-state         -> exit 2
+  out/window_binaries_20261228/hip_gfx906_build_probe/nc_tf_probe --tensorfold-weights /x                    -> exit 2
+each printing "nc_tf_probe: unknown argument ..." plus usage. So Leg D measures the engine as it always was and cannot
+validate the two commits. If the window has no room, record that it was skipped and why.
+Shape, from the previous runbook section 8: the same Q4 pack against itself with --same-config, determinism only,
+no G4 bars. Reference manifest out/quality_gate_reference_20261227/chunks.json, 46.1 KB,
+sha256 2b7c288edaf807feaf99e9acafbe2e0bf216c22511e0860f8371403fe4e933fd, 8 chunks of 1024 ids (512 prompt, 512 scored).
+
+The probe binary must be named explicitly. The tool's default is out/window_binaries_20261227/hip_gfx906_build/
+nc_tf_probe, pinned to sha 42e44e72, so a command that omits --probe-bin silently scores with the OLD binary while this
+window's engine is the new one. Use this window's probe and allow it by name:
+  PROBE=out/window_binaries_20261228/hip_gfx906_build_probe/nc_tf_probe
+  sha256sum $PROBE     # 9394aa22567ad9952a2bbadca74a60c396608e06ab40d3009f9fe0b57ae5869c, 4,404,544 B
+  python3 tools/nemochonk_quality_gate.py --run --dry-run \
+    --manifest out/quality_gate_reference_20261227/chunks.json \
+    --probe-bin $PROBE --allow-other-probe \
+    --gpu-ids 0,1 --cpu-threads 7 --out out/nemochonk_window_20261228/legD_arm1
+  ... then the same without --dry-run, and once more with --out out/nemochonk_window_20261228/legD_arm2
+  python3 tools/nemochonk_quality_gate.py --compare --same-config \
+    --manifest out/quality_gate_reference_20261227/chunks.json \
+    --ref-dir out/nemochonk_window_20261228/legD_arm1 --run-dir out/nemochonk_window_20261228/legD_arm2 \
+    --json-out out/nemochonk_window_20261228/legD_compare.json
+Directory conventions, because they differ per mode and a swapped value lands the arm in a timestamped default
+(quality_gate.py:944): --run writes to --out (default out/quality_gate_run_<stamp>), while --ref-dir and --run-dir
+belong to --compare. --allow-other-probe is required, or the run stops with "sha256 ... is not the pinned ..."
+(:441). --same-config applies only to --compare.
+Gates that apply: G0-COVERAGE, G0-SHAPE, G1-IDENTITY (byte-identical tf.bin between the arms, rule 55), G2-NAN.
+G4-PPL, G4-KL-MEAN, G4-KL-P99 and G4-TOP1 do not apply to a same-config comparison. There is no G3.
+nc_tf_probe is built by the hip route, not the standalone route (engine/src/nemochonk/hip/CMakeLists.txt:141): a
+separate configure of -S engine/src/nemochonk/hip with -DNC_HIP_ARCH=gfx906 produces nc_tf_probe, and in that
+directory the engine is named strata-nemochonk-pr while strata-nemochonk is the ncx runtime and must never be
+launched. This window's probe was built that way (out/window_binaries_20261228/build_probe_hip_gfx906.sh,
+BUILD_EXIT=0, WALL_S=39).
+
+===============================================================
+6. CLOSE-OUT (the window is not finished before every line here passes)
+===============================================================
+0  The evidence directory must exist before the first leg, or curl -o fails and a leg records nothing:
+     mkdir -p out/nemochonk_window_20261228
+   Create it at window open, in the same step as the lock file (section 1.6), and list it in the record.
+1  Stop every engine with the pidfile script only. No pkill -f, no pgrep -f, no stop-prod.sh, no stop-all.sh.
+2  8010 free: ss -H -ltn 'sport = :8010' prints nothing. The pid file is gone.
+3  Cards released: card2 and card3 each about 10 MiB.
+4  8009 health ok AND one real completion HTTP 200 with non-empty text, body inspected (section 1.4 again).
+   Prod untouched: no prod config, no prod binary, no prod default changed, no prod restart by this window.
+5  Lock file cleared to a plain free state, owner=none, and the release announced to both lanes.
+6  Memory recorded per leg: VmHWM, min MemAvailable, max swap used, per-card max VRAM, and the load report lines.
+7  Evidence directory out/nemochonk_window_20261228/ (created at window open, item 0) holds the preflight file;
+   the engine sha fbb6f6b2 from all three build dirs with the fresh-tree comparison; the probe sha
+   9394aa22567ad9952a2bbadca74a60c396608e06ab40d3009f9fe0b57ae5869c; the ldd output; the load and budget lines; the
+   DPROBE line verbatim; the "dflash2_probe" JSON member; records.json per leg; the per-leg memory blocks;
+   legD_arm1/, legD_arm2/ and legD_compare.json if Leg D ran; the stop-script output; and the Qwen4 post-check.
+8  Report written, then Oracle review of the report before any follow-up work is planned (rule 24). No promotion.
+9  If card2 resets during the window: stop the window, record the kernel lines and the time, and report the reset as
+   the outcome. Do not retry on the same boot.
+
+===============================================================
+7. WHAT THIS WINDOW CANNOT VERIFY (state it, do not imply it)
+===============================================================
+Even if every leg passes, these stay open, because one window is not what measures them.
+Host RAM budget, design section 7.4:
+  streamed versus resident parity: the same expert read from the GGUF and read from the arena giving bit-identical
+    results on the GPU. Leg B shows a streamed reply is coherent, not that it is identical.
+  the forced cold stage on HIP, where nc_tc_ok is false: that it is allocated, used and sufficient.
+  promotion and later eviction of an overflow expert: the full promote, evict, re-promote cycle.
+  an end-to-end reply under a small cap together with its RSS, VRAM and swap figures: partly covered if Leg B runs,
+    still one model on one day.
+  default parity: a run without the flag, byte for byte against the previous build's output for the same prompt and
+    seed. The default path is defended by host tests only until that comparison exists.
+Option A probe:
+  that the real selector wrote a real device buffer of 64 and 60 bytes and that the D2H copy-back landed in the
+    staging array. Leg C is the first run that can show it; one drafted line is evidence, not a proof for every prompt.
+  the two-card tap copy between two Radeon VIIs, and whether the pair exposes peer access (read from the boot lines).
+  the runtime tf.bin layout for the quality tool, if Leg D runs at all.
+  anything about other cards or other ROCm versions: this is gfx906 on the 6.1.0 userspace, nothing more.
+And one thing that is not a code question: whether card2 can be trusted for two-card work. That is decided by the
+operator's reboot and by the kernel log staying quiet, not by a passing leg.
+
+===============================================================
+8. FLAG-NAME AND WORDING NOTES FOUND WHILE WRITING THIS
+===============================================================
+1  --host-experts-gb F is correct, takes a value, unit GiB, allowed values -1 or > 0. Verified in --help, in
+   nc_main.cpp:908 (parse) and nc_main.cpp:1046-1052 (value rule, exit 2).
+2  --dflash2-draft-probe-device-state is correct and takes NO value (nc_main.cpp:983). Verified in --help.
+   It is not called --dflash2-probe-device-state.
+3  The DPROBE status token is lowercase drafted, not "Drafted". Grammar pinned at nc_dflash2_probe_report.hpp:494-500,
+   names at :96-105.
+4  The budget line's arena field formats the summed host_arena_bytes, so expect about 23.88 GiB where the design
+   record's example prints 24.00 GiB. Every other field matches the formatter exactly.
+5  Earlier notes carried a wrong Qwen4 session id; the correct one is ses_d52ddaec5ffeyPsu0SzOGtveuy.
+6  The budget formatter lives in engine/include/strata/nemochonk/nc_host_expert_budget.hpp, not under engine/src.
+   Same for nc_dflash2_probe_report.hpp: it is engine/include, though one design line cites engine/src.
+7  Corrected citations, checked on this tree: the --elastic refusal is nc_engine.cu:1229, not 1198-1200; the tap
+   gate's peer refusal is nc_dflash2_taps.hpp:168-171; the why-token rewrite is nc_dflash2_probe_report.hpp:455-467
+   and it covers every byte outside 0x21..0x7E, spaces included.
+8  quality_gate.py pins the probe to out/window_binaries_20261227/hip_gfx906_build/nc_tf_probe, sha 42e44e72, so
+   --probe-bin and --allow-other-probe are both required to score with this window's probe 9394aa22. --run writes to
+   --out; --ref-dir and --run-dir belong to --compare. Getting that wrong writes an arm into a timestamped default
+   directory and compares nothing.
+9  The 24 GiB arena cannot run beside Qwen4 at its present 24.4 GiB RSS: 24 + 2 leaves about 2.8 GiB, under the 8 GiB
+   abort floor. The gate therefore stands at 35 GiB for that leg and at 24 GiB for the 12 GiB leg, and the legs run in
+   that order reversed: 12 GiB first.
