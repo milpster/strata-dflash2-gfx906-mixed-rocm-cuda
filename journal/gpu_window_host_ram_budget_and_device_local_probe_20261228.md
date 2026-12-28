@@ -1,8 +1,10 @@
 GPU window runbook: host expert RAM budget and device-local draft probe, 2026-12-28
 repo /mnt/srcds/land-nemochonk/merge, branch nemochonk-merge
 two opt-in features to validate on 2x Radeon VII gfx906 beside Qwen4 prod on the 3080
-status: PREPARED AND RUN ONCE, ZERO MEASUREMENTS. Window 20261228-nemochonk-budget-probe opened 13:54:29,
-aborted 14:00, closed 14:08:49. See AFTER ACTION below before reading any expectation in this file.
+status: ONE WINDOW RUN, ZERO MEASUREMENTS; FIX WRITTEN, NOT MEASURED, NO NEW WINDOW OPEN. Window
+20261228-nemochonk-budget-probe opened 13:54:29, aborted 14:00, closed 14:08:49. The zero-fit load refusal it hit is
+fixed in a build that is still uncommitted and under final Oracle approval: see AFTER ACTION below for what happened,
+and AFTER ACTION 2 at the end for what the fixed build should do. Nothing has been measured on the fixed build.
 Leg order is set by the RAM arithmetic in 1.5: 12 GiB first, 24 GiB only if its 35 GiB gate clears on the day.
 
 AFTER ACTION, window 20261228-nemochonk-budget-probe (2026-12-28)
@@ -542,3 +544,72 @@ operator's reboot and by the kernel log staying quiet, not by a passing leg.
 9  The 24 GiB arena cannot run beside Qwen4 at its present 24.4 GiB RSS: 24 + 2 leaves about 2.8 GiB, under the 8 GiB
    abort floor. The gate therefore stands at 35 GiB for that leg and at 24 GiB for the 12 GiB leg, and the legs run in
    that order reversed: 12 GiB first.
+
+===============================================================
+9. AFTER ACTION 2 AND FIXED-BUILD EXPECTATIONS (2026-12-28, no window run on the fix yet)
+===============================================================
+
+State: the zero-fit fix is written and under final Oracle approval, uncommitted. Nothing below was measured on
+hardware: it is what the code path now does, read from the source. Treat every expectation here as a prediction to be
+checked against the printed line, exactly as section 2.2 says.
+
+9.1 The fix rule
+  The refusal now fires only when the cap is smaller than the model's SMALLEST expert: host_min_eb_all is computed
+  once before the GPU loop, so the verdict no longer depends on which card loads first. remaining() feeds the planner
+  only. A GPU or a layer whose remainder is exhausted plans an all-sentinel plan with arena_bytes 0 and streams its
+  experts by cold pread, instead of refusing the boot.
+  What did NOT change: the cap is still spent in load order, hottest-first, and GPU0 still takes the first share of
+  it. The fix removes the load error; it does not rebalance the cards or spread the cap evenly.
+
+9.2 Leg B at 12 GiB on 2 GPUs, what to expect now
+  GPU0 fills hottest-first until the 12 GiB is exhausted. GPU1 then has an exhausted remainder, so its host layers plan
+  zero resident host experts: GPU1 holds no host expert arena at all and streams every one of its host experts from
+  disk on every forward.
+  The report line then prints streamed N > 0, where N is GPU1's WHOLE host-only share, not the ~3816 the old
+  arithmetic predicted. Do not predict N: read it from the placement line and record it as the day's figure.
+  Gates, and what they mean at this cap:
+    streamed > 0                   is now the expected result and the point of the leg, not a surprise
+    HTTP 200 and a coherent reply  must still pass, on a prompt that reaches GPU1's streamed experts
+    no pread error, no poison, no NaN in the log
+  Speed: a GPU with zero residents pays one synchronous pread per expert per layer per token, and its prefill reads in
+  ceil(distinct experts / cslots) batches. Expect it to be very SLOW: minutes for a short reply where a resident leg
+  took seconds. A slow leg is NOT a gate failure. Record the wall time, the token count and the per-request timing, and
+  label the number with the cap and "GPU1 fully streaming", so no later reader compares it with a resident run's
+  throughput.
+  Memory: it should stay under the cap, because GPU1 maps no arena. Record the per-leg memory block as usual, and say
+  which card held the arena.
+
+9.3 Leg B boot, unchanged
+  NC_PROBE=0 NC_CTX=393216 NC_MEMAVAIL_MIN_MIB=24576 \
+  NC_BIN=<fixed build>/strata-nemochonk \
+  NC_EXTRA_ARGS="--host-experts-gb 12" journal/start_dflash2_probe_window_20261227.sh
+  The four values are unchanged. NC_BIN must be the FIXED build, not out/window_binaries_20261228: that is the pre-fix
+  binary fbb6f6b2, so a boot from it proves nothing about the fix. Run the sha proof of section 1.7 on the new bytes
+  and record the sha before the first boot.
+
+9.4 Leg C at 12 GiB, what to expect now
+  The 12 GiB cap with --dflash2-draft-probe-device-state is now expected to reach readiness, because GPU1 streams
+  instead of refusing at load. Expect a DPROBE line with the lowercase token drafted.
+  The probe request is small (16 rows, one request), so it should be the cheapest thing in the window. If it is too
+  slow to reach readiness anyway, record what happened and stop the leg. Do not lower the cap to make it faster: the
+  cap is part of the finding, and a smaller cap moves the same streaming cost to the same card.
+
+9.5 Leg A at 24 GiB, unchanged
+  The gate remains 35,840 MiB and is still expected to refuse beside Qwen4 at about 27-28 GiB MemAvailable. That
+  refusal is legitimate and is recorded as the leg's result; the fix changes nothing about host RAM arithmetic.
+
+9.6 Known interaction to record in the report
+  Under streaming, every streamed expert increments cpu_expert_misses, and that counter sets mtp_eff_depth 0, which
+  disables MTP drafting for the run. A fully streaming GPU therefore measures the engine without MTP, and its
+  throughput is not comparable with a resident run's at the same cap.
+  The audit of the zero-resident GPU path found no correctness defect: no use of an empty arena, no uninitialised plan,
+  no size-zero allocation. Pre-existing risks are unchanged and stay open: promotion failure slot release
+  (nc_engine.cu:3492-3498), the thread bad_alloc catch (:2431-2445), and the host_file_streams counter never being
+  printed.
+  Say all three in the next report; a clean boot does not retire them.
+
+9.7 Window procedure carried over from 2026-12-28, still required and unchanged
+    copy each leg's preflight and log into the evidence directory the moment the leg ends
+    snapshot the lock file contents into the evidence directory at close
+    run the fresh-tree sha proof, or declare it skipped in the record
+    no pgrep -f of any kind, read-only included

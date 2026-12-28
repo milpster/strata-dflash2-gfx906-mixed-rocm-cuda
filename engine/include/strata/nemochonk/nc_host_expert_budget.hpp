@@ -204,15 +204,23 @@ inline std::string nc_host_budget_report_line(uint64_t cap_b,
     return buf;
 }
 
-// The load refusal for a budget that cannot hold one needed expert: it names the cap, what is left and
-// the smallest expert that has to fit, so a later GPU with an empty remainder refuses honestly.
-inline std::string nc_host_budget_zero_fit_error(uint64_t cap_b, uint64_t remaining_b, uint64_t min_eb) {
+// The load refusal condition: only a cap too small to hold even one needed expert of the model is refused.
+// The cap is global and the loaders spend it in load order, so a later GPU or layer that finds nothing left
+// plans zero resident experts and streams them instead (design case C) -- it must never be refused, which is
+// why this rule compares the cap itself with the model-wide smallest needed expert and never with the
+// remainder. A model with no routed expert (min_eb == 0) has nothing to refuse.
+inline bool nc_host_budget_below_one_expert(uint64_t cap_b, uint64_t min_eb_model) {
+    return min_eb_model != 0 && cap_b < min_eb_model;
+}
+
+// The load refusal for that case: it names the cap and the smallest expert that cannot fit.
+inline std::string nc_host_budget_zero_fit_error(uint64_t cap_b, uint64_t min_eb) {
     const double gib = 1024.0 * 1024.0 * 1024.0;
     char buf[256];
     std::snprintf(buf, sizeof(buf),
                   "--host-experts-gb: the host expert arena budget is too small for this model "
-                  "(cap %.2f GiB, %.2f GiB left, smallest needed expert %.2f GiB); raise it or leave it unset",
-                  (double)cap_b / gib, (double)remaining_b / gib, (double)min_eb / gib);
+                  "(cap %.2f GiB, smallest needed expert %.2f GiB); raise it or leave it unset",
+                  (double)cap_b / gib, (double)min_eb / gib);
     return buf;
 }
 

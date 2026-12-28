@@ -333,15 +333,113 @@ void case_tight_budget_streams() {
     CHECK(lay.resident_host_only_bytes + lay.streamed_host_only_bytes() == lay.total_host_only_bytes);
 }
 
-// The zero-fit refusal states the cap, what is left and the smallest expert that has to fit.
-void case_zero_fit_error() {
-    const std::string msg = nc_host_budget_zero_fit_error(1 * kGiB, 512 * kMiB, 3194 * 1024ull + 512ull);
+// Case 14: the refusal rule. Only a cap below the model-wide smallest needed expert is refused; anything the
+// size of one expert or larger is never refused, however small the remainder of a later layer happens to be
+// (amendment 2026-12-28: the old rule compared remaining(), which made every finite cap fail on two GPUs).
+void case_refusal_rule() {
+    const uint64_t min_eb = 3194 * kMiB;               // an example 3194 MiB expert: the helper takes bytes
+    CHECK(nc_host_budget_below_one_expert(1 * kGiB, min_eb));
+    CHECK(nc_host_budget_below_one_expert(min_eb - 1, min_eb));
+    CHECK(!nc_host_budget_below_one_expert(min_eb, min_eb));       // exactly one expert fits
+    CHECK(!nc_host_budget_below_one_expert(12 * kGiB, min_eb));
+    CHECK(!nc_host_budget_below_one_expert(24 * kGiB, min_eb));
+    CHECK(!nc_host_budget_below_one_expert(1 * kGiB, 0));          // no routed expert: nothing to refuse
+    CHECK(!nc_host_budget_below_one_expert(0, 0));
+
+    // The message names the cap and the smallest expert, and no longer claims an empty remainder is the reason.
+    const std::string msg = nc_host_budget_zero_fit_error(1 * kGiB, min_eb);
     CHECK(msg.find("--host-experts-gb") != std::string::npos);
     CHECK(msg.find("too small") != std::string::npos);
     CHECK(msg.find("1.00 GiB") != std::string::npos);
-    CHECK(msg.find("0.50 GiB") != std::string::npos);
     CHECK(msg.find("smallest needed expert") != std::string::npos);
+    CHECK(msg.find("3.12 GiB") != std::string::npos);
     CHECK(msg.find("raise it or leave it unset") != std::string::npos);
+    CHECK(msg.find("left") == std::string::npos);                 // the remainder is not part of the rule
+}
+
+// Case 15: a GPU or layer that finds nothing left plans zero resident experts and streams them, with no
+// refusal and no arena. This is the exact 12 GiB / 2 GPU shape of the 2026-12-28 hardware failure.
+void case_exhausted_remainder_streams_everything() {
+    const uint64_t expert_b = 3341947ull;
+    const int E = 512;
+    auto sz = uniform_sizes(E, expert_b);
+    std::vector<uint8_t> klass((size_t)E, NcHostExpertClass::HostOnly);
+    // The remainder of a later layer: 0. Nothing is selected, everything is a sentinel, the arena is empty.
+    const uint64_t remainders[] = {0ull, expert_b - 1};
+    for (const uint64_t left : remainders) {
+        const auto lay = nc_plan_host_arena(sz, klass, ascending(E), left, 64);
+        CHECK(lay.arena_bytes == 0);
+        CHECK(lay.resident_host_only == 0 && lay.resident_vram_copy == 0);
+        CHECK(lay.streamed_host_only() == E);
+        CHECK(lay.streamed_host_only_bytes() == (uint64_t)E * expert_b);
+        CHECK(lay.resident_host_only_bytes == 0);
+        for (int e = 0; e < E; ++e) {
+            CHECK(lay.w1_off[(size_t)e] == nc_host_expert_not_resident);
+            CHECK(lay.s1_off[(size_t)e] == nc_host_expert_not_resident);
+            CHECK(lay.w2_off[(size_t)e] == nc_host_expert_not_resident);
+            CHECK(lay.s2_off[(size_t)e] == nc_host_expert_not_resident);
+            CHECK(lay.resident[(size_t)e] == 0);
+        }
+    }
+}
+
+// Case 16: the loader's global sequence, modelled exactly. Layers fill until the cap runs out (about 7 layers of
+// 512 experts at this size), later layers stream; the refusal rule never fires, and the summed counts are the
+// report line's figures.
+void case_global_budget_second_layer_streams() {
+    struct Sum {
+        uint64_t used = 0, host_only = 0, resident = 0, resident_b = 0, streamed = 0, streamed_b = 0;
+        int layers = 0;
+        void absorb(const NcHostArenaLayout& lay) {
+            used += lay.arena_bytes;
+            host_only += (uint64_t)lay.needed_host_only;
+            resident += (uint64_t)lay.resident_host_only;
+            resident_b += lay.resident_host_only_bytes;
+            streamed += (uint64_t)lay.streamed_host_only();
+            streamed_b += lay.streamed_host_only_bytes();
+            ++layers;
+        }
+        uint64_t remaining(uint64_t cap) const { return cap > used ? cap - used : 0; }
+    };
+
+    const uint64_t expert_b = 3341947ull;
+    const uint64_t cap = 12 * kGiB;
+    const int E = 512;
+    const int layers = 28;                      // the NemoChonk MoE layer count
+    auto sz = uniform_sizes(E, expert_b);
+    std::vector<uint8_t> klass((size_t)E, NcHostExpertClass::HostOnly);
+
+    Sum sum;
+    const bool refuse = nc_host_budget_below_one_expert(cap, expert_b);
+    CHECK(!refuse);                             // a 12 GiB cap is far above one expert, so the load proceeds
+    bool exhausted = false;
+    for (int l = 0; l < layers; ++l) {
+        const uint64_t left = sum.remaining(cap);
+        const auto lay = nc_plan_host_arena(sz, klass, ascending(E), left, 64);
+        sum.absorb(lay);
+        if (!exhausted) {
+            CHECK(lay.resident_host_only > 0);  // this layer took what it could
+            exhausted = sum.remaining(cap) < expert_b;
+        } else {
+            CHECK(lay.arena_bytes == 0);        // nothing left: every later layer streams, no refusal
+            CHECK(lay.resident_host_only == 0);
+            CHECK(lay.streamed_host_only() == E);
+        }
+    }
+    CHECK(exhausted);                           // the cap did run out inside the layer sequence
+    CHECK(sum.layers == layers);
+    CHECK(sum.used <= cap);
+    CHECK(sum.resident > 0 && sum.resident < (uint64_t)(layers * E));
+    CHECK(sum.streamed > 0);
+    CHECK(sum.resident + sum.streamed == sum.host_only);
+    CHECK(sum.resident_b + sum.streamed_b == (uint64_t)(layers * E) * expert_b);
+    CHECK(sum.host_only == (uint64_t)(layers * E));
+    // The report line for that sum says what happened, and says it without a refusal.
+    const std::string line = nc_host_budget_report_line(cap, sum.used, (int)sum.resident, (int)sum.host_only,
+                                                        sum.resident_b, 0, 0, 0, (int)sum.streamed, sum.streamed_b);
+    CHECK(line.find("host-only " + std::to_string(sum.resident) + "/" + std::to_string(sum.host_only)) !=
+          std::string::npos);
+    CHECK(line.find("streamed " + std::to_string(sum.streamed) + " experts") != std::string::npos);
 }
 
 }  // namespace
@@ -361,8 +459,10 @@ int main() {
     case_two_phase_priority();
     case_target_24_gib();
     case_tight_budget_streams();
-    case_zero_fit_error();
+    case_refusal_rule();
+    case_exhausted_remainder_streams_everything();
+    case_global_budget_second_layer_streams();
     std::printf("[%s] Host expert budget planner: %s\n", g_failures == 0 ? "PASS" : "FAIL",
-                g_failures == 0 ? "13 cases OK" : "see the FAIL lines above");
+                g_failures == 0 ? "16 cases OK" : "see the FAIL lines above");
     return g_failures == 0 ? 0 : 1;
 }

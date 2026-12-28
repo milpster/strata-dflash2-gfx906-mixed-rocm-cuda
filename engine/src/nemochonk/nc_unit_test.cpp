@@ -2150,6 +2150,21 @@ static bool test_host_expert_budget_planner() {
         std::vector<uint8_t> all(3, NcHostExpertClass::HostOnly);
         auto zero = nc_plan_host_arena(sz, all, {0, 1, 2}, 1 * MiB, 64);
         ok &= zero.arena_bytes == 0 && zero.resident_host_only == 0 && zero.streamed_host_only() == 3;
+        // An exhausted remainder (a later GPU or layer) is the same all-sentinel layout, not a refusal.
+        auto spent = nc_plan_host_arena(sz, all, {0, 1, 2}, 0, 64);
+        ok &= spent.arena_bytes == 0 && spent.resident_host_only == 0 && spent.streamed_host_only() == 3;
+        for (int e = 0; e < 3; ++e) ok &= spent.w1_off[(size_t)e] == nc_host_expert_not_resident;
+    }
+    // The refusal rule: the cap against the model-wide smallest needed expert, never the remainder.
+    {
+        const uint64_t one = 3194 * 1024ull;
+        ok &= nc_host_budget_below_one_expert(1 * MiB, one);
+        ok &= !nc_host_budget_below_one_expert(one, one);
+        ok &= !nc_host_budget_below_one_expert(12 * 1024 * MiB, one);   // the 12 GiB / 2 GPU case proceeds
+        ok &= !nc_host_budget_below_one_expert(1 * MiB, 0);
+        const std::string msg = nc_host_budget_zero_fit_error(1 * MiB, one);
+        ok &= msg.find("smallest needed expert") != std::string::npos;
+        ok &= msg.find("left") == std::string::npos;
     }
     // The value rule: -1 and positives accepted, everything else refused.
     {

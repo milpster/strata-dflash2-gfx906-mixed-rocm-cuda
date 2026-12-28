@@ -5627,6 +5627,22 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             if (impl_->blocks[b].spec.ffn == FfnKind::MOE) blk_moe_idx[b] = mi++;
         }
     }
+    // --host-experts-gb: the model-wide smallest routed expert. The refusal compares the cap itself with this
+    // number, never the remainder (amendment 2026-12-28 in the design doc): the budget is global and spent in
+    // load order, so a later GPU or layer whose remainder is small or zero plans zero resident experts and
+    // streams them, which is the overflow this flag exists for.
+    uint64_t host_min_eb_all = 0;
+    if (impl_->host_budget.set) {
+        for (auto& bw : impl_->blocks) {
+            if (bw.spec.ffn != FfnKind::MOE) continue;
+            const uint64_t t = bw.moe.eb.total();
+            if (t > 0 && (host_min_eb_all == 0 || t < host_min_eb_all)) host_min_eb_all = t;
+        }
+        if (impl_->mtp.loaded) {
+            const uint64_t t = impl_->mtp.moe.eb.total();
+            if (t > 0 && (host_min_eb_all == 0 || t < host_min_eb_all)) host_min_eb_all = t;
+        }
+    }
     for (int gi = 0; gi < n_gpus; ++gi) {
         auto& g = impl_->gpus[(size_t)gi];
         NC_CUDA_CHECK(cudaSetDevice(g.dev_id));
@@ -5681,20 +5697,16 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         // --host-experts-gb fail-closed check (the exact place: slots_per_layer and peer_slots_per_layer are
         // final, and no host arena of this GPU exists yet, so a refusal has nothing to free). With skip_hfv
         // every expert is exempt and the needed set is empty, which is a legitimate configuration, not a
-        // refusal. remaining() is the honest number: the budget is global and spent in load order.
+        // refusal. The test is the cap against the model-wide smallest needed expert: an exhausted remainder
+        // here means this GPU plans zero resident host experts and streams them, never a refusal.
         if (impl_->host_budget.set && !gpu_moes.empty()) {
             const int peer_sl = (gi == 0 && impl_->peer.active()) ? peer_slots_per_layer : 0;
             const bool skip_hfv = (g.elastic_exp_vmm.chunks() == 0) &&
                                   ((slots_per_layer + peer_sl >= cfg_.num_experts) ||
                                    (opts.promote_thresh <= 0));
-            if (!skip_hfv) {
-                uint64_t min_eb = UINT64_MAX;
-                for (auto& pr : gpu_moes) min_eb = std::min<uint64_t>(min_eb, pr.first->eb.total());
-                const uint64_t left = impl_->host_budget.remaining();
-                if (min_eb != UINT64_MAX && left < min_eb) {
-                    err = nc_host_budget_zero_fit_error(impl_->host_budget.cap_b, left, min_eb);
-                    return false;
-                }
+            if (!skip_hfv && nc_host_budget_below_one_expert(impl_->host_budget.cap_b, host_min_eb_all)) {
+                err = nc_host_budget_zero_fit_error(impl_->host_budget.cap_b, host_min_eb_all);
+                return false;
             }
         }
         placement_.vram_slots_per_moe[(size_t)gi] = slots_per_layer;

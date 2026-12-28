@@ -159,11 +159,17 @@ DRIVER_LINES = [
     "        return 0;",
     "    }",
     '    if (mode == "zerofit") {',
-    "        if (argc < 5) return 5;",
+    "        if (argc < 4) return 5;",
     "        const std::string msg = nc_host_budget_zero_fit_error(",
-    "            gib((uint64_t)std::atoll(argv[2])), mib((uint64_t)std::atoll(argv[3])),",
-    "            mib((uint64_t)std::atoll(argv[4])));",
+    "            gib((uint64_t)std::atoll(argv[2])), mib((uint64_t)std::atoll(argv[3])));",
     '        std::printf("%s", msg.c_str());',
+    "        return 0;",
+    "    }",
+    '    if (mode == "below") {',
+    "        if (argc < 4) return 5;",
+    "        const uint64_t cap = mib((uint64_t)std::atoll(argv[2]));",
+    "        const uint64_t min_eb = mib((uint64_t)std::atoll(argv[3]));",
+    '        std::printf("%d", (int)nc_host_budget_below_one_expert(cap, min_eb));',
     "        return 0;",
     "    }",
     "    return 5;",
@@ -335,6 +341,18 @@ def test_a_tight_budget_spends_nothing_on_vram_copies(driver) -> None:
     assert int(fields["streamed_bytes"]) == 244 * (4 << 20)
 
 
+def test_a_layer_that_finds_nothing_left_plans_all_sentinels(driver) -> None:
+    """The remainder a later GPU or layer sees can be zero or smaller than one expert (hardware case 2026-12-28).
+    That is a layout of sentinels with an empty arena, never a refusal: the experts stream."""
+    for cap_mib in ("0", "1", "3"):
+        fields, offsets = plan_args(driver, "16", "4", cap_mib, "0")
+        assert fields["arena"] == "0", cap_mib
+        assert fields["resident"] == "0" and fields["host_only_resident"] == "0", cap_mib
+        assert fields["streamed"] == "16", cap_mib
+        assert int(fields["streamed_bytes"]) == 16 * (4 << 20), cap_mib
+        assert offsets == ["S"] * 16, cap_mib
+
+
 # --- messages -------------------------------------------------------------------------------------------------
 
 def test_the_report_line_names_every_field_in_order(driver) -> None:
@@ -350,13 +368,28 @@ def test_the_report_line_names_every_field_in_order(driver) -> None:
     assert "host-only 0/4 resident (0.00 GiB)" in out and "arena 0.00 GiB total" in out
 
 
-def test_the_zero_fit_refusal_names_cap_leftover_and_smallest_expert(driver) -> None:
-    code, out = run(driver, "zerofit", "1", "512", "3194")
+def test_the_zero_fit_refusal_names_cap_and_smallest_expert(driver) -> None:
+    """The helper's own wording is pinned; 3194 MiB is an example expert size passed in bytes, not a model value."""
+    code, out = run(driver, "zerofit", "1", "3194")
     assert code == 0
     assert FLAG in out and "too small for this model" in out
-    assert "cap 1.00 GiB" in out and "0.50 GiB left" in out
+    assert "cap 1.00 GiB" in out
     assert "smallest needed expert 3.12 GiB" in out
     assert "raise it or leave it unset" in out
+    assert "left" not in out          # the refusal is about the cap, not about what an earlier layer spent
+
+
+def test_the_refusal_compares_the_cap_with_one_expert_and_never_the_remainder(driver) -> None:
+    """The 2026-12-28 hardware failure: a 12 GiB cap on two GPUs refused at load because GPU 0 had spent the cap
+    and GPU 1 saw 0 left. The rule is the model-wide smallest expert against the cap, so every cap that fits one
+    expert proceeds and later GPUs stream. The expert sizes below are example values in MiB, not model figures:
+    3194 MiB is whatever number the test feeds the rule."""
+    for cap_mib, example_expert_mib, refused in (("1024", "3194", "1"),    # cap below one expert: refused
+                                                 ("3194", "3194", "0"),    # exactly one expert: accepted
+                                                 ("12288", "3194", "0"),   # the hardware case: accepted, streams
+                                                 ("1024", "0", "0")):      # no routed expert: nothing to refuse
+        code, out = run(driver, "below", cap_mib, example_expert_mib)
+        assert code == 0 and out == refused, (cap_mib, example_expert_mib, out)
 
 
 # --- the wiring in the sources --------------------------------------------------------------------------------
@@ -467,7 +500,10 @@ def test_the_staging_force_and_the_report_print_sit_inside_the_flag_guard() -> N
     assert "STRATA_PCIE_COLD_PREFILL=0" in force                        # the env override refuses, never falls back
     assert "const int floor_sl = std::max(4, cfg_.num_experts_per_tok);" in text
     assert "std::clamp((int)((32ULL << 20) / impl_->max_eb_total), 4, 32)" not in text
-    report_at = text.index("if (impl_->host_budget.set) {")
+    # the report print is the block that reads the counter into the placement summary, not the earlier
+    # model-wide minimum the refusal rule needs
+    body_at = text.index("const Impl::NcHostBudget& hb = impl_->host_budget;")
+    report_at = text.rindex("if (impl_->host_budget.set) {", 0, body_at)
     report = text[report_at:]
     report = report[:report.index(NL + "    }")]
     assert "nc_host_budget_report_line(" in report
@@ -497,14 +533,24 @@ def test_the_safetensors_path_never_sees_the_budget_and_the_refusal_sits_after_i
 
 def test_the_zero_fit_refusal_is_a_load_error_before_the_first_layer_arena() -> None:
     """The budget-below-one-expert refusal needs the expert geometry, so it is a load failure (exit 1), placed where
-    slots_per_layer and the peer slots are final and before that GPU's first loader call."""
+    slots_per_layer and the peer slots are final and before that GPU's first loader call. The rule is the cap
+    against the model-wide smallest needed expert (amendment 2026-12-28), never remaining(): a later GPU whose
+    remainder is small plans zero resident experts and streams, which is the case the flag exists for."""
     text = ENGINE_CU.read_text(encoding="utf-8")
-    at = text.index("nc_host_budget_zero_fit_error(impl_->host_budget.cap_b, left, min_eb)")
+    at = text.index("nc_host_budget_zero_fit_error(impl_->host_budget.cap_b, host_min_eb_all)")
     block = text[text.rindex("if (impl_->host_budget.set && !gpu_moes.empty()) {", 0, at):]
     block = block[:block.index("placement_.vram_slots_per_moe[(size_t)gi] = slots_per_layer;")]
     assert "const bool skip_hfv" in block                # the empty-needed-set case is not a refusal
     assert "return false;" in block
+    assert "nc_host_budget_below_one_expert(impl_->host_budget.cap_b, host_min_eb_all)" in block
+    assert "remaining()" not in block                    # the remainder may not decide a refusal
     assert at < text.index("? impl_->gguf_load_moe_experts_placed(")
+    # the model-wide minimum is computed once, before the GPU loop, over every MoE layer and the MTP layer
+    min_at = text.index("uint64_t host_min_eb_all = 0;")
+    assert min_at < text.index("for (int gi = 0; gi < n_gpus; ++gi) {", min_at)
+    min_block = text[min_at:text.index("for (int gi = 0; gi < n_gpus; ++gi) {", min_at)]
+    assert "bw.spec.ffn != FfnKind::MOE" in min_block
+    assert "impl_->mtp.moe.eb.total()" in min_block
     main_text = MAIN.read_text(encoding="utf-8")
     load_fail = main_text[main_text.index("if (!eng.load(opts, err)) {"):]
     load_fail = load_fail[:load_fail.index("}")]
@@ -531,7 +577,8 @@ def test_a_failed_read_is_a_bool_error_and_poisons_the_state() -> None:
 def test_the_header_helpers_exist_and_the_two_phases_are_ordered() -> None:
     header = HEADER.read_text(encoding="utf-8")
     for helper in ("nc_plan_host_arena(", "nc_host_experts_gb_value_ok(", "nc_parse_host_experts_gb(",
-                   "nc_host_budget_report_line(", "nc_host_budget_zero_fit_error("):
+                   "nc_host_budget_report_line(", "nc_host_budget_zero_fit_error(",
+                   "nc_host_budget_below_one_expert("):
         assert helper in header, helper
     assert "nc_host_expert_not_resident = std::numeric_limits<uint64_t>::max()" in header
     assert "enum Kind : uint8_t { HostOnly = 0, VramCopy = 1, Exempt = 2 };" in header

@@ -504,6 +504,9 @@ and engine/src/nemochonk/pack/CMakeLists.txt.
       dense weights, the KV caches and the MTP dense weights (:4704-5021) and the expert pools are allocated.
       B1 (chosen) inside the per-GPU MoE loop, on the line after slots_per_layer and peer_slots_per_layer are
          final (:5402-5408 and :5351-5359) and before that GPU's first gguf_load_moe_experts_placed call (:5439).
+         SUPERSEDED by section 13 (2026-12-28): the rule below compares the cap with the model-wide smallest
+         needed expert, never remaining(); an exhausted remainder plans zero resident experts and streams. The
+         text below is kept as the history of the design decision, not as the current rule.
          It is exact and needs no slot assignment, because the class split is the loader's own rule (:2280-2281):
              const int  peer_sl  = (gi == 0 && impl_->peer.active()) ? peer_slots_per_layer : 0;
              const bool skip_hfv = (g.elastic_exp_vmm.chunks() == 0) &&
@@ -523,6 +526,8 @@ and engine/src/nemochonk/pack/CMakeLists.txt.
          skip_hfv true the needed set is empty and the budget must not be refused (case A). Because the budget is
          global and spent in load order, remaining() (cap_b - used_b, section 3) is the honest number, not cap_b:
          a later GPU with nothing left refuses cleanly instead of loading an arena of zero bytes.
+         (Both sentences are superseded by section 13: a later GPU with nothing left plans all-sentinel offsets and
+         streams through the cold pread, with no arena to allocate and no refusal.)
          No host arena for this GPU exists at the moment of the check: it sits before the loader's arena new, so a
          refusal has nothing to free and load() unwinds through the existing error path (nc_main.cpp:1050-1052,
          exit 1). The same holds for the staging refusal in 4.7 and for the safetensors refusal in case F.
@@ -579,7 +584,9 @@ and engine/src/nemochonk/pack/CMakeLists.txt.
        nc_parse_host_experts_gb(const std::string&, double&, std::string&)  -> -1 or > 0 accepted, else message
        nc_plan_host_arena(...)                                             -> layout (4)
        nc_host_budget_report_line(...)                                     -> std::string, exact wording
-       nc_host_budget_zero_fit_error(uint64_t cap_b, uint64_t remaining_b, uint64_t min_eb) -> std::string
+       nc_host_budget_below_one_expert(uint64_t cap_b, uint64_t min_eb_model)     -> bool (section 13)
+       nc_host_budget_zero_fit_error(uint64_t cap_b, uint64_t min_eb)              -> std::string (section 13
+            dropped the remaining_b argument, so the message names the cap and the expert, never a remainder)
    7.2 C++ host test: engine/tests/nemochonk/test_host_expert_budget.cpp
        Registered twice, exactly like test_prefill_chunk:
          engine/CMakeLists.txt host section (pattern at :1639-1648)
@@ -600,7 +607,9 @@ and engine/src/nemochonk/pack/CMakeLists.txt.
          3  skip-if-not-fit: a big hot expert that does not fit is skipped and a smaller colder one fills the
             hole
          4  zero-fit planner output: nothing fits, every offset SIZE_MAX, arena_bytes 0, resident_count 0
-            (planner contract only; the loader refuses that case before allocating, 5 B1)
+            (the planner accepts it and the loader accepts it too: a later GPU or layer whose remainder is small
+            plans this layout and streams. The loader refuses only a cap below the model-wide smallest needed
+            expert, 5 B1 as amended by section 13)
          5  hot order: ties keep ascending expert index; the order is identical with and without a profile
             (no profile = 0..E-1)
          6  exempt (peer, vram+skip) never charged and always SIZE_MAX
@@ -823,3 +832,94 @@ and engine/src/nemochonk/pack/CMakeLists.txt.
    22 pure helpers + tests  section 7.1-7.3
    23 planner properties    section 4 a-f, 7.2 cases 1-7 and 11-13
    operator addendum        section 11 (coexistence with Qwen4, worked 24 GiB case, phase-2 answer)
+
+13. amendment 2026-12-28 14:40 - the zero-fit refusal is about the cap, never the remainder
+    hardware evidence
+      out/nemochonk_window_20261228/legB_RESULT_refused_at_load.txt (window 20261228-nemochonk-budget-probe)
+      boot 2026-12-28 13:56:15, --host-experts-gb 12, ctx 393216, 2 GPUs, binary sha fbb6f6b2...; boot_exit=1
+      after 35 s, engine stderr in run/nemochonk-probe-8010.log:
+        ERROR loading engine: --host-experts-gb: the host expert arena budget is too small for this model
+        (cap 12.00 GiB, 0.00 GiB left, smallest needed expert 0.00 GiB); raise it or leave it unset
+      Both figures print 0.00 GiB at %.2f, i.e. each is under about 5 MiB.
+
+    root cause
+      Section 5 B1 above put the refusal at "host_budget.remaining() < min_eb" with min_eb of the GPU being
+      placed. remaining() is cap_b - used_b, and used_b is global and spent in GPU load order, so GPU 0's
+      loader (gguf_load_moe_experts_placed) spent the whole 12 GiB cap first and GPU 1 then saw
+      remaining() < its smallest expert and refused. Every finite cap therefore failed on two GPUs whenever
+      the first GPU had more host-only experts than the cap could hold, which is exactly the configuration
+      the flag exists for. The overflow mechanism (sentinel SIZE_MAX slices, read_expert_blob cold pread) was
+      never reached, so 5 B1's "a later GPU with nothing left refuses cleanly" turned the feature's normal
+      mode into a load error and contradicted section 1 ("budget smaller than every needed expert of the
+      model") and section 11.5 ("phase 1 fills 12 GiB ... about 3816 stream, report streamed > 0").
+
+    corrected rule
+      The load refuses only when the cap cannot hold even one needed expert of the model, i.e.
+      cap_b < min_eb over the WHOLE model. A GPU or layer whose share of the cap is already spent is not an
+      error: it plans zero resident host experts (all four offsets SIZE_MAX, arena_bytes 0, resident_count 0)
+      and its host-only experts stream through read_expert_blob on demand. The refusal message no longer names
+      a remainder, because a remainder is not part of the rule.
+
+    exact new code
+      engine/include/strata/nemochonk/nc_host_expert_budget.hpp:212
+        inline bool nc_host_budget_below_one_expert(uint64_t cap_b, uint64_t min_eb_model) {
+            return min_eb_model != 0 && cap_b < min_eb_model;
+        }
+      the message helper lost its remaining_b parameter:
+        nc_host_budget_zero_fit_error(uint64_t cap_b, uint64_t min_eb) ->
+          "--host-experts-gb: the host expert arena budget is too small for this model
+           (cap %.2f GiB, smallest needed expert %.2f GiB); raise it or leave it unset"
+      engine/src/nemochonk/nc_engine.cu:5630-5645 computes host_min_eb_all once, before the GPU loop, over
+      every MoE block's eb.total() and the MTP layer's:
+        uint64_t host_min_eb_all = 0;
+        if (impl_->host_budget.set) { for each block with ffn == FfnKind::MOE ... min; if (impl_->mtp.loaded) min }
+      and the per-GPU check at :5697-5711 keeps only the empty-needed-set guard:
+        if (!skip_hfv && nc_host_budget_below_one_expert(impl_->host_budget.cap_b, host_min_eb_all)) {
+            err = nc_host_budget_zero_fit_error(impl_->host_budget.cap_b, host_min_eb_all);
+            return false;
+        }
+      remaining() is still only the planner's budget (loader :2396 host_left = host_budget.remaining()), which
+      is the intended behaviour: it decides residency, never a refusal.
+
+    checked, unchanged by this amendment
+      zero-remaining layer allocates no arena and fills nothing: the loader allocates only under
+      "if (lay.arena_bytes > 0)" (:2420) and runs the fill loop under the same guard (:2432); host_arena stays
+      null, so host_w1_p/host_resident are false for every expert and no host slice is populated wrongly.
+      VRAM upload still happens for that GPU's slots: src == nullptr takes read_expert_blob into the 16-expert
+      load stage (:2461-2470), so the VRAM copy is correct with no arena.
+      staging stays guaranteed: host_budget_stage (:5364) is independent of the budget's remaining bytes and
+      forces the cold stage whenever the flag is set and max_eb_total > 0, so a fully streamed layer has a
+      stage (its hard guard at :3160 stays defensive).
+      report line and counters stay exact: absorb() sums needed/resident/streamed from each layout, and a
+      streamed layer now contributes resident 0 and streamed = its host-only count, so the printed
+      "streamed N experts" is the true overflow. Determinism is unchanged: the model-wide minimum and the
+      GPU/layer order are both fixed.
+      the unset path is untouched: host_min_eb_all stays 0, the check is skipped, no new allocation, no new
+      print.
+
+    tradeoff deliberately kept (minimal fix)
+      The cap is still spent in load order, so GPU 0 fills it hot-first and a later GPU streams everything it
+      owns. At 12 GiB on this box that is GPU 0 ~3856 resident and GPU 1 all streamed, not a per-GPU split.
+      A fairer split (per-GPU share of the cap) would put fewer experts on GPU 0 and some resident on GPU 1;
+      it changes the hot order across separate parameter sets, is a placement policy decision, and is not part
+      of this fix. The report line names the result (host-only residents, streamed count), so the cost is
+      visible before any benchmark.
+
+    tests added or updated for this amendment
+      engine/tests/nemochonk/test_host_expert_budget.cpp
+        case 14 refusal rule with a synthetic 3194 MiB example expert (not a model figure): cap 1 GiB refuses,
+                 cap == min_eb does not, 12 and 24 GiB do not, min_eb 0 never refuses; the message names the cap
+                 and the expert and no longer says "left"
+        case 15 exhausted remainder: remaining 0 and remaining = min_eb - 1 both give arena 0, resident 0,
+                 every offset SIZE_MAX, streamed = E (the exact 2026-12-28 shape)
+        case 16 global sequence over 28 MoE layers of 512 experts at 12 GiB: layers fill until nothing is
+                 left, every later layer streams with no refusal, used <= cap, resident + streamed = needed,
+                 resident_bytes + streamed_bytes = the full expert bytes, and the report line prints those sums
+      engine/src/nemochonk/nc_unit_test.cpp: same planner checks plus remaining 0 and the refusal rule
+      tests/terminal/test_nemochonk_host_expert_budget_flag.py
+        runs the refusal rule with the same synthetic 3194 MiB example expert (cap 1024/3194 MiB -> refuse;
+         3194/3194 and 12288/3194 MiB -> accept; min_eb 0 -> accept),
+        a layer that finds nothing left plans all sentinels, and pins the new source shape
+          (nc_host_budget_below_one_expert(impl_->host_budget.cap_b, host_min_eb_all) inside the check,
+          "remaining()" absent from that block, host_min_eb_all computed before the GPU loop over FfnKind::MOE
+          and the MTP layer); it also drops the old "0.50 GiB left" and "left" pins.
