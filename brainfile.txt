@@ -10564,3 +10564,40 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       second, separate silent-drop defect
     HEAD AT THIS WRITE IS 958a697b0e, on top of 69872e2bb9, 4fc2dbfd71 and 0f2ab28ef1
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 17:21 ORACLE APPROVED THE COLD-STAGE FIX, IT IS COMMITTED AS 06278c7cf7, AND FRESH BINARIES ARE BUILT (append)
+    PRE-CHECK as asked: brainfile was exactly 8e671cf3 with 10566 newlines, HEAD 06278c7cf7, tree clean except four
+      untracked run artefacts
+    1 ORACLE APPROVED THE COLD-STAGE FIX AND THE REGIME SAMPLER FIX in ses_d431bb0a1ffeht4xc95LE8YeA2, after two
+      doc residuals were fixed: the journal shas are now 0489d643 for the window runbook and 3a7ea417 for the
+      results journal, the stale line refs 3353-3356 and :3422 were corrected, and the gfx906 build sha is now
+      2a52a769. THIS SUPERSEDES THE "NOT APPROVED" STATUS AT 10551-10556
+      I hashed both journals: window runbook 55016 B, 673 lines, sha 0489d643f04347af; results journal 14798 B,
+        179 lines, sha 3a7ea417c1dfb0f8
+    2 COMMIT 06278c7cf7b30296f0c0cdd695f05a24f5d9fb6e, 2026-12-28 17:15:59, parent 958a697b0e, "[Engine] fix gfx906
+      cold-stage grouped token cap and regime sampler", ELEVEN files, 403 insertions and 15 deletions. It carries
+      brainfile.txt too, which is my 17:08 block committed by the git lane. UNPUSHED: no nemochonk-merge ref on
+      fork or origin. main is still ea43a50df6 and origin/main 464a7bde8c, neither moved
+      THE FIX, verified by me in the committed tree: new engine/include/strata/nemochonk/nc_grouped_tokens.hpp
+        (35 lines) with nc_plan_mxfp4_grouped(tc_shape, nc_tc_ok) returning {max_tokens 8 or 64, use_tc}; the cold
+        path at nc_engine.cu:3353-3356 takes max_cg from cold_grp.max_tokens and :3422 passes cold_grp.use_tc; the
+        non-TC w1 and w2 kernels clamp cnt = min(grp.count, 8) at nc_kernels.cu:4008 and :4100 and return on
+        cnt <= 0, so w1's s_toks[8] is now bounded 0..7 and w2 reads group_tok_ids directly
+      numerics for cnt <= 8 are unchanged and the resident and default paths are untouched
+      the regime tool now constructs then starts the sampler and stops it in a finally block
+      REPORTED VALIDATION, NOT RE-RUN HERE: host 17 cases, ctest 310 of 310 with 5 skipped, pytest 96, gfx906 61
+        of 61
+    3 FRESH gfx906 BINARIES FROM COMMITTED HEAD 06278c7cf7, built in two fresh directories with IDENTICAL sha, and
+      I hashed all three files myself:
+      out/window_binaries_20261228_coldfix/standalone_gfx906_build/strata-nemochonk  4716304 B
+        sha 2a52a769b2d724f33fcf926f8e09588a9a0105709ec5e720e5f130b425aae6e2
+      out/sha_proof_20261228_coldfix/standalone/strata-nemochonk  4716304 B, SAME sha, so the fresh-tree proof
+        passes again
+      probe out/window_binaries_20261228_coldfix/hip_gfx906_build_probe/nc_tf_probe  4404224 B
+        sha 17a5c8ee5820a5affef905acd3692d482b94eac66f31e6ec06f2d917aa974af8
+      strings, ldd and help were verified by the build lane and BUILD_NOTES.txt is recorded
+    4 PENDING OPERATOR DECISION ON THE RETRY VENUE, question asked and NO ANSWER YET: reboot versus this boot,
+      card3-first --gpu-ids 1,0, a VRAM reserve of 1 GiB plus a headroom gate of at least 512 MiB after load, and
+      keeping the engine off the CPU3 IRQ core. NO GPU WORK IS RUNNING and no lock is held
+    HEAD AT THIS WRITE IS 06278c7cf7, on top of 958a697b0e, 69872e2bb9, 4fc2dbfd71 and 0f2ab28ef1
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
