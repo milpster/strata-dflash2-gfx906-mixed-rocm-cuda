@@ -10897,3 +10897,297 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       host_ram_budget journals and the flag test, and it deliberately does NOT carry brainfile.txt or the
       gpu_window runbook, so both stay modified in the tree. Nothing in this record is stale because of it
     no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this record
+=====================================================================
+14. WINDOW 20261228-nemochonk-fixedtotalram-coexist22 CLOSED CLEAN, 22 GiB RESERVATION VERIFIED
+    recorded 2026-12-28T22:47 by the window lane. Appended only, nothing above changed.
+
+14.1 WHAT WAS PROVEN
+    The fixed total host reservation works end to end. Scope MemoryMax=MemoryMin=22G,
+    MemorySwapMax=0, engine --host-total-gb 20 --host-experts-gb 22, ctx 393216.
+      budget line   "arena 18.30 GiB | ... | total 20.00 / 20.00 GiB"
+      engine        VmHWM 20.66 GiB flat under prefill, RssAnon 20.56 GiB, VmSwap 0 kB every sample
+      scope         memory.peak reached 23622320128 = 22.00 GiB exactly, memory.events max 248620,
+                    oom_kill 0
+      over-plan gap 0.66 GiB, the same 0.55-0.88 GiB gap measured last window, reproduced at 22 GiB
+      headroom      955 / 952 MiB both cards, reply HTTP 200 finish=stop "Sparrow"
+    The 2 GiB gap was fully used (0.66 GiB anon overrun + ~1.34 GiB scope file cache, memory.peak
+    reached 22.00 GiB exactly, oom_kill 0). A plan smaller than the scope is the working shape; equal
+    numbers fail (14.2).
+
+14.2 THE EQUAL-NUMBERS RULE, NOW MEASURED TWICE
+    Boot with scope 22G AND --host-total-gb 22 was OOM-killed at load: charged 23,074,172 kB = 22.005 GiB
+    against memory.max 22.000 GiB, anon-rss 22,983,636 kB, 42 s, no readiness line, no budget line.
+    Record: out/nemochonk_window_20261228_fixedtotalram_coexist22/legB_RESULT_22gib_oom.txt
+
+14.3 WHY THE REGIME STILL PRODUCED NO CYCLE
+    Not the cards and not the scope. MemAvailable crossed the W4 floor of 2048 MiB: 2002 at 22:41:38,
+    with lows of 1797 (22:35:08), 1688 (22:38:40), 1300 (22:43:39). Four workloads wanted the same
+    65 GiB: Qwen4 prod VmRSS 23.73 GiB, borg 1.96 GiB streaming root, game tree 4.26->4.48 GiB over 13
+    processes (CrBrowserMain IS proven_ground_client.exe, not a second term), engine 20.66 GiB. About
+    50 GiB plus page cache against a 2 GiB floor; swap peak 13,812 MiB at 22:43:29 is NEW growth (last
+    sample 13,018 MiB at 22:44:04), 0 at preflight.
+    Arithmetic, not a defect. Scope MemoryMin=22G kept the engine flat while avail swung.
+
+14.4 A DEFECT I FOUND IN THIS WINDOW'S ATTEMPT 1
+    The regime needs the operator's ctx 393216; the launcher default is 4096. I booted without NC_CTX
+    and cycle 1 was refused HTTP 400 "Prompt exceeds configured max_ctx".
+    THE 4096 DEFECT BELONGS ONLY TO THIS WINDOW'S ATTEMPT 1. The previous window
+    out/nemochonk_window_20261228_fixedtotalram_coexist DID run at the operator's 393216: its
+    legB_diag_boot.log health ends max_ctx:393216 and legB_regime_stdout.log opens "health: HTTP 200,
+    max_ctx 393216", with no HTTP 400 in that window, so its prefill ran and the card wedge ended it.
+    Check NC_CTX=393216 on every regime boot.
+
+14.5 WHAT 22 GiB CANNOT DO
+    It cannot coexist with Qwen4 at 24.9 GiB plus borg plus a game on this 65 GiB box. Leg A (24 GiB,
+    gate 35840 MiB) also cannot run while Qwen4 holds its footprint: MemAvailable was 26134 MiB at close.
+    A 22 GiB leg needs borg quiet and no game, or Qwen4 smaller.
+
+14.6 STATE AT CLOSE, verified 22:46:49
+    lock owner=none, cards 10 MiB each, port 8010 free, 0 kfd holders, card2 lines 104 baseline,
+    0 resets / 0 queue resets / 0 ring timeouts / 0 device-lost, prod 8009 healthy and untouched.
+    Binary 558f2c9b now matches committed source HEAD 6466aa7acd. Runbook on disk dee2591f, 847 lines.
+    Nothing staged or committed by this lane.
+
+  2026-12-28 22:56 SECTION 14 VERIFIED WITH ONE REAL ERROR IN IT, AND THE HOST STATE AT CLOSE MEASURED (append)
+    PRE-CHECK: brainfile was 42bfabe6 with 10945 newlines, HEAD 80c93a8bc4, rules re-read verbatim at 68
+      lines. Section 14 (lines 10900-10945) was appended by the window lane and is still UNCOMMITTED: HEAD's
+      brainfile is 10899 lines and its last line is my own previous block, so 80c93a8bc4 "[Docs] record fixed
+      total host cap investigation, scope gap and 22 GiB setting" committed the earlier record and not
+      section 14
+    1 SECTION 14 CHECKS OUT where it can be checked. Against window_summary.txt (147 lines sha 137a0914) and
+      legB_RESULT.txt (75 lines sha 3795b253): budget line 'arena 18.30 GiB ... total 20.00 / 20.00 GiB',
+      VmHWM 21666392 kB = 20.66 GiB, RssAnon 20.56 GiB, memory.max = memory.min = 23622320128 with
+      memory.swap.max 0 and oom_kill 0, memory.peak reaching 22.00 GiB exactly, headroom 955/952, reply
+      HTTP 200 finish=stop, the equal-numbers kill at charged 23,074,172 kB = 22.005 GiB, and the W4 breach
+      at 2002 MiB 22:41:38 with lows 1797/1688/1300. All of it matches the evidence files. Leg C and Leg A
+      correctly recorded as NOT RUN
+    2 ONE REAL ERROR IN SECTION 14.4 AND IN RUNBOOK 14.3, AND IT MUST NOT STAND: both say the PREVIOUS window
+      (20261228-nemochonk-fixedtotalram-coexist) ran its diagnostic boot at the launcher's 4096 default. THAT
+      IS FALSE, and the evidence says so twice in that window's own directory:
+        legB_diag_boot.log health JSON ends 'max_ctx:393216', and legB_regime_stdout.log's first line is
+          'health: HTTP 200, max_ctx 393216' followed by 'cycle 1/3: block 120000 tokens ... max_ctx
+          confirmed'. A grep for '400' across that window's regime and engine logs returns nothing. So its
+          prefill DID run at the operator's 393216 and was terminated at 22:09:21 by the card wedge, not
+          refused for context
+        the 4096 defect is real but it belongs ONLY to the 22 GiB window's attempt 1, where
+          legB_diag20_attempt1_WRONG_CTX.txt shows 'health HTTP 200, max_ctx 4096' and 'HTTP 400
+          Prompt exceeds configured max_ctx' at 22:30:00
+      So supersede the two sentences 'THE PREVIOUS WINDOW had the same defect ... could never have completed'
+      in section 14.4 and 'AND in the previous window's diagnostic boot' in runbook 14.3. The STANDING RULE
+      they draw is still correct and should be kept: every regime boot must carry NC_CTX=393216, because the
+      launcher default is 4096 and a leg at 4096 has no prefill result. What is wrong is only the
+      attribution to the earlier window, and the fix belongs to the runbook lane, not to me
+    3 A SECOND MISATTRIBUTION, MINE TO NAME: pid 737674 is NOT a separate browser alongside the game. Its comm
+      reads CrBrowserMain but its cmdline is
+      'S:\steamapps\common\Conqueror's Blade Frontier\game\x64\Ship\client\proven_ground_client.exe', so
+      it IS the game's main process and the game is a Chromium host. Runbook 14.4 lists 'game 2.38 -> 2.47
+      GiB' and 'CrBrowserMain 4,291,324 kB = 4.09 GiB ... alongside the game stack' as two terms, which
+      DOUBLE COUNTS one process. Measured instead, summing every process whose cmdline contains
+      proven_ground_client: 13 processes, total RSS 4.26 GiB at 22:51 and 4.48 GiB at 22:53, inside the
+      AGENTS.md expectation of 3 to 5 GiB once past loading. The demand arithmetic does not change by more
+      than about 0.4 GiB, but the item list in the runbook does
+    4 HOST STATE measured by me at 22:50 to 22:53, replacing the dispatched figures that do not reproduce:
+      Qwen4 prod pid 184895, 8009 one listener and health ok: VmHWM 24,894,544 kB = 23.74 GiB,
+        VmRSS 17,335,040 kB = 16.53 GiB = 17.75 GB decimal, VmSwap 1,386,408 kB = 1.32 GiB. At preflight it
+        read VmRSS 24,890,164 kB = 23.73 GiB, so the fall IS real, but it is 23.7 GiB to 16.5 GiB in binary,
+        which the dispatch's '24.9 -> 17.3 GiB' compares in mixed units. Prod was never touched by this lane
+      BORG pid 169269 started 22:21:29: VmHWM 2,058,428 kB = 1.96 GiB, VmRSS 0.41 GiB, VmSwap 1.44 GiB at
+        22:50, and IT HAD EXITED BY 22:53:06 (the pid is gone), so 'borg still running' is stale on receipt
+      SWAP USED was 11,285 MiB at 22:50 and 9,548 MiB at 22:53:06. The window's sampler PEAKED at
+        13,812 MiB at 22:43:29, and its last sample 13,018 MiB at 22:44:04 is not the peak (corrected at
+        23:07; the earlier figure here was the last sample, not the maximum). The dispatched '~22 GiB
+        residue' is wrong in size and in nature: the window's own summary records swap 0 at preflight on
+        this fresh boot and calls the growth new, caused
+        by borg's root sweep and the game, not residue from an earlier boot
+      bun 15063 VmRSS 4.61 GiB at 22:53, the largest non-prod agent host
+      lock owner=none, released 22:46:49; 8010 free, 0 listeners; 8009 one listener; cards at 11.0 MiB each;
+        GPU reset begin 0 on this boot; HEAD 80c93a8bc4
+    5 RUNBOOK: on disk now 75371 B, 921 lines, sha
+      f159f1de1e46f2e9c9162ade3d1d85b266e3ad8cfff380fb497f6b678f14899b, MODIFIED against HEAD (its committed
+      form in 80c93a8bc4 was 847 lines sha dee2591f). Section 14 'WINDOW ...coexist22 RESULT, EQUAL-NUMBERS
+      RULE AND CTX REQUIREMENT' starts at :850, with 14.1 the equal-numbers kill, 14.2 the 20 GiB plan
+      result, 14.3 the context requirement, 14.4 the W4 abort, 14.5 what is settled and what the next leg
+      needs. Its 14.3 carries the false prior-window claim named in item 2
+    6 NEXT WINDOW IS BLOCKED and this is arithmetic plus an operator decision, not a defect: 20.7 GiB engine +
+      23.7 GiB Qwen4 + 1.96 GiB borg + 4.3 GiB game is about 50.7 GiB of demand plus page cache on a 65.17 GiB
+      box against an unwaived 2 GiB floor. At 22:53 the game alone still holds 4.48 GiB and Qwen4 holds 16.5
+      GiB, so a 22 GiB leg still has no room; borg going quiet recovers 1.96 GiB and that is not enough. The
+      operator decides the scheduling, and the two levers measured here are closing the game and shrinking
+      Qwen4. Nothing in this record proposes lowering the W4 floor
+    HEAD AT THIS WRITE IS 80c93a8bc4, on top of 6466aa7acd and 977afc3eb7
+    no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this record
+
+    7 ORACLE VERDICT ON SECTION 14 AND ON MY OWN BLOCK, appended 2026-12-28 23:04 as a note on the block above.
+      Oracle confirmed the equal-numbers derivation, weakened one runbook figure, and named the causal order of the
+      W4 crossings. Every point below was re-checked by me against the files cited
+      a EQUAL-NUMBERS RULE: DERIVATION CORRECT, and the 2 GiB gap is the only MEASURED working gap. It was used
+        fully: anon ran 0.66 GiB over plan (VmHWM 21,666,392 kB = 20.66 GiB against a 20.00 GiB plan) and the
+        scope then spent its remaining ~1.34 GiB on reclaimable file cache, reaching memory.peak 23622320128 =
+        22.00 GiB exactly with memory.events max 248620 reclaim events and oom_kill 0. The '1 GiB of headroom is
+        enough' sentence in runbook 14.2 is UNMEASURED EXTRAPOLATION: 1 GiB is an arithmetic minimum, never
+        tested, and must not be quoted as a working setting. The runbook lane is fixing that wording; the
+        correction is noted here and I did not edit the runbook
+      b CAUSAL ORDER OF THE FLOOR CROSSINGS: BORG ALONE CAUSED THE FIRST, BEFORE THE GAME EXISTED. The first
+        breach was 1797 MiB at 22:35:08, with swap steady at about 4,950 MiB and only the engine, Qwen4 and borg
+        resident; the game's proven_ground_client.exe started 22:37:50, about 2 min 42 s LATER. So the game
+        explains the SECOND and third crossings, not the first. Section 14.3 and my item 6 above, which list
+        borg and the game together as the cause of the floor being crossed, must be read with that order
+      c STOP-ON-GATE MONITOR WAS TOO SLOW TO SEE THE FIRST BREACH: run_gate_monitor.sh sleeps 20 s (line 41),
+        while run_memory_sampler.sh samples every 5 s (line 34). The monitor stepped 22:34:54 avail 9219 to
+        22:35:14 avail 4939 and never sampled the dip, and the sampler's own ABORT_FLOOR_HIT avail=1797 at
+        22:35:08 was not acted on because the sampler does not own the abort. The abort therefore fired at
+        22:41:38 on avail 2002. For the record the sampler also logged 2100 MiB at 22:38:35, below the same
+        floor, and the monitor did not see that one either
+      d TWO OUT EVIDENCE FILES STILL CARRY THE FALSE PRIOR-WINDOW 4096 CLAIM, and they are KEPT AS THEY ARE:
+        window_summary.txt:60-62 ('the previous closed window had the same defect: its diagnostic boot also ran
+        at 4096, so its cycle 1 prefill could never have completed') and
+        legB_diag20_attempt1_WRONG_CTX.txt:20-25 ('also true of the previous window'). Evidence is not rewritten
+        after the fact; this brainfile section 14.4 and runbook 14.3 are the superseding record. Anyone reading
+        either evidence file must read it together with this note
+      e NEXT LEG PRECONDITIONS, so the same abort is not repeated: check swap near 0 MiB at preboot (this leg
+        started at 2,718 MiB and the earlier one at 4,565 MiB, so the box was already under page pressure before
+        any boot), and run the gate monitor on a shorter interval than 20 s or let the 5 s sampler own the abort
+        decision, because a 20 s monitor is blind to a dip that lasts one sample
+      f UNCHANGED AND STILL TRUE: the plan-below-scope rule, the charge arithmetic (22.005 GiB against a 22.000
+        GiB cap), the 0.55 to 0.88 GiB over-plan gap at two scales, and the fact that the game figures in section
+        14.3 and in my item 4 now read 4.26 to 4.48 GiB over 13 processes, with swap peak 13,812 MiB at
+        22:43:29 as new growth
+      no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this note
+
+    8 RUNBOOK STATE AT THIS WRITE, 2026-12-28 23:09, queried from disk rather than quoted from a dispatch: gpu_window_host_ram_budget_and_device_local_probe_20261228.md
+      is 76709 B, 937 lines, sha 94782206c3f39f0c8f95f97b8154177e47b0221d363a05c0ca020974d7aee852, status: M journal/gpu_window_host_ram_budget_and_device_local_probe_20261228.md.
+      The runbook lane is still editing it (14.2 wording and the 14.3 prior-window sentence), so this hash is a
+      snapshot and will be stale after the next runbook edit; the last hash this campaign quoted was 94782206
+      at 937 lines. The two brainfile corrections Oracle asked for are now applied: section 14.1 says the 2 GiB
+      gap was FULLY USED (0.66 anon + ~1.34 file cache, peak 22.00 exactly, oom_kill 0) instead of "1.34 GiB to
+      spare", and the swap peak is 13,812 MiB at 22:43:29 with 13,018 MiB identified as the LAST sample, not
+      the maximum. My own item 4 carried the same wrong peak and is corrected in place. Monitor lag is already
+      recorded in item 7c and needs no change
+      no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this note
+
+15. THE 22:08:09 CARD FAILURE: READ-ONLY ANALYSIS, THE POWER-PROFILE CAUSE IS NOT SUPPORTED (appended 2026-12-28 23:16)
+   Source: read-only card-failure analysis from session ses_d4173529bffevVh7FkaWoD6FS6, re-checked line by line by me
+   against journalctl -b -1 and -b -9, both window preflights, /sys and the Glimmer sampler files.
+   ORACLE VERDICT ON THIS SECTION: APPROVED, recorded 2026-12-28 23:18 in the closing note below.
+   HEAD at this write was 80c93a8bc4.
+   Nothing here was measured by a new run; nothing was rebooted, started or touched.
+  1 IT CORRECTS A CLAIM I WROTE EARLIER. Lines 10849-10851 of this file say THE OPERATOR LATER SAID THE CAUSE WAS
+    THAT HE FORGOT TO SET THE GPU POWER PROFILE, therefore a power-profile confound. That attribution is NOT
+    SUPPORTED and is superseded by this section. The operator's recollection is a statement of intent, not a
+    measurement; no captured state proves the profile was wrong at 22:08:09, and the one file that would show it
+    was never recorded in that window (item 2). Line 10884 also still lists runbook 13.3 as a power-profile
+    confound; the runbook lane is writing its own section 15 to supersede that.
+  2 THE DECISIVE STATE WAS NEVER CAPTURED, so the profile can be neither blamed nor cleared from evidence.
+    out/nemochonk_window_20261228_fixedtotalram_coexist/preflight.txt (21:08:40) contains NO pp_power_profile_mode
+    read at all: grep count 0, and its run_preflight.sh never references that file. The FIRST capture anywhere is
+    coexist22/preflight.txt:40 and :91, taken on the boot AFTER the event, and it reads '5 COMPUTE*' with
+    compute_starred=1 on both cards. The clock digest cannot substitute for it: I read the generator
+    /mnt/srcds/Strata/run/clock_digest_gate_style.sh and it hashes only power_dpm_force_performance_level,
+    power_dpm_state and the first 12 lines of pp_od_clk_voltage, so it is BLIND to the profile index. Its value
+    33b0ce1a05b563aa469a11866a6883413f43cf5e4b902cf2d0835057d9349cc1 at that preflight equals the digest I
+    recomputed on the current boot, and both cards read COMPUTE* now, so OD curve and force level did not move
+    across the event.
+  3 CoreCtrl WROTE A PROFILE 3 h 32 min BEFORE THE EVENT AND NOTHING MEASURABLE CHANGED. CoreCtrl launched
+    18:35:14.322889 (dbus activation, uid 1000 pid 74732, helper org.corectrl.helper) and
+    /home/srcds/.config/corectrl/profiles/_manual_lowerdef.ccpro was written 18:35:54.431751640, 919 B. Readings
+    either side: coldfix_retry2/preflight.txt at 18:35:16 gives card2 top point 1801MHz/1107mV (digest ae64fe69)
+    and card3 1801MHz/1070mV; coexist/preflight.txt at 21:08:40 gives card2 1802MHz/1108mV (od_sha256 55dcbf19)
+    and card3 1801MHz/1070mV. So card2 moved 1 MHz and 1 mV in rounded reads and card3 did not move at all. The
+    coexist22 preflight 85 min after the event reads the identical card2 1802/1108 and card3 1801/1070, so that
+    profile write left no functional trace in the curve.
+  4 THE EVENT TOOK BOTH CARDS IN THE SAME SECOND WITH NO PRECEDING FAULT OF ANY KIND. card2 0000:04:00.0 first
+    'Failed to send message 0x10, response 0xffffffff' at 22:08:09.692131; card3 0000:09:00.0 first at
+    22:08:09.703523, 11 ms later; 'Failed to export SMU metrics table' floods both. The audio functions follow
+    inside the next second: snd_hda_intel 0000:09:00.1 'Unable to change power state from D3hot to D0, device
+    inaccessible' at 22:08:10.208100 and 0000:04:00.1 at 22:08:10.219117, also 11 ms apart. BEFORE 22:08:09 on
+    boot -1 there is NOTHING: grep over that whole boot up to that second returns 0 for ring timeout, qcm fence
+    timeout, GPU reset begin, page fault, VM_L2, gfxhub, mmhub, IH ring, ERREVENT and soft lockup. RAS shows
+    only 'ras initialized successfully' on both cards and no RAS error line, and the 21:08:40 preflight read AER
+    correctable/fatal/nonfatal 0/0/0 on both. No memory-management, paging, interrupt-storm or RAS event
+    preceded it. It is a simultaneous, card-pair, silent loss.
+  5 THE DRIVER ONLY REACTED AFTERWARDS, AND STAGGERED. First attempt 22:09:46.576539 on card2, Source 4, already
+    'device lost from bus', repeated 22:09:55.584582; card3's first at 22:12:56.884651, Source 4, also already
+    device lost. Then 22:13:32.864 to .866 ring page0 and page1 timeouts on both cards, 'GPU Recovery Failed:
+    -19' on both, and the operator rebooted at 22:13:38. That is 97 s after the SMU loss for card2 and 287 s for
+    card3. One process hanging on one device cannot stagger two devices by three minutes, and by the time the
+    driver tried, both were gone from the bus rather than wedged inside a ring.
+  6 THE IDENTICAL SIGNATURE HAPPENED 26 h 15 min EARLIER WITH NO PROFILE EDIT NEAR IT. Boot -9
+    5eff5032b2014b0d86b555658aecef24 (started 2026-12-26 15:41:16) shows the same pair on 2026-12-27: card2 SMU
+    failures from 19:53:04.789097, 'Failed to send message 0x3c' 19:53:05.070831, and both HDA functions D3hot
+    to D0 inaccessible at 19:53:04.969103 and .970247. The box ran 20 more minutes, then the same end state:
+    ring page1 timeout 20:09:58.633695, GPU reset begin Source 1, device lost from bus, GPU Recovery Failed -19,
+    repeating every 2 s, and that boot ends 20:13:18. No .ccpro was written near that time: nearest earlier is
+    _global_.ccpro 2026-12-26 14:11:41, nearest later _manual_defauts.ccpro 2026-12-28 01:47:39. A signature that
+    recurs with no profile write and no reboot in between does not require a profile write to explain 22:08:09.
+  7 MEMORY WAS NOT A FACTOR. out/.../fixedtotalram_coexist/legB_ABORT_wedged.txt:37: VmHWM 13,416,812 kB =
+    12.80 GiB, RssAnon 13,192,296 kB = 12.58 GiB, VmSwap 0 in every sample, MemAvailable stayed at 16,096 MiB.
+    Nothing was pinned or reclaiming on that boot when the cards went.
+  8 ENGINE-SIDE CAUSE IS EFFECTIVELY EXCLUDED, as reasoning over the logs and not as a new measurement: no
+    amdgpu, KFD or engine error line precedes the SMU loss; the loss hit BOTH devices within 11 ms, which one
+    process faulting on one device cannot do; the resets came minutes later and out of order; the same signature
+    already existed on boot -9. What the engine did is become unkillable AFTERWARDS, which is a consequence
+    recorded in section 13 item 2 and in item 2 above, not a cause.
+  9 HYPOTHESES THAT REMAIN UNPROVEN, listed so nobody quotes them as findings:
+      GPU-INITIATED PCIe TEARDOWN. Fits the shape (device lost from bus before any reset ran, both audio
+        functions unreachable while the card function had not been reset) but nothing sampled link state,
+        speed, width or PERR at the event, so it stays a hypothesis.
+      SMU FIRMWARE WEDGE AFTER A MAX-CLOCK SPIN. The precursor shape is real and I read it in Glimmer's sampler
+        output at docs/bench-results/2026-12-27-gfx906-fold-heads-during-reduction-attention/
+        145k_abba_exp2_vs_exp1_20261228/evidence_failure/abba1_a.realclock_copy.txt in the worktree
+        /mnt/srcds/Strata-wt-glimmer-opt-attn-packed-exp2: card2 sat at sclk 1799 MHz in 10 samples and 1803 MHz
+        in 2, busy=100, its closing samples 38, 41, 42 and 45 W, and that leg ended in the 15:10 card2 failure. The
+        dispatched 38-45 W band is therefore correct for the final samples, while the same leg's peak was 223 W, so
+        quote the band only as a closing-sample description. A shape is not a mechanism, and this does not yet
+        explain the audio functions or the second identical event 26 h 15 min earlier.
+      PSU RAIL SAG. Plausible for two cards going silent together and untestable here: no 12 V rail was sampled
+        and no rail sensor exists anywhere in the recorded set.
+ 10 WHAT THE NEXT LEG MUST CAPTURE, so this becomes decidable. At preflight, per card: pp_power_profile_mode
+    selected index plus the starred line (not just the digest), power1_cap, pwm1_enable, AER counters AND
+    current link speed and width, plus the CoreCtrl pid and the newest .ccpro mtime. In regime legs: run
+    real_clock_sampler_with_fan_curve.sh at a 2 s interval (script sha 19e67d66 in the Glimmer worktrees, the
+    interval is argument 2) so sclk, busy, power and temperatures are sampled through the leg instead of
+    remembered. In the gates: a separate stop condition on snd_hda_intel D3hot to D0 failure and on any NEW
+    'Failed to export SMU metrics table' line, independent of the engine gate, and 'device lost from bus'
+    treated as reboot-required with no further leg on that boot.
+ 11 RUNBOOK AND EVIDENCE STATE: journal/gpu_window_host_ram_budget_and_device_local_probe_20261228.md gets its
+    own section 15 from the runbook lane, and its 13.3 power-profile wording is superseded there too; I did not
+    touch it. Every out/ evidence file from both windows stays exactly as written, including the two carrying the
+    false prior-window 4096 claim named in item 7d. Oracle verdict on this section is APPROVED, see the
+    closing note.
+    HEAD at this write is 80c93a8bc4, brainfile only, uncommitted
+    no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this section
+
+   12 ORACLE APPROVAL AND RUNBOOK FINAL, appended 2026-12-28 23:18, closing note on section 15 above
+      Oracle reviewed section 15 and APPROVED its content. The heading line in the section has been changed
+      from PENDING to APPROVED in place; no fact inside the section was altered. Oracle's own qualification,
+      now mirrored in the runbook, is that the profile attribution is UNVERIFIED AND NOT DISPROVEN: nothing
+      recorded the selected profile before the event, so the claim that a forgotten profile caused it is
+      unsupported, and equally nothing shows the profile was correct. That is the wording to reuse, not
+      'the cause was excluded' and not 'the profile was fine'.
+      RUNBOOK FINAL STATE, read from disk at this write. The file is
+      journal/gpu_window_host_ram_budget_and_device_local_probe_20261228.md, 83,460 B, 1019 lines, sha
+      26d7114f1d4028a9a0469c92fb24e51c1ff5053505555ba5d1ac34c1d4070f03, status modified. Its section 15 is
+      titled '22:08 CARD FAILURE ANALYSIS: POWER PROFILE ATTRIBUTION UNVERIFIED, MONITORING GAPS' at :940,
+      with 15.1 unverified-not-disproven at :949, 15.2 the ordered log at :970, 15.3 the three hypotheses at
+      :985 each labelled UNCONFIRMED STATIC ANALYSIS per CONTRIBUTING.md, and 15.4 the monitoring changes at
+      :998. This supersedes the 937-line 94782206 snapshot quoted in note 8; note 8 is left as written
+      because it was correct at its own timestamp.
+      THREE POINTS FROM THE FINAL RUNBOOK THAT REFINE MY SECTION 15, verified by me on disk:
+        the HDA failure is TWO lines per function, not one. At 22:08:10.208100 and .219117 the cards fail
+          'Unable to change power state from D3hot to D0, device inaccessible', and at 22:08:10.308150 and
+          .308733 both functions log 'CORB reset timeout#2, CORBRP = 65535'. My item 4 quoted only the D3hot
+          line; the CORB pair follows 89 ms later and belongs in any reuse of this record
+        the sampler the runbook pins is the copy in /mnt/srcds/Strata-wt-glimmer-opt-attn-packed, bench dir
+          2026-12-27-gfx906-packed-softmax-state-across-four-lanes, sha
+          19e67d66dea2439cebd6c9c2cc053d20e7c024db169cfc3db34cf1e45e9d04b6, 1765 B. I re-hashed that path
+          myself and it matches item 10's sha, which I had read from the selecta worktree; the three worktrees
+          carry the same bytes. The runbook rule is to COPY the file into the evidence directory and pin that
+          sha before the first boot, because a bench-results path inside a worktree is not a stable home
+        the runbook confirms 'device lost from bus' means a host reboot is required, on the evidence that pid
+          962145 survived SIGKILL with a thread in state D, so a pidfile stop script cannot end that state
+      WHAT STAYS UNCHANGED: every measured figure in section 15 items 1 to 11, the supersession of the
+      forgotten-profile attribution at lines 10849-10851, the memory-not-a-factor finding, the engine-side
+      exclusion as reasoning and not measurement, and the three hypotheses as hypotheses. The runbook's
+      ordering of them (PCIe teardown, then SMU wedge, then PSU sag) matches the order I recorded.
+      HEAD at this write is 80c93a8bc4, brainfile only, uncommitted
+      no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this note

@@ -843,5 +843,177 @@ Must be verified live in the next window, before the first request. Exact comman
   arena, embedding, staging, CPU pool, checkpoints and a 256 MiB slack), and the 256 MiB slack term is
   documented as fixed even though the measured heap alone was 440.6 MiB. The systemd scope is the HARD bound.
   Do not read the plan as a promise that the process fits; read the scope as what enforces the fit. Until the
-  excluded multi-GPU tap staging buffer is charged, or the slack is raised, a scope must keep the measured
-  headroom of 0.6-1.0 GiB above the plan.
+  excluded multi-GPU tap staging buffer is charged, or the slack is raised, size the scope by the rule in 14.2:
+  recommend 2 GiB above the plan, the only gap measured working; 1 GiB is an estimated minimum, not a
+  measurement.
+
+===============================================================
+14. WINDOW 20261228-nemochonk-fixedtotalram-coexist22 RESULT, EQUAL-NUMBERS RULE AND CTX REQUIREMENT, 2026-12-28
+===============================================================
+
+14.1 The 22 GiB scope with a 22 GiB engine plan: OOM-killed at load
+  Run literally, as the operator specified (scope MemoryMax=22G MemoryMin=22G MemorySwapMax=0, engine
+  --host-total-gb 22 --host-experts-gb 22), the engine died at 22:27:03, 42 s into boot, inside its own scope.
+    kernel  oom-kill:constraint=CONSTRAINT_MEMCG, oom_memcg=.../run-p317497-i348331.scope
+            Killed process 317497: anon-rss 22,983,636 kB, file-rss 43,768 kB, pgtables 46,768 kB
+    charged 22,983,636 + 43,768 + 46,768 = 23,074,172 kB = 22.0052 GiB
+    cap     memory.max 23,068,672 kB = 22.0000 GiB
+  The process died when its CHARGED total crossed the cap by 5.5 MiB, while its anon alone was 21.92 GiB.
+  No readiness line, no "[nc] Host expert budget:" line: it died inside load, before the ledger could report.
+  Evidence: legB_RESULT_22gib_oom.txt, legB_oom_journal.txt, elog_legB22_oom.log.
+
+14.2 The diagnostic that produced a number: 22 GiB scope, 20 GiB engine plan
+  Declared deviation, recorded before the boot (legB_diag20_DECLARATION.txt): scope kept exactly at 22G/MemoryMin
+  22G/swap 0, --host-experts-gb kept at 22, every gate kept; only --host-total-gb lowered 22 -> 20.
+  Result at ctx 393216, measured:
+    loaded           48.43 s
+    budget line      "[nc] Host expert budget: 18.30 GiB | host-only 3339/8120 resident (10.39 GiB) | vram copies
+                     2541/6216 (7.91 GiB, promotion source) | arena 18.30 GiB total | streamed 4781 experts
+                     (14.88 GiB) | total 20.00 / 20.00 GiB"
+    VmHWM            21,666,392 kB = 20.66 GiB, held flat across the whole cycle
+    RssAnon          20.56 GiB          VmSwap 0 kB in every sample
+    scope            cgroup ends .scope, memory.max/min 23622320128, memory.swap.max 0, memory.peak 23622320128
+                     = 22.00 GiB exactly, memory.events max 248620 reclaim events, oom_kill 0
+    reply            HTTP 200, finish=stop, "Sparrow" (legB_reply2.json)
+  Working rule, now measured at two scales: THE ENGINE PLAN MUST SIT BELOW THE SCOPE, NEVER EQUAL TO IT.
+    plan 20.00 GiB -> actual 20.66 GiB = 0.66 GiB over plan, and the previous window measured 0.55-0.88 GiB.
+    Equal numbers fail at load (14.1). The only MEASURED working gap is 2 GiB, this leg: it held with oom_kill 0.
+    That 2 GiB was fully used and not spare headroom: memory.peak reached 22.00 GiB exactly, made up of the
+    0.66 GiB anon overrun plus about 1.34 GiB of scope file cache, which the scope reclaimed continuously
+    instead of swapping the engine.
+    1 GiB is an ESTIMATED arithmetic minimum, not a measurement: 0.88 GiB maximum anon gap observed plus about
+    0.12 GiB for kernel and page tables. No 21G scope boot exists, so nothing here shows 1 GiB works.
+    The overrun is the same two causes as section 13: the scope charges file cache and page tables the ledger
+    does not plan, and the ledger's 256 MiB slack is smaller than the measured heap.
+  Evidence: elog_legB_ctx393k.log, legB_diag20_scope.txt, legB_diag20_boot.log, legB_diag20_loadphase.txt.
+
+14.3 The context requirement: 393216, and this is not negotiable
+  Any leg booted through journal/start_dflash2_probe_window_20261227.sh without NC_CTX gets the launcher default
+  --ctx 4096, and the regime's 120k-token block then fails before any prefill token is processed:
+    "Prompt exceeds configured max_ctx"  HTTP 400  wall 0.175 s   (cycle 1/3, 525478 byte body)
+  Only ONE boot in this window hit that: attempt 1 of the diag20 leg, launched without NC_CTX
+  (legB_diag20_attempt1_WRONG_CTX.txt). For the record, the previous closed window
+  20261228-nemochonk-fixedtotalram-coexist did NOT have this defect: its diagnostic boot reported max_ctx 393216 in
+  legB_diag_boot.log and its regime opened "health: HTTP 200, max_ctx 393216", so that window's missing cycle is
+  not explained by the context.
+  Rule: every regime boot must carry NC_CTX=393216, because the launcher default is --ctx 4096 and the 120k-token
+  block cannot run at 4096 at all. The runbook already forbids shrinking ctx to buy RAM (section 1.5); adding it
+  back is restoring the regime, not changing it.
+
+14.4 Why Leg B was aborted: the W4 floor, not the engine
+  Aborted 22:41:38 on the standing W4 floor of 2048 MiB: avail_mib=2002. The memory sampler logged the floor
+  being crossed before that (1797 MiB at 22:35:08, 1688 MiB at 22:38:40) and once more after the monitor's abort
+  decision while the stop ran (1300 MiB at 22:43:39, the lowest seen), so the floor was crossed repeatedly and
+  not once.
+  The engine itself never moved: VmHWM 20.66 GiB flat, VmSwap 0 kB in every sample, inside its own 22 GiB scope.
+  The pressure came from elsewhere on the box:
+    Qwen4 prod        measured 24.89 GB decimal (23.7 GiB) VmRSS at preflight
+    borg pid 169269   VmHWM 2,058,428 kB = 1.96 GiB (VmRSS 1.91 GiB) at 22:30:00, streaming the root
+                      filesystem; exited by 22:53:06
+    game              proven_ground_client.exe started 22:37:50; WHOLE TREE of 13 processes 4.26 GiB RSS at
+                      22:51 and 4.48 GiB at 22:53, still climbing
+    swap              peak 13,812 MiB at 22:43:29 (last sample 13,018 MiB at 22:44:04), all of it new growth
+                      under borg and the game: 0 MiB at preflight
+  Qwen4's own footprint did fall under that pressure: its VmRSS now reads 17,333,252 kB = 17.33 GB decimal
+  (16.53 GiB), down from 24.89 GB decimal at preflight. Note the units: the tool-reported 24.9 -> 17.3 figures
+  are decimal GB, so in binary GiB the fall is 23.7 -> 16.5.
+  One correction to the game accounting, from the live process table: CrBrowserMain is NOT a separate term. Its
+  pid 737674 has /proc/comm = CrBrowserMain but a cmdline of
+  ".../game/x64/Ship/client/proven_ground_client.exe", i.e. it is the SAME game process under the Proton
+  runtime, so counting it beside the game tree counts one process twice. The 4.26/4.48 GiB tree figures above
+  already include it.
+  Cards were never involved: card2 kernel lines stayed at the 104 baseline, 0 resets, 0 ring page0 timeouts,
+  0 device-lost, both cards back to 10 MiB, swap 13 GiB used at close from borg and the game.
+
+14.5 What this window settles, and what the next leg needs
+  Settled: the fixed scope works as designed and protects the engine from reclaim (MemoryMin=22G kept it flat
+  while MemAvailable swung between 1300 and 9800 MiB), and the plan-below-scope rule is measured.
+  Not settled: nothing about the regime's throughput, because no cycle completed. Leg C and Leg A were not run:
+  Leg C for the stop-on-gate rule, Leg A because its 35,840 MiB gate cannot clear (MemAvailable 26,134 MiB at
+  close with Qwen4 up), a refusal by arithmetic.
+  Arithmetic that decides the next leg: 20.7 GiB engine + 24.9 GB Qwen4 + 4.3-4.5 GiB game tree (borg having
+  exited) is about 51 GiB of demand plus page cache on a 65.17 GiB box against a 2 GiB floor. It does not fit, and
+  that is not a defect to tune away. The next leg needs the game closed and borg quiet, or a smaller Qwen4.
+  Record whichever the operator chooses; do not silently relax the W4 floor to make a cycle fit.
+
+===============================================================
+15. 22:08 CARD FAILURE ANALYSIS: POWER PROFILE ATTRIBUTION UNVERIFIED, MONITORING GAPS, 2026-12-28
+===============================================================
+
+Read-only analysis after the window closed. Nothing here was measured by this lane on hardware; it is a
+reading of logs already on disk, and it is recorded because section 13.3 stated an attribution that the
+evidence cannot confirm or refute.
+Note on 13.3, so it is not misread: "the operator attributed this to a forgotten GPU power profile" is the
+OPERATOR'S STATEMENT, not an evidence finding. Section 15 explains why that attribution is unverified.
+
+15.1 The power-profile attribution is unverified, and why
+  The 12 GiB window's preflight never captured pp_power_profile_mode. Verified on disk: 0 occurrences of
+  pp_power_profile_mode in out/nemochonk_window_20261228_fixedtotalram_coexist/preflight.txt. The first
+  capture of that file in this sequence is out/nemochonk_window_20261228_fixedtotalram_coexist22/preflight.txt,
+  taken on the boot AFTER the event, where it reads index 5 COMPUTE* (compute_starred=1) for both cards. So
+  "the profile was wrong at 22:08" is an inference from later state, not a measurement at the time.
+  What the clock state actually shows:
+    the OD digest was 33b0ce1a at WINDOW OPEN and again on the POST-EVENT boot (preflight.txt:74,
+    lock_at_close.txt:7, WEDGED_ENGINE_STATE.txt:33, and the same value in the coexist22 preflight taken
+    after the event), so the curve did not move across the event or the reboot.
+    CoreCtrl launched at 18:35:14, journal-confirmed: dbus-daemon logged "Activating service name=
+    'org.corectrl.helper' requested by ... pid=74732 comm=corectrl". The profile write is dated by its
+    file mtime, _manual_lowerdef.ccpro mtime 2026-12-28T18:35:54 (no journal line exists for the write
+    itself, so the mtime is the citation, not a logged event). That is hours before the window and before
+    every leg that served correctly. The write only rounded the card2 values, 1107 -> 1108 mV and
+    1801 -> 1802 MHz, and left card3 unchanged.
+  Conclusion: pp_power_profile_mode was never recorded before the event, so the profile at 22:08 is UNVERIFIED,
+  not disproven. What is measured is that nothing about the card configuration differed between the legs that
+  answered and the leg that failed. The attribution stays unverified, and 13.3 must not be cited as if the
+  profile were shown to be wrong.
+
+15.2 What the failure looked like, in order
+  Both cards lost SMU in the same second, 22:08:09. One second LATER, at 22:08:10, both HDA functions
+  04:00.1 and 09:00.1 failed, each with two lines: "Unable to change power state from D3hot to D0, device
+  inaccessible" and "CORB reset timeout#2, CORBRP = 65535". No GPU-side fault preceded either: no VM_L2,
+  gfxhub, mmhub, IH, ERREVENT, AER, page fault, ring timeout or RAS entry before 22:08:09.
+  Driver resets appear only afterwards, card2 from 22:09:46 and card3 from 22:12:56, and the abort record
+  shows the escalation at 22:13:36 on BOTH 0000:04:00.0 and 0000:09:00.0: "GPU reset begin!. Source: 1",
+  "device lost from bus!", "GPU reset end with ret = -19", "GPU Recovery Failed: -19"
+  (out/nemochonk_window_20261228_fixedtotalram_coexist/legB_ABORT_wedged.txt).
+  Memory was not a factor: engine VmHWM 12.80 GiB, VmSwap 0, MemAvailable 16,096 MiB at the time, far above
+  the 2 GiB floor.
+  The same signature occurred once before, on boot -9 at 2026-12-27 19:53: identical simultaneous two-card
+  SMU loss plus the same HDA line, with no reboot and no profile edit involved. A repeat with an unchanged
+  configuration is what makes "the profile was wrong" hard to hold, though it does not refute it either.
+
+15.3 Hypotheses, ranked, all three UNCONFIRMED STATIC ANALYSIS (per CONTRIBUTING.md)
+  These are readings of logs and of the code path, not mechanism proofs. Each must be labelled "unconfirmed
+  static analysis" if it is reused in a report, and none may be written up as the cause.
+  1  GPU-initiated PCIe teardown: a card drops off the bus on its own, and the two HDA D3hot lines one second
+     after the SMU loss fit a link-level event better than a power-management one.
+  2  SMU firmware wedge after a max-clock / low-power spin. Same shape was seen in the 15:10 leg: sclk
+     1799-1803 MHz across 12 samples (1799 in 10, 1803 in 2), busy=100, junction temperature falling. Its
+     CLOSING samples read 38, 41, 42 and 45 W; that leg's PEAK was 223 W, so quote 38-45 W only as a
+     closing-sample description and never as the leg's power level.
+  3  PSU rail sag, which would explain both cards at once but has no measurement behind it here: no 12 V rail
+     was sampled and no rail sensor exists in the recorded set.
+  They are ordered by how well they fit the observed ordering, nothing more.
+
+15.4 Monitoring changes required before the next window
+  These are gaps this analysis found, not preferences:
+    preflight must capture, per card, pp_power_profile_mode with the selected index, power1_cap,
+    pwm1_enable, the CoreCtrl pid and the *.ccpro mtimes, plus AER correctable counts and current link
+    speed. Without the profile line the next analysis repeats this blind spot.
+    REUSE the existing per-card 2 s clock/fan sampler on every regime leg; do not build a new one. Exact
+    path, which is in the GLIMMER WORKTREE and not in this repo:
+      /mnt/srcds/Strata-wt-glimmer-opt-attn-packed/docs/bench-results/
+        2026-12-27-gfx906-packed-softmax-state-across-four-lanes/real_clock_sampler_with_fan_curve.sh
+    sha256 19e67d66dea2439cebd6c9c2cc053d20e7c024db169cfc3db34cf1e45e9d04b6, 1.7 KB. Two identical copies
+    exist in ...-opt-attn-packed-selecta (same bench dir) and ...-opt-attn-packed-exp2
+    (2026-12-27-gfx906-fold-heads-during-reduction-attention). Copy the file into the evidence directory and
+    pin that sha in the window record before the first boot: a bench-results directory inside a worktree is
+    not a stable home.
+    Usage as the script prints it: <outfile> <interval_s> <duration_s|0=until-subject-exit> [subject-pid],
+    so a 2 s interval per card is the reuse this runbook intends.
+    gate separately on snd_hda_intel D3hot transitions and on the SMU-failure delta. The card2 kernel-line
+    gate caught this event only because a storm followed; the HDA D3hot/CORB lines one second after SMU loss
+    are the earlier and more specific signal.
+    treat any "device lost from bus" as requiring a host reboot: the 22:09:37 KILL proved it, pid 962145
+    survived SIGKILL with thread 983778 stuck in state D (msleep), unkillable from userspace. A pidfile stop
+    script is not enough once the bus is gone.
