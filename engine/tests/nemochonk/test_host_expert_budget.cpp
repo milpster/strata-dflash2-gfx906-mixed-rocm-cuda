@@ -14,6 +14,7 @@
 // Run it with ctest -R '^test_host_expert_budget$'.
 // =============================================================================
 
+#include "strata/nemochonk/nc_grouped_tokens.hpp"
 #include "strata/nemochonk/nc_host_expert_budget.hpp"
 
 #include <cmath>
@@ -442,6 +443,30 @@ void case_global_budget_second_layer_streams() {
     CHECK(line.find("streamed " + std::to_string(sum.streamed) + " experts") != std::string::npos);
 }
 
+// Case 17: the cold-stage group cap and use_tc are one decision, taken from the shape AND nc_tc_ok.
+// On gfx906 nc_tc_ok is false and the WMMA grouped kernels are compiled out, so a TC-shaped group must stay at
+// the 8 tokens the non-TC kernels hold; asking for 64 there wrote past s_toks[8] and dropped tokens 8..63.
+void case_grouped_token_plan() {
+    const NcMxfp4GroupedPlan hip = nc_plan_mxfp4_grouped(true, false);
+    CHECK(hip.max_tokens == 8);
+    CHECK(!hip.use_tc);
+
+    const NcMxfp4GroupedPlan cuda_tc = nc_plan_mxfp4_grouped(true, true);
+    CHECK(cuda_tc.max_tokens == 64);
+    CHECK(cuda_tc.use_tc);
+
+    for (int shape = 0; shape < 2; ++shape) {
+        for (int ok = 0; ok < 2; ++ok) {
+            const NcMxfp4GroupedPlan p = nc_plan_mxfp4_grouped(shape != 0, ok != 0);
+            CHECK(p.use_tc == (shape != 0 && ok != 0));                    // the shape alone never selects TC
+            CHECK(p.max_tokens == (p.use_tc ? nc_mxfp4_grouped_tokens_tc
+                                            : nc_mxfp4_grouped_tokens_non_tc));
+        }
+    }
+    CHECK(nc_mxfp4_grouped_tokens_non_tc == 8);                            // s_toks[8] in the non-TC kernels
+    CHECK(nc_mxfp4_grouped_tokens_tc == 64);                               // s_toks[64] in the WMMA kernels
+}
+
 }  // namespace
 
 int main() {
@@ -462,7 +487,8 @@ int main() {
     case_refusal_rule();
     case_exhausted_remainder_streams_everything();
     case_global_budget_second_layer_streams();
+    case_grouped_token_plan();
     std::printf("[%s] Host expert budget planner: %s\n", g_failures == 0 ? "PASS" : "FAIL",
-                g_failures == 0 ? "16 cases OK" : "see the FAIL lines above");
+                g_failures == 0 ? "17 cases OK" : "see the FAIL lines above");
     return g_failures == 0 ? 0 : 1;
 }

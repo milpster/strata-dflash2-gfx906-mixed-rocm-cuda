@@ -861,15 +861,19 @@ def run_regime(args, blocks: list, plan: dict, out_dir: Path, counter=None) -> d
                                            for m in messages],
                               "body": {k: v for k, v in body.items() if k != "messages"}}}
         sampler = MemSampler(args.engine_pid, reset=True, nvidia=args.nvidia_smi,
-                             interval=args.sample_interval).start()
+                             interval=args.sample_interval)
+        sampler.start()
         print(f"cycle {cycle}/{len(blocks)}: block {block['tokens']} tokens, {len(messages)} messages, "
               f"{len(payload)} byte body, expected prompt_tokens {expected}", file=sys.stderr)
-        if args.stream:
-            status_code, body_out, error, wall, ttfb = post_stream(url, body, args.timeout)
-            record["ttfb_s"] = round(ttfb, 3) if ttfb is not None else None
-        else:
-            status_code, body_out, error, wall = post_json(url, body, args.timeout)
-        sampler.stop()
+        try:
+            if args.stream:
+                status_code, body_out, error, wall, ttfb = post_stream(url, body, args.timeout)
+                record["ttfb_s"] = round(ttfb, 3) if ttfb is not None else None
+            else:
+                status_code, body_out, error, wall = post_json(url, body, args.timeout)
+        finally:
+            # A cycle that ends badly, a dead engine included, still stops the sampler and writes what it saw.
+            sampler.stop()
         record["http_status"] = status_code
         record["wall_s"] = round(wall, 3)
         record["error"] = error

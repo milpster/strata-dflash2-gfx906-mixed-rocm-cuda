@@ -621,3 +621,53 @@ in out/window_binaries_20261228_fix and out/sha_proof_20261228; record both shas
     snapshot the lock file contents into the evidence directory at close
     run the fresh-tree sha proof, or declare it skipped in the record
     no pgrep -f of any kind, read-only included
+
+10. AMENDMENT 2026-12-28 17:20: THE STREAMED-EXPERT COLD STAGE DROPPED TOKENS ON gfx906, AND THE REGIME TOOL CRASHED
+  Written AFTER ACTION 3 (leg B, window 20261228-nemochonk-fixed-budget-probe). Read this before reading leg B's
+  reply as a parity result: the reply is coherent, but the code that produced it dropped tokens during prefill.
+
+10.1 What leg B actually ran
+  Evidence directory out/nemochonk_window_20261228_fix/ (legB_RESULT.txt, legB_regime_stdout.log, elog_legB*.log,
+  legB_memory.txt). Build a05adf4d, cap 12 GiB, ctx 393216, 2x Radeon VII, ctx as recorded. The budget line printed
+  "streamed 5586 experts (17.39 GiB)", so the cold stage carried a large part of the experts that leg used.
+
+10.2 The defect the audit found in that build (both fixed now)
+  Group size: the cold path took 64 tokens per group from the mxfp4 SHAPE alone (nc_engine.cu:3350) and passed the
+  same shape test as use_tc (:3416). On HIP nc_tc_ok() is false and the dispatch forces use_tc=false, so the non-TC
+  kernels got groups of up to 64. w1 holds its token ids in __shared__ int32_t s_toks[8], so it wrote up to 56 ints
+  past that array; w2 has no shared token array and reads group_tok_ids directly, so it only drops tokens. Both
+  accumulate m < 8, so tokens 8..63 of every streamed group were silently dropped. Prefill was the exposed path;
+  decode builds 1-token groups and was not affected.
+  Sampler: tools/nemochonk_benchmark_regime.py:863 assigned the result of Thread.start() (None) to the sampler, so
+  sampler.stop() raised AttributeError on every cycle. That is the crash leg B reported at 15:37:11, and it was a
+  tool bug, not evidence about the engine.
+
+10.3 The fix, in one line each
+  engine/include/strata/nemochonk/nc_grouped_tokens.hpp (new, CUDA-free): nc_plan_mxfp4_grouped(tc_shape, tc_ok)
+  returns {max_tokens, use_tc} as one decision, 64/true only when both hold, else 8/false.
+  nc_engine.cu:3353-3356 and :3422 take the cap and the flag from that one value, gated on nc_tc_ok(g.sm_version).
+  nc_kernels.cu:4008 and :4100 clamp cnt to 8 in the non-TC grouped kernels, so a future caller cannot write past
+  s_toks[8]. Numerics for valid groups are untouched; the unset path is unchanged on HIP (8/false before and after).
+  tools/nemochonk_benchmark_regime.py: construct the sampler, then start it, and stop it in a finally block.
+
+10.4 What this means for leg B's numbers
+  Do not cite leg B's 3.04 tok/s generation or its reply as a correctness reference. They were produced by a build
+  that dropped streamed-prefill tokens. The load lines, the budget line, the memory block, the reset lines and the
+  MTP-off observation stand: those are not produced by the expert math.
+  Reproof on hardware is still owed: a prefill long enough to build groups wider than 8 on the streaming GPU, then
+  pread and memory lines, then a reply. Nothing was measured in this lane (no GPU boot, no prod calls).
+
+10.5 Validation, this amendment (no GPU boot)
+  Host: out/coldstage_fix_host_20261228/build_engine, 696 targets, 0 errors, ctest 310/310 pass, 5 skipped (same as
+  baseline), test_host_expert_budget 17 cases OK.
+  gfx906 standalone: out/coldstage_fix_gfx906_20261228, runbook flags, 61/61 targets, 0 errors, sha256
+  2a52a769b2d724f33fcf926f8e09588a9a0105709ec5e720e5f130b425aae6e2 for strata-nemochonk, d2e37606... for
+  nc_unit_test, ldd under the production library path resolves amdhip64.so.6 and hipblas.so.2 to rocm-6.1.0 and
+  rocblas.so.4 to the xnack tree.
+  pytest: the two touched files 96 pass; prefill_wiring keeps its one pre-existing failure (nc_main.cpp untouched).
+  The new tests fail on the unfixed source with the exact audit messages, and pass on the fix.
+
+10.6 Still open, unchanged by this amendment
+  Everything in 9.6, plus: the cost of 8-token streamed prefill groups on HIP is unmeasured (more launches, same
+  total work), and nc_unit_test cannot reach its own host-budget or grouped-token blocks on this box because of a
+  pre-existing rocBLAS teardown abort after the GDP parity lines.

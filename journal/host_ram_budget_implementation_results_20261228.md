@@ -100,3 +100,80 @@ audit follow-up notes 2026-12-28 - read-only review, nothing changed in this fix
     the streamed figure covers phase-1 HostOnly experts only; phase-2 VRAM-copy overflow is not in that number.
     host_file_streams is counted per request (:2348) but never printed.
     cap_b comes from an unbounded double cast (:4507, host_experts_cap_gib * 1 GiB), so a huge value wraps.
+
+amendment 2026-12-28 17:20 - cold-stage group bug (gfx906 streamed experts) and the regime sampler bug
+  source: read-only audit, session ses_d42e731bbffeIIym1ynZuN2vPr, of the streamed-expert path under
+  --host-experts-gb. Both defects were present in the fixed build a05adf4d that ran window leg B.
+  hardware evidence: out/nemochonk_window_20261228_fix/ (leg B, 12 GiB cap, 2 GPUs, ctx 393216). The budget
+  line printed "streamed 5586 experts (17.39 GiB)", so the cold stage was the hot path in that leg and not
+  a theoretical branch.
+
+  defect 1 - cold-stage group size ignored nc_tc_ok (silent token loss)
+    symptom: none in the log. Numeric output only: tokens 8..63 of a streamed group were dropped, and an
+    LDS write ran past __shared__ int32_t s_toks[8].
+    cause: nc_engine.cu:3350 chose the group cap from the SHAPE alone,
+      max_cg = m.is_kquant ? ((L > 1024) ? 4u : 8u) : (mxfp4_tc_shape ? 64u : 8u);
+    and :3416 passed that same shape test as use_tc. On HIP nc_tc_ok() is false and
+    nc_mxfp4_experts_gpu_grouped forces use_tc=false (nc_kernels.cu:4670-4672), so the non-TC kernels
+    k_mxfp4_w1_act_grouped / k_mxfp4_w2_accum_grouped received cnt up to 64. w1 declared
+    __shared__ int32_t s_toks[8] and stored s_toks[threadIdx.x] for threadIdx.x < cnt (56 ints past the
+    array), and both kernels accumulate m < 8 only. The resident path (:3034) gates on nc_tc_ok correctly;
+    only the cold path was wrong. Trigger: any streamed group wider than 8 tokens, i.e. prefill.
+    fix: new CUDA-free header engine/include/strata/nemochonk/nc_grouped_tokens.hpp with
+    nc_plan_mxfp4_grouped(tc_shape, tc_ok) returning {max_tokens, use_tc} as ONE decision (64/true only
+    when both hold, else 8/false), plus the two capacity constants 8 and 64. nc_engine.cu:3353-3356 takes
+    cold_grp from it with nc_tc_ok(g.sm_version), max_cg = cold_grp.max_tokens, and :3422 passes
+    cold_grp.use_tc, so the cap and the flag can no longer disagree. The kquant branch keeps its 4/8 rule
+    and use_tc false. Default/unset path: the helper returns 8/false on HIP and on any non-TC shape, which
+    is exactly what the old expression produced there, so nothing moves; no new kernels.
+    hardening: both non-TC grouped kernels now clamp cnt to 8 (nc_kernels.cu:4008, :4100) and return when
+    cnt <= 0, so an out-of-range group can never write past the array even from a future caller. The
+    w1 kernel keeps its __syncthreads before that return. Numerics for cnt <= 8 are unchanged (the loops
+    and the accumulation are untouched).
+
+  defect 2 - the regime tool crashed on a dead engine
+    symptom: "File tools/nemochonk_benchmark_regime.py, line 872, in run_regime / sampler.stop() /
+    AttributeError: 'NoneType' object has no attribute 'stop'" (leg B regime kill 15:37:11, recorded in
+    out/nemochonk_window_20261228_fix/legB_RESULT.txt, was called a runner defect there).
+    cause: :863-864 assigned sampler = MemSampler(...).start(). threading.Thread.start() returns None, so
+    the variable was None on EVERY cycle, not only on death; sampler.record() would have failed too.
+    fix: construct, assign, then start(); the request call is wrapped so the stop runs in a finally block.
+    A dead engine now still writes the memory that was sampled.
+    note: the old unit fake set start.return_value = the fake itself, which is why no test caught this.
+    The fake now returns None like the real Thread, and two cases were added (start/stop per cycle, and
+    stop after a client exception). Against the unfixed source they fail with the exact audit message.
+
+  tests added
+    engine/tests/nemochonk/test_host_expert_budget.cpp case 17 (grouped token plan, 4 shape x tc_ok pairs),
+      runnable without a GPU: 17 cases OK now.
+    engine/src/nemochonk/nc_unit_test.cpp test_mxfp4_grouped_token_plan (same rule, for the GPU suite).
+    tests/terminal/test_nemochonk_host_expert_budget_flag.py: the compiled driver gained a "grp" mode that
+      RUNS nc_plan_mxfp4_grouped, 2 cases on it, and 2 source pins (the cold path takes max_cg from
+      nc_plan_mxfp4_grouped(..., nc_tc_ok(...)) and passes cold_grp.use_tc; s_toks[8] exists only in w1,
+      w2 reads group_tok_ids, and neither loops past 8). Both pins fail on the unfixed source.
+    tools/test_nemochonk_benchmark_regime.py: 2 sampler cases, plus the faithful fake.
+
+  validation, this amendment
+    host build out/coldstage_fix_host_20261228/build_engine: 696 targets, 0 errors; full ctest 310/310 pass,
+    5 skipped (same set as before: io_priority_test Windows only, expert_multi_test no AVX512,
+    expert_parity and pool_test need pack/full/experts.bin, act_avx512_verify no AVX-512);
+    test_host_expert_budget 17 cases OK.
+    pytest: the two touched files 96 passed; tensorfold 35 pass 1 skip without STRATA_NEMOCHONK_BIN;
+    prefill_wiring 8 pass 1 fail on test_cli_routes_every_whole_request_forward_through_the_seam, the same
+    pre-existing failure, with nc_main.cpp untouched here.
+    gfx906 standalone out/coldstage_fix_gfx906_20261228, runbook flags, 61/61 targets, 0 errors;
+    strata-nemochonk sha256 2a52a769b2d724f33fcf926f8e09588a9a0105709ec5e720e5f130b425aae6e2,
+    nc_unit_test d2e37606fbd509de0c1866c3251ec8eda398d4c6a818577ce1128910c133e302.
+    ldd under LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib: libamdhip64.so.6 and
+    libhipblas.so.2 from /opt/rocm-6.1.0/lib, librocblas.so.4 from the xnack tree. Correct set.
+    NOT RUN: no GPU boot in this lane, so nc_unit_test was not executed and nothing was measured. The
+    numeric claim (streamed prefill now uses every token of a group) is unverified on hardware and needs
+    the next window: a prefill prompt long enough to build groups > 8 on a streaming GPU, and its
+    pread/memory lines.
+
+  remaining doubt
+    The 8-token cap makes streamed prefill write groups of 8 instead of 64 on gfx906: more groups, more
+    launches, no change in total work. That is the correct trade but its cost is unmeasured.
+    nc_unit_test aborts before its host-budget block on this box (pre-existing rocBLAS teardown abort
+    after the GDP parity lines, recorded earlier in this file), so test_mxfp4_grouped_token_plan runs only
+    in a full-GPU run; the same rule is covered GPU-free by case 17 and the pytest.

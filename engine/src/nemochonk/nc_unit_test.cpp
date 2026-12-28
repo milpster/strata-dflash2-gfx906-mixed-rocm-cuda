@@ -7,6 +7,7 @@
 #include "nc_mmproj.hpp"
 #include "nc_tekken.hpp"
 #include "nc_http_server.hpp"
+#include "strata/nemochonk/nc_grouped_tokens.hpp"
 #include "strata/nemochonk/nc_host_expert_budget.hpp"
 
 #include <algorithm>
@@ -1361,6 +1362,26 @@ static bool test_mxfp4_w1_grouped_non_mult16() {
     cudaFree(d_x); cudaFree(d_inter); cudaFree(d_w1p); cudaFree(d_w1s);
     cudaFree(d_grp); cudaFree(d_toks);
     return ce == cudaSuccess && cos_sim > 0.9999;
+}
+
+static bool test_mxfp4_grouped_token_plan() {
+    // The cold-stage group size and the use_tc flag are one decision. The non-TC grouped kernels hold
+    // s_toks[8] and accumulate m < 8, so a TC shape without TC support (gfx906: nc_tc_ok is false, the WMMA
+    // kernels are compiled out) must stay at 8 tokens and must not select the TC kernels.
+    bool ok = true;
+    const NcMxfp4GroupedPlan hip = nc_plan_mxfp4_grouped(true, false);
+    ok &= hip.max_tokens == 8 && !hip.use_tc;
+    const NcMxfp4GroupedPlan cuda_tc = nc_plan_mxfp4_grouped(true, true);
+    ok &= cuda_tc.max_tokens == 64 && cuda_tc.use_tc;
+    const NcMxfp4GroupedPlan odd_shape = nc_plan_mxfp4_grouped(false, true);
+    ok &= odd_shape.max_tokens == 8 && !odd_shape.use_tc;
+    const NcMxfp4GroupedPlan neither = nc_plan_mxfp4_grouped(false, false);
+    ok &= neither.max_tokens == 8 && !neither.use_tc;
+    // The cap can never exceed what the chosen kernel family holds.
+    ok &= nc_mxfp4_grouped_tokens_non_tc == 8 && nc_mxfp4_grouped_tokens_tc == 64;
+    std::printf("[%s] MXFP4 grouped token plan (tc_shape x tc_ok -> cap/use_tc): %s\n",
+                ok ? "PASS/CHECK" : "FAIL", ok ? "OK" : "FAIL");
+    return ok;
 }
 
 static bool test_router_topk_nonfinite_logits() {
@@ -3090,6 +3111,7 @@ int main() {
     ok &= test_peer_direct_signal_mxfp4();
     ok &= test_q8_1_subnormal_zero();
     ok &= test_mxfp4_w1_grouped_non_mult16();
+    ok &= test_mxfp4_grouped_token_plan();
     ok &= test_router_topk_nonfinite_logits();
     ok &= test_prefix_kv_invalidation();
     ok &= test_elastic_vmm();

@@ -639,7 +639,9 @@ class DryRunAndRun(unittest.TestCase):
 
     def main(self, argv, counter, health=(200, {"max_ctx": 393216}, "", 0.0), responses=None):
         fake_sampler = mock.MagicMock()
-        fake_sampler.start.return_value = fake_sampler
+        # threading.Thread.start() returns None, so the fake must too: it used to hand the sampler back, which
+        # hid the cycle writing the start() result into the variable it later stops.
+        fake_sampler.start.return_value = None
         fake_sampler.stop.return_value = fake_sampler
         fake_sampler.record.return_value = {"max_rss_mib": 100, "min_avail_mib": 500,
                                             "max_swap_used_mib": 0, "max_vram_mib": {"card0": 1024}}
@@ -727,6 +729,50 @@ class DryRunAndRun(unittest.TestCase):
             self.assertEqual(code, 1)
             records = json.loads((out_dir / "records.json").read_text(encoding="utf-8"))
             self.assertEqual(len(records["cycles"]), 1)
+
+    def test_a_cycle_starts_and_stops_the_sampler_it_constructed(self):
+        """A cycle must stop the sampler object it built, not what start() returned: Thread.start() is None."""
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = self.chunk_file(Path(tmp))
+            out_dir = Path(tmp) / "out"
+            counter = self.stub_counter()
+            blocks = R.read_chunk_file(str(manifest), counter)
+            sampler = mock.MagicMock()
+            sampler.start.return_value = None
+            sampler.record.return_value = {"max_rss_mib": 100, "min_avail_mib": 500,
+                                           "max_swap_used_mib": 0, "max_vram_mib": {"card0": 1024}}
+            with mock.patch.object(R, "get_health", return_value=(200, {"max_ctx": 393216}, "", 0.0)), \
+                    mock.patch.object(R, "MemSampler", return_value=sampler) as factory, \
+                    mock.patch.object(R, "load_tokenizer_counter", return_value=counter), \
+                    mock.patch.object(R, "post_json", side_effect=self.responses(blocks, counter)):
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    code = R.main(["--chunk-file", str(manifest), "--engine-pid", str(os.getpid()),
+                                   "--out-dir", str(out_dir), "--no-nvidia-smi",
+                                   "--infill-tokens", str(self.BLOCK_TOKENS), "--require-gates"])
+            self.assertEqual(code, 0)
+            self.assertEqual(factory.call_count, len(blocks))
+            self.assertEqual(sampler.start.call_count, len(blocks))
+            self.assertEqual(sampler.stop.call_count, len(blocks))
+            records = json.loads((out_dir / "records.json").read_text(encoding="utf-8"))
+            self.assertTrue(all(c["memory"]["max_rss_mib"] == 100 for c in records["cycles"]))
+
+    def test_a_request_that_raises_still_stops_the_sampler(self):
+        """An unexpected client failure must not leave the sampler thread running for the rest of the leg."""
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = self.chunk_file(Path(tmp))
+            out_dir = Path(tmp) / "out"
+            counter = self.stub_counter()
+            sampler = mock.MagicMock()
+            sampler.start.return_value = None
+            with mock.patch.object(R, "get_health", return_value=(200, {"max_ctx": 393216}, "", 0.0)), \
+                    mock.patch.object(R, "MemSampler", return_value=sampler), \
+                    mock.patch.object(R, "load_tokenizer_counter", return_value=counter), \
+                    mock.patch.object(R, "post_json", side_effect=RuntimeError("engine died mid-request")):
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(RuntimeError):
+                        R.main(["--chunk-file", str(manifest), "--engine-pid", str(os.getpid()),
+                                "--out-dir", str(out_dir), "--no-nvidia-smi", "--cycles", "1"])
+            self.assertEqual(sampler.stop.call_count, 1)
 
     def test_a_failed_health_check_does_not_stop_the_run(self):
         with tempfile.TemporaryDirectory() as tmp:

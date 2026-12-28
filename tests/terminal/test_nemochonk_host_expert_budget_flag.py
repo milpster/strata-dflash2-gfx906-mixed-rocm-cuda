@@ -30,6 +30,8 @@ MAIN = ROOT / "engine/src/nemochonk/nc_main.cpp"
 HEADER_OPTS = ROOT / "engine/src/nemochonk/nc_engine.hpp"
 ENGINE_CU = ROOT / "engine/src/nemochonk/nc_engine.cu"
 HEADER = ROOT / "engine/include/strata/nemochonk/nc_host_expert_budget.hpp"
+GROUPED = ROOT / "engine/include/strata/nemochonk/nc_grouped_tokens.hpp"
+KERNELS_CU = ROOT / "engine/src/nemochonk/nc_kernels.cu"
 FLAG = "--host-experts-gb"
 # Build artifacts live in an ignored folder inside the checkout (no /tmp), never in engine/build.
 SCRATCH_ROOT = ROOT / ".pytest_cache" / "root-regress"
@@ -83,6 +85,7 @@ BQ = chr(96)
 # The driver is written line by line so that the C escapes never collide with Python's own: NL is a real newline
 # inside the C string literals, and the C source file itself is the joined lines.
 DRIVER_LINES = [
+    "#include " + QUOTE + "strata/nemochonk/nc_grouped_tokens.hpp" + QUOTE,
     "#include " + QUOTE + "strata/nemochonk/nc_host_expert_budget.hpp" + QUOTE,
     "#include <cstdio>",
     "#include <cstdlib>",
@@ -163,6 +166,13 @@ DRIVER_LINES = [
     "        const std::string msg = nc_host_budget_zero_fit_error(",
     "            gib((uint64_t)std::atoll(argv[2])), mib((uint64_t)std::atoll(argv[3])));",
     '        std::printf("%s", msg.c_str());',
+    "        return 0;",
+    "    }",
+    '    if (mode == "grp") {',
+    '        /* grp <tcShape 0|1> <tcOk 0|1>: the cold-stage group cap and the use_tc flag, as one decision */',
+    "        if (argc < 4) return 5;",
+    "        const NcMxfp4GroupedPlan p = nc_plan_mxfp4_grouped(std::atoi(argv[2]) != 0, std::atoi(argv[3]) != 0);",
+    '        std::printf("max_tokens=%d use_tc=%d", p.max_tokens, (int)p.use_tc);',
     "        return 0;",
     "    }",
     '    if (mode == "below") {',
@@ -353,6 +363,30 @@ def test_a_layer_that_finds_nothing_left_plans_all_sentinels(driver) -> None:
         assert offsets == ["S"] * 16, cap_mib
 
 
+# --- the cold-stage group size (the 2026-12-28 gfx906 bug) ------------------------------------------------------
+
+def test_the_cold_group_stays_at_eight_tokens_without_tensor_cores(driver) -> None:
+    """A TC-shaped mxfp4 group is 64 tokens ONLY where the TC kernels exist. On gfx906 nc_tc_ok is false and the
+    WMMA grouped kernels are compiled out, so a 64-token group would reach the non-TC kernels, whose s_toks[8]
+    holds 8 token ids and whose accumulation stops at 8: LDS past the array and tokens 8..63 dropped."""
+    assert run(driver, "grp", "1", "0") == (0, "max_tokens=8 use_tc=0")      # gfx906 / HIP: the bug case
+    assert run(driver, "grp", "0", "0") == (0, "max_tokens=8 use_tc=0")
+    assert run(driver, "grp", "0", "1") == (0, "max_tokens=8 use_tc=0")      # not a TC shape: no 64 anywhere
+    assert run(driver, "grp", "1", "1") == (0, "max_tokens=64 use_tc=1")     # sm_80+ with a TC shape
+
+
+def test_the_cold_cap_and_the_use_tc_flag_are_the_same_decision(driver) -> None:
+    """The cap must never outrun the kernels the flag selects: 64 tokens only together with use_tc, and never
+    a TC flag above the non-TC capacity the other way round."""
+    for shape in ("0", "1"):
+        for ok in ("0", "1"):
+            code, out = run(driver, "grp", shape, ok)
+            assert code == 0, (shape, ok)
+            fields = dict(part.split("=") for part in out.split())
+            assert int(fields["max_tokens"]) <= (64 if fields["use_tc"] == "1" else 8), (shape, ok, fields)
+            assert fields["max_tokens"] == ("64" if fields["use_tc"] == "1" else "8"), (shape, ok, fields)
+
+
 # --- messages -------------------------------------------------------------------------------------------------
 
 def test_the_report_line_names_every_field_in_order(driver) -> None:
@@ -486,6 +520,52 @@ def test_the_four_call_sites_read_through_the_one_helper() -> None:
     assert "if (!m.host_resident(e) ||" in text
     # the load upload reads a VRAM slot whose host slice is past the budget
     assert "g.h_promo_ring[ri] == nullptr || cudaEventQuery(g.promo_ring_ev[ri]) != cudaSuccess" in text
+
+
+def test_the_cold_stage_takes_its_cap_from_nc_tc_ok_and_never_from_the_shape_alone() -> None:
+    """The cold path used to choose 64 from the SHAPE alone and pass that same true into the dispatch, so on
+    gfx906 every streamed group carried up to 64 tokens into the 8-token kernels. The cap and the use_tc
+    argument are now one value, and the shape on its own never selects it."""
+    text = ENGINE_CU.read_text(encoding="utf-8")
+    for stale in ("(mxfp4_tc_shape ? 64u : 8u)",
+                  "const size_t max_cg = m.is_kquant ? ((L > 1024) ? 4u : 8u) : (mxfp4_tc_shape ? 64u : 8u);"):
+        assert stale not in text, stale
+    cold = text[text.index("if (!plan.cold_pcie.empty()) {"):]
+    cold = cold[:cold.index("nc_kquant_experts_gpu_grouped(")]
+    assert "nc_plan_mxfp4_grouped(mxfp4_tc_shape, nc_tc_ok(g.sm_version))" in cold
+    assert "const size_t max_cg = (size_t)cold_grp.max_tokens;" in cold
+    # the dispatch passes the same decision, never the shape test
+    dispatch = text[text.index("g.d_cold_tok[buf], g.d_cold_wt[buf], g.d_moe_inter, g.d_latent_accum,"):]
+    dispatch = dispatch[:dispatch.index(");")]
+    assert "cold_grp.use_tc" in dispatch
+    assert "mxfp4_tc_shape);" not in dispatch
+
+
+def test_the_non_tc_grouped_kernels_can_never_be_handed_more_than_eight_tokens() -> None:
+    """Both non-TC grouped kernels hold s_toks[8] and accumulate m < 8, and the host passes the group count
+    straight through, so the kernels clamp it themselves: an out-of-range cnt can never write past the array."""
+    text = KERNELS_CU.read_text(encoding="utf-8")
+    w1_at = text.index("__global__ void __launch_bounds__(128, 4) k_mxfp4_w1_act_grouped(")
+    w2_at = text.index("__global__ void __launch_bounds__(128, 4) k_mxfp4_w2_accum_grouped(")
+    host_at = text.index("void nc_mxfp4_w1_act_grouped(")
+    w1, w2 = text[w1_at:w2_at], text[w2_at:host_at]
+    # Both stop at 8 tokens, so neither drops or misreads a wider group as 8.
+    for kernel, body in (("k_mxfp4_w1_act_grouped", w1), ("k_mxfp4_w2_accum_grouped", w2)):
+        assert "grp.count < 8 ? grp.count : 8" in body, kernel
+        assert "for (int m = 0; m < 8; ++m)" in body, kernel
+        for wide in ("m < 64", "m < 16"):
+            assert wide not in body, (kernel, wide)
+    # w1 holds the ids in shared memory, so that is the array the guard must protect.
+    assert "__shared__ int32_t s_toks[8];" in w1
+    assert "if (threadIdx.x < cnt) s_toks[threadIdx.x]" in w1
+    assert "s_toks[m]" in w1
+    # w2 reads the ids through group_tok_ids, so its only bound is the clamped count.
+    assert "s_toks" not in w2
+    assert "group_tok_ids[grp.tok_offset + m]" in w2
+    # the wide TC kernels keep their own 64-token array, which is why only use_tc may ask for 64
+    tc_at = text.index("__global__ void __launch_bounds__(64, 8) k_mxfp4_w1_tc_grouped(")
+    tc = text[tc_at:text.index("__global__ void ", tc_at + 40)]
+    assert "__shared__ int32_t s_toks[64];" in tc
 
 
 def test_the_staging_force_and_the_report_print_sit_inside_the_flag_guard() -> None:

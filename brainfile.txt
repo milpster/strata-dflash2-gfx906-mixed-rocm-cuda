@@ -10525,3 +10525,42 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       of the fix exists yet
     HEAD AT THIS WRITE IS 69872e2bb9, on top of 4fc2dbfd71, 0f2ab28ef1, 1390a329bb and the earlier chain
     no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record
+
+  2026-12-28 17:08 MY ITEM (c) WAS WRONG: THE OUT-OF-BOUNDS WRITE WAS REAL IN THE CODE THAT RAN (append)
+    PRE-CHECK as asked: brainfile was exactly 60de10ec with 10527 newlines, HEAD 958a697b0e
+    THE WRONG SENTENCE IS MINE, at 10509-10512, item (c) of the 16:54 block, which said "the s_toks[8] array and
+      threadIdx.x < cnt gate at :4008-4009 are correct as written and are not the defect". THAT IS FALSE for the
+      committed code the window actually ran. I re-read commit 69872e2bb9 directly and found:
+      nc_kernels.cu:4006 at that commit is "const int cnt = grp.count;" with NO CLAMP, and nc_engine.cu:3350 at that
+        commit is "max_cg = m.is_kquant ? ((L > 1024) ? 4u : 8u) : (mxfp4_tc_shape ? 64u : 8u)", so a group of up
+        to 64 tokens reached a kernel whose __shared__ int32_t s_toks[8] sits at :4008
+      therefore the OOB SHARED WRITE UP TO 56 INTS PAST s_toks[8] WAS REAL in the code that ran in Leg B, and my
+        "not the defect" claim is withdrawn. The 16:52 line at 10476 was closer to correct than my correction of it
+      THE TWO DEFECTS ARE SEPARATE and both were real: (1) the unclamped cnt feeding the OOB shared store, and
+        (2) the m < 8 accumulation loop at :4059-4061 that silently drops tokens 8 and above. (2) does not cause
+        memory corruption, it causes wrong results, and both were live for every streamed expert
+      the s_toks[8]/threadIdx.x < cnt gate is "correct" ONLY in the fixed working tree, where it is clamped
+    W2, corrected in the same pass: at the committed code its cnt at :4097 is also unclamped grp.count, but w2 has
+      NO shared token array at all, it reads group_tok_ids directly in the accumulate store, so w2's defect is the
+      dropped tokens 8 and above only, with no OOB write
+    THE WORKING TREE IS NOW FIXED, uncommitted, and I verified the fix: w1 :4008 and w2 :4100 both read
+      "const int cnt = grp.count < 8 ? grp.count : 8;", the guard at :4012 also returns when cnt <= 0, and the
+      caller now builds the plan from the new CUDA-free header engine/include/strata/nemochonk/nc_grouped_tokens.hpp
+      (35 lines, new, untracked) with nc_plan_mxfp4_grouped and max_cg taken from cold_grp.max_tokens, so the cap
+      and use_tc are one decision instead of two
+    ORACLE REVIEW OF THE COLD-STAGE FIX: the CODE IS CORRECT and the review is NOT APPROVED only for two doc and
+      comment defects being fixed: (i) the header and journal said BOTH w1 and w2 hold s_toks[8], which is wrong,
+      and (ii) a duplicated comment at nc_engine.cu:3351-3354
+      AS I READ THE TREE, BOTH OF THOSE ALREADY LOOK FIXED: the header now says s_toks[8] belongs to w1 and that
+        w2 reads group_tok_ids directly, and the nc_engine.cu comment appears once at :3351-3352. So the fix is
+        one Oracle pass from approval, but it is NOT approved yet
+      REPORTED VALIDATION, NOT RE-RUN HERE: gfx906 build sha 8cce268207cbc7e77811ed2492cc5a9bf6394529ee493b3eca4a3cf978d3dd37
+        at out/coldstage_fix_gfx906_20261228/strata-nemochonk, which I confirmed by hashing the file, and it
+        PREDATES the comment fix so it will change again; host 17 cases, ctest 310 of 310, pytest 96 passed
+      the uncommitted weight I see is 9 files, 328 insertions and 15 deletions, plus the 35-line new header
+    STANDING CORRECTION CHAIN so nobody quotes the wrong line: 10476 was partly wrong about the site; 10509-10512
+      was wrong about the OOB being imaginary; this block is the current record. The accurate form is: UNCLAMPED cnt
+      plus max_cg 64 plus s_toks[8] equals a real OOB shared write in the committed code, and the m<8 loops are a
+      second, separate silent-drop defect
+    HEAD AT THIS WRITE IS 958a697b0e, on top of 69872e2bb9, 4fc2dbfd71 and 0f2ab28ef1
+    no build, no test, no GPU, no prod model call, no staging and no commit was performed by this record

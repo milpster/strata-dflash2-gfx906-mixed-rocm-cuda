@@ -14,6 +14,7 @@
 #include "strata/nemochonk/nc_dflash2_embed_stage.hpp"
 #include "strata/nemochonk/nc_dflash2_prompt_absorb.hpp"
 #include "strata/nemochonk/nc_dflash2_taps.hpp"
+#include "strata/nemochonk/nc_grouped_tokens.hpp"
 #include "strata/nemochonk/nc_host_expert_budget.hpp"
 #include "strata/nemochonk/nc_tensorfold_cli.hpp"
 #define NC_MMPROJ_STB_IMPL
@@ -3347,7 +3348,12 @@ struct NcEngine::Impl {
         // Stream cold host-RAM experts over PCIe into ping-pong GPU staging and run on WMMA TC (overlaps with Peer GPU!)
         if (!plan.cold_pcie.empty()) {
             const bool mxfp4_tc_shape = (!m.is_kquant && (L & 31) == 0 && (I & 31) == 0);
-            const size_t max_cg = m.is_kquant ? ((L > 1024) ? 4u : 8u) : (mxfp4_tc_shape ? 64u : 8u);
+            // The cap and use_tc are one decision: a 64-token group is only safe on the TC kernels, and the
+            // non-TC grouped kernels hold 8 token ids and drop the rest.
+            const NcMxfp4GroupedPlan cold_grp = m.is_kquant
+                ? NcMxfp4GroupedPlan{(L > 1024) ? 4 : 8, false}
+                : nc_plan_mxfp4_grouped(mxfp4_tc_shape, nc_tc_ok(g.sm_version));
+            const size_t max_cg = (size_t)cold_grp.max_tokens;
             const int n_total = (int)plan.cold_pcie.size();
             for (int base = 0; base < n_total; base += g.cold_stage_slots) {
                 const int buf = g.cold_stage_cur;
@@ -3413,7 +3419,7 @@ struct NcEngine::Impl {
                     nc_mxfp4_experts_gpu_grouped(
                         g.d_latent_in, g.d_cold_groups[buf], c_grps,
                         g.d_cold_tok[buf], g.d_cold_wt[buf], g.d_moe_inter, g.d_latent_accum,
-                        L, I, cfg.clamp_scale, g.stream, mxfp4_tc_shape);
+                        L, I, cfg.clamp_scale, g.stream, cold_grp.use_tc);
                 }
                 cudaEventRecord(g.ev_cold_compute[buf], g.stream);
             }

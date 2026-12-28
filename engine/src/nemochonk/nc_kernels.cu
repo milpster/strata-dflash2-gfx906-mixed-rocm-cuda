@@ -4003,12 +4003,14 @@ __global__ void __launch_bounds__(128, 4) k_mxfp4_w1_act_grouped(
     const int sub_wid  = threadIdx.x >> 3;
     const int sub_lane = threadIdx.x & 7;
     const int row      = blockIdx.x * 16 + sub_wid;
-    const int cnt      = grp.count;
+    // Never past s_toks[8]: a wider group is the caller's cut, and a clamp here keeps a wrong one from writing
+    // past the array. Blocks where every row is out of range still reach __syncthreads below.
+    const int cnt      = grp.count < 8 ? grp.count : 8;
 
     __shared__ int32_t s_toks[8];
     if (threadIdx.x < cnt) s_toks[threadIdx.x] = group_tok_ids[grp.tok_offset + threadIdx.x];
     __syncthreads();
-    if (row >= inter_dim) return;
+    if (row >= inter_dim || cnt <= 0) return;
 
     const int n_blocks = latent_dim >> 5;
     const uint4* wp = reinterpret_cast<const uint4*>(grp.w1_packed + (int64_t)row * (latent_dim >> 1));
@@ -4094,8 +4096,9 @@ __global__ void __launch_bounds__(128, 4) k_mxfp4_w2_accum_grouped(
     const int wid  = threadIdx.x >> 5;
     const int lane = threadIdx.x & 31;
     const int row  = blockIdx.x * 4 + wid;
-    const int cnt  = grp.count;
-    if (row >= latent_dim) return;
+    // Never past the 8 tokens this kernel accumulates; see k_mxfp4_w1_act_grouped.
+    const int cnt  = grp.count < 8 ? grp.count : 8;
+    if (row >= latent_dim || cnt <= 0) return;
 
     const int n_blocks = inter_dim >> 5;
     const uint4* wp = reinterpret_cast<const uint4*>(grp.w2_packed + (int64_t)row * (inter_dim >> 1));
