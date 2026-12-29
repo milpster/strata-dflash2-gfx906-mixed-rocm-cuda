@@ -416,7 +416,7 @@ public:
     // and tap ring inside the view are borrowed and valid only while the engine stays loaded.
     const Dflash2DraftWeights* dflash2_weights() const;
     const NcStats& stats() const { return stats_; }
-    void reset_stats() { stats_.reset(); }
+    void reset_stats();
     int cur_pos() const { return cur_pos_; }
     int max_ctx() const { return opts_.max_ctx; }
     int max_chunk() const { return opts_.max_chunk; }

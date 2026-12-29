@@ -25,7 +25,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <numeric>
@@ -45,6 +47,65 @@ static inline bool nc_tc_ok(int sm) {
     return sm >= 80;
 #endif
 }
+
+static inline double nc_mono_ms() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+}
+
+static bool nc_stream_stats_env() {
+    static const bool on = []() {
+        const char* e = std::getenv("STRATA_NC_STREAM_STATS");
+        return e != nullptr && e[0] != '\0' && e[0] != '0';
+    }();
+    return on;
+}
+
+static uint64_t nc_read_rchar() {
+    FILE* f = std::fopen("/proc/self/io", "r");
+    if (!f) return 0;
+    char line[256];
+    uint64_t v = 0;
+    while (std::fgets(line, sizeof(line), f)) {
+        if (std::strncmp(line, "rchar:", 6) == 0) {
+            v = (uint64_t)std::strtoull(line + 6, nullptr, 10);
+            break;
+        }
+    }
+    std::fclose(f);
+    return v;
+}
+
+struct NcStreamStats {
+    bool enabled = nc_stream_stats_env();
+    bool active = false;
+    uint64_t rchar_start = 0;
+    uint64_t streams_start = 0;
+    uint64_t bytes_start = 0;
+    double t_start_ms = 0.0;
+    uint64_t tokens = 0;
+    uint64_t batches = 0;
+    uint64_t cold_experts = 0;
+    double router_sync_ms = 0.0;
+    double cold_read_ms = 0.0;
+    double h2d_copy_ms = 0.0;
+    double gpu_sync_ms = 0.0;
+    double cpu_join_ms = 0.0;
+    double promo_ms = 0.0;
+    double promo_read_ms = 0.0;
+
+    void begin(const NcStats& s) {
+        enabled = nc_stream_stats_env();
+        active = enabled;
+        rchar_start = enabled ? nc_read_rchar() : 0;
+        streams_start = s.host_file_streams;
+        bytes_start = s.host_file_stream_bytes;
+        t_start_ms = enabled ? nc_mono_ms() : 0.0;
+        tokens = batches = cold_experts = 0;
+        router_sync_ms = cold_read_ms = h2d_copy_ms = gpu_sync_ms = cpu_join_ms = promo_ms = promo_read_ms = 0.0;
+    }
+};
 
 
 #define NC_CUDA_CHECK(call)                                                     \
@@ -2326,6 +2387,35 @@ struct NcEngine::Impl {
     // Request-time counters live on NcEngine; Impl keeps the address so read_expert_blob needs no extra
     // parameter and the loader (which passes count_stats=false) needs no access to them at all.
     NcStats* req_stats = nullptr;
+    NcStreamStats stream_stats;
+
+    void print_stream_stats(int chunk_tokens, double chunk_wall_ms, const NcStats& st) {
+        const NcStreamStats& s = stream_stats;
+        const uint64_t read_bytes = st.host_file_stream_bytes >= s.bytes_start ? st.host_file_stream_bytes - s.bytes_start : 0;
+        const uint64_t streams = st.host_file_streams >= s.streams_start ? st.host_file_streams - s.streams_start : 0;
+        const uint64_t rchar_now = nc_read_rchar();
+        const uint64_t rchar_delta = rchar_now >= s.rchar_start ? rchar_now - s.rchar_start : 0;
+        const double wall_ms = nc_mono_ms() - s.t_start_ms;
+        const double active_read_ms = s.cold_read_ms + s.promo_read_ms;
+        const double mib = (double)read_bytes / 1048576.0;
+        const double vol = s.tokens > 0 ? mib / (double)s.tokens : 0.0;
+        const double wall_equiv = wall_ms > 1e-9 ? mib * 1000.0 / wall_ms : 0.0;
+        const double active_mibps = active_read_ms > 1e-9 ? mib * 1000.0 / active_read_ms : 0.0;
+        const double share = wall_ms > 1e-9 ? active_read_ms * 100.0 / wall_ms : 0.0;
+        std::fprintf(stderr,
+                     "[nc-stream] chunk_tokens=%d req_tokens=%llu chunk_wall_ms=%.3f batches=%llu streamed_experts=%llu "
+                     "cold_experts=%llu read_bytes=%llu rchar_delta=%llu active_read_ms=%.3f wall_ms=%.3f "
+                     "volume_MiB_per_token=%.4f wall_equiv_MiBps=%.2f active_MiBps=%.2f read_share_pct=%.2f "
+                     "router_sync_ms=%.3f cold_read_ms=%.3f h2d_copy_ms=%.3f gpu_sync_ms=%.3f cpu_join_ms=%.3f "
+                     "promo_ms=%.3f promo_read_ms=%.3f\n",
+                     chunk_tokens, (unsigned long long)s.tokens, chunk_wall_ms, (unsigned long long)s.batches,
+                     (unsigned long long)streams, (unsigned long long)s.cold_experts,
+                     (unsigned long long)read_bytes, (unsigned long long)rchar_delta,
+                     active_read_ms, wall_ms, vol, wall_equiv, active_mibps, share,
+                     s.router_sync_ms, s.cold_read_ms, s.h2d_copy_ms, s.gpu_sync_ms, s.cpu_join_ms,
+                     s.promo_ms, s.promo_read_ms);
+        std::fflush(stderr);
+    }
 
     bool gguf_read_one_expert(const MoeLayerWeights& m, int e, const NcConfig& cfg,
                               uint8_t* dst, std::string& err) const {
@@ -2847,7 +2937,10 @@ struct NcEngine::Impl {
         const int E = cfg.num_experts;
         const int K = cfg.num_experts_per_tok;
 
+        const bool st = stream_stats.enabled;
+        double t_router = st ? nc_mono_ms() : 0.0;
         cudaEventSynchronize(g.ev_router);
+        if (st) stream_stats.router_sync_ms += nc_mono_ms() - t_router;
 
         plan.cpu_groups.clear();
         plan.cold_pcie.clear();
@@ -2992,12 +3085,16 @@ struct NcEngine::Impl {
             const bool can_grp_pkt = (T <= GpuCtx::SINGLE_D2H_MAX_T && T * K <= GpuGroupPacket::MAX_TASKS && g.h_group_pkt != nullptr);
             if (!can_grp_pkt) {
                 if (g.h2d_groups_pending) {
+                    double t = st ? nc_mono_ms() : 0.0;
                     cudaEventSynchronize(g.ev_h2d_groups);
+                    if (st) stream_stats.gpu_sync_ms += nc_mono_ms() - t;
                     g.h2d_groups_pending = false;
                 }
                 if (peer.active() && peer.h2d_groups_pending) {
                     cudaSetDevice(peer.dev_id);
+                    double t = st ? nc_mono_ms() : 0.0;
                     cudaEventSynchronize(peer.ev_h2d_groups);
+                    if (st) stream_stats.gpu_sync_ms += nc_mono_ms() - t;
                     peer.h2d_groups_pending = false;
                     cudaSetDevice(g.dev_id);
                 }
@@ -3202,12 +3299,16 @@ struct NcEngine::Impl {
 
             // Ensure GPU0 has finished reading oslot from 4 layers ago (0 us in practice, 100% race-free!)
             if (peer.out_ring_busy[oslot]) {
+                double t = st ? nc_mono_ms() : 0.0;
                 cudaEventSynchronize(peer.main_read_ev[oslot]);
+                if (st) stream_stats.gpu_sync_ms += nc_mono_ms() - t;
                 peer.out_ring_busy[oslot] = false;
             }
             cudaSetDevice(peer.dev_id);
             if (peer.in_ring_busy[islot]) {
+                double t = st ? nc_mono_ms() : 0.0;
                 cudaEventSynchronize(peer.in_h2d_ev[islot]);
+                if (st) stream_stats.gpu_sync_ms += nc_mono_ms() - t;
                 peer.in_ring_busy[islot] = false;
             }
             uint16_t* dst_bf16 = reinterpret_cast<uint16_t*>(peer.h_latent_in_ring[islot]);
@@ -3308,7 +3409,9 @@ struct NcEngine::Impl {
             const int cslot = g.cpu_ring_cur;
             g.cpu_ring_cur = (cslot + 1) % GpuCtx::CPU_OUT_RING;
             if (g.cpu_ring_busy[cslot]) {
+                double t = st ? nc_mono_ms() : 0.0;
                 cudaEventSynchronize(g.cpu_ring_ev[cslot]);
+                if (st) stream_stats.gpu_sync_ms += nc_mono_ms() - t;
                 g.cpu_ring_busy[cslot] = false;
             }
             plan.cpu_slot = cslot;
@@ -3330,6 +3433,7 @@ struct NcEngine::Impl {
                            NcStats& stats, MoeDispatchPlan& plan, std::string& err) {
         const int L = cfg.expert_latent_dim;
         const int I = cfg.expert_hidden_dim;
+        const bool st = stream_stats.enabled;
 
         if (plan.n_gpu_tasks > 0) {
             const uint8_t* const* dp_w1 = plan.use_task_pkt ? g.d_task_pkt[plan.pkt_slot].w1_ptrs : g.d_w1_ptrs;
@@ -3387,7 +3491,12 @@ struct NcEngine::Impl {
                 const int buf = g.cold_stage_cur;
                 g.cold_stage_cur ^= 1;
                 const int n_exp = std::min(g.cold_stage_slots, n_total - base);
-                cudaEventSynchronize(g.ev_cold_compute[buf]);
+                {
+                    double t = st ? nc_mono_ms() : 0.0;
+                    cudaEventSynchronize(g.ev_cold_compute[buf]);
+                    if (st) stream_stats.gpu_sync_ms += nc_mono_ms() - t;
+                }
+                if (st) stream_stats.batches++;
 
                 int c_grps = 0, c_toks = 0;
                 uint8_t* h_stage_base = g.h_cold_stage[buf];
@@ -3401,7 +3510,10 @@ struct NcEngine::Impl {
                     // the GPU still reads.
                     {
                         std::string rerr;
-                        if (!read_expert_blob(m, e, cfg, h_stage_base + off, rerr)) { err = rerr; return false; }
+                        double t = st ? nc_mono_ms() : 0.0;
+                        const bool ok = read_expert_blob(m, e, cfg, h_stage_base + off, rerr);
+                        if (st) { stream_stats.cold_read_ms += nc_mono_ms() - t; stream_stats.cold_experts++; }
+                        if (!ok) { err = rerr; return false; }
                     }
                     const uint8_t* dw1_p = d_stage_base + off;
                     const uint8_t* dw1_s = dw1_p + m.eb.w1_packed;
@@ -3424,15 +3536,19 @@ struct NcEngine::Impl {
                         c_toks += c;
                     }
                 }
-                cudaMemcpyAsync(g.d_cold_stage[buf], g.h_cold_stage[buf], (size_t)n_exp * m.eb.total(),
-                                cudaMemcpyHostToDevice, g.copy_stream);
-                cudaMemcpyAsync(g.d_cold_groups[buf], g.h_cold_groups[buf], (size_t)c_grps * sizeof(GpuExpertGroup),
-                                cudaMemcpyHostToDevice, g.copy_stream);
-                cudaMemcpyAsync(g.d_cold_tok[buf], g.h_cold_tok[buf], (size_t)c_toks * sizeof(int32_t),
-                                cudaMemcpyHostToDevice, g.copy_stream);
-                cudaMemcpyAsync(g.d_cold_wt[buf], g.h_cold_wt[buf], (size_t)c_toks * sizeof(float),
-                                cudaMemcpyHostToDevice, g.copy_stream);
-                cudaEventRecord(g.ev_cold_copy[buf], g.copy_stream);
+                {
+                    double t = st ? nc_mono_ms() : 0.0;
+                    cudaMemcpyAsync(g.d_cold_stage[buf], g.h_cold_stage[buf], (size_t)n_exp * m.eb.total(),
+                                    cudaMemcpyHostToDevice, g.copy_stream);
+                    cudaMemcpyAsync(g.d_cold_groups[buf], g.h_cold_groups[buf], (size_t)c_grps * sizeof(GpuExpertGroup),
+                                    cudaMemcpyHostToDevice, g.copy_stream);
+                    cudaMemcpyAsync(g.d_cold_tok[buf], g.h_cold_tok[buf], (size_t)c_toks * sizeof(int32_t),
+                                    cudaMemcpyHostToDevice, g.copy_stream);
+                    cudaMemcpyAsync(g.d_cold_wt[buf], g.h_cold_wt[buf], (size_t)c_toks * sizeof(float),
+                                    cudaMemcpyHostToDevice, g.copy_stream);
+                    cudaEventRecord(g.ev_cold_copy[buf], g.copy_stream);
+                    if (st) stream_stats.h2d_copy_ms += nc_mono_ms() - t;
+                }
 
                 cudaStreamWaitEvent(g.stream, g.ev_cold_copy[buf], 0);
                 if (m.is_kquant) {
@@ -3461,7 +3577,9 @@ struct NcEngine::Impl {
                 nc_wait_flag_ge(peer.d_done_flag_main, plan.peer_wait_seq, g.stream);
                 nc_add_f32(g.d_latent_accum, peer.d_latent_out_main[oslot], (int64_t)n_lat, g.stream);
             } else {
+                double t = st ? nc_mono_ms() : 0.0;
                 cudaEventSynchronize(peer.done_ev);
+                if (st) stream_stats.gpu_sync_ms += nc_mono_ms() - t;
                 cudaMemcpyAsync(g.d_latent_cpu_in, peer.h_latent_out_ring[oslot], (size_t)n_lat * sizeof(float),
                                 cudaMemcpyHostToDevice, g.stream);
                 nc_add_f32(g.d_latent_accum, g.d_latent_cpu_in, (int64_t)n_lat, g.stream);
@@ -3473,7 +3591,9 @@ struct NcEngine::Impl {
         if (!plan.cpu_groups.empty()) {
             float* h_cpu = g.h_latent_cpu_ring[plan.cpu_slot];
             if (plan.cpu_async_started) {
+                double t = st ? nc_mono_ms() : 0.0;
                 cpu_pool->wait_groups_async();
+                if (st) stream_stats.cpu_join_ms += nc_mono_ms() - t;
                 plan.cpu_async_started = false;
             } else {
                 const bool sd2h = (T <= GpuCtx::SINGLE_D2H_MAX_T && cfg.num_experts_per_tok <= GpuTaskPacket::MAX_K && g.h_router_d2h != nullptr);
@@ -3495,6 +3615,7 @@ struct NcEngine::Impl {
 
         // Async non-blocking LRU promotion batch over pinned ring + g.copy_stream (zero g.stream compute stall!)
         if (!plan.promote_candidates.empty() && m.vram_slots > 0 && !m.promo_in_flight && m.promo_ev != nullptr) {
+            double t_promo = st ? nc_mono_ms() : 0.0;
             const int max_b = (T >= 32) ? std::min<int>((int)plan.promote_candidates.size(), MoeLayerWeights::MAX_PROMO_BATCH) : 1;
             const uint64_t safe_ts_cap = (T >= 32) ? plan.pre_chunk_lru
                                                    : std::min(plan.pre_chunk_lru, m.lru_clock > 40 ? (m.lru_clock - 40) : 0);
@@ -3529,7 +3650,10 @@ struct NcEngine::Impl {
                 // slice is past it is read from the GGUF into the pinned ring, after the event query above.
                 {
                     std::string perr;
-                    if (!read_expert_blob(m, cand, cfg, g.h_promo_ring[ri], perr)) { err = perr; return false; }
+                    double t = st ? nc_mono_ms() : 0.0;
+                    const bool ok = read_expert_blob(m, cand, cfg, g.h_promo_ring[ri], perr);
+                    if (st) stream_stats.promo_read_ms += nc_mono_ms() - t;
+                    if (!ok) { err = perr; return false; }
                 }
                 cudaMemcpyAsync(m.gpu_slot_base(victim_slot, m.eb),
                                 g.h_promo_ring[ri], m.eb.total(),
@@ -3547,6 +3671,7 @@ struct NcEngine::Impl {
                 m.promo_count = launched;
                 m.promo_in_flight = true;
             }
+            if (st) stream_stats.promo_ms += nc_mono_ms() - t_promo;
         }
         return true;
     }
@@ -3611,6 +3736,11 @@ struct NcEngine::Impl {
 
 NcEngine::NcEngine() : impl_(std::make_unique<Impl>()) {}
 NcEngine::~NcEngine() { unload(); }
+
+void NcEngine::reset_stats() {
+    stats_.reset();
+    if (impl_) impl_->stream_stats.begin(stats_);
+}
 
 void NcEngine::unload() {
     if (!impl_) return;
@@ -6382,6 +6512,17 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
         }
     } forward_failure{impl_->dflash2_session.get(), impl_->tap_capture, err, mutated, false};
 
+    // STRATA_NC_STREAM_STATS: accumulators span one request (reset_stats() at its start) and one line is
+    // printed per prefill chunk. A decode call (T == 1) ends the request window and stays silent.
+    const bool stream_stats_on = impl_->stream_stats.enabled && T > 1;
+    double stream_stats_t0 = 0.0;
+    if (stream_stats_on) {
+        if (!impl_->stream_stats.active) impl_->stream_stats.begin(stats_);
+        stream_stats_t0 = nc_mono_ms();
+    } else if (impl_->stream_stats.enabled && impl_->stream_stats.active && T == 1) {
+        impl_->stream_stats.active = false;
+    }
+
     const bool do_dump = !opts_.dump_taps_dir.empty() && !impl_->taps_dumped;
     int done = 0;
     while (done < T) {
@@ -6661,6 +6802,10 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                 NC_CUDA_CHECK(cudaStreamSynchronize(gl.stream));
             }
         }
+    }
+    if (stream_stats_on) {
+        impl_->stream_stats.tokens += (uint64_t)T;
+        impl_->print_stream_stats(T, nc_mono_ms() - stream_stats_t0, stats_);
     }
     forward_failure.ok = true;
     return true;
