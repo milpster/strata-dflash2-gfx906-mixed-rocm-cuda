@@ -11191,3 +11191,204 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       ordering of them (PCIe teardown, then SMU wedge, then PSU sag) matches the order I recorded.
       HEAD at this write is 80c93a8bc4, brainfile only, uncommitted
       no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this note
+
+  2026-12-29 03:25 WINDOWS, COMMITS, DESIGNS AND TARGETS OF 2026-12-29 (append; sections 16 to 19)
+    PRE-CHECK: brainfile sha 4af7606d1ac55ed93a693c24a44e0b958710469c4d0777430d482c18b50aaa7e, 11193 newlines,
+      last byte 0x0a, lone 0x08 at offset 990794, header equal to the 68-rule file, HEAD 7c720a12aa, branch
+      nemochonk-merge with no upstream ref (unpushed). All facts below were read from disk by me at 03:19-03:25
+      unless a line says otherwise. No build, no test, no GPU action, no prod model call, no staging, no commit.
+
+   16 WINDOWS AND MEASUREMENTS OF 2026-12-29
+
+   16.1 80k BASELINE WINDOW 20261228-nemochonk_80k_infill_1024_decode (2026-12-28 23:42 to 2026-12-29 00:06)
+      source out/nemochonk_window_20261228_80k_infill_1024_decode/window_summary.txt, read by me
+      prompt 80,005 tokens (verified with the project tokenizer before boot), completion 592 (finish=stop, under
+        the 1024 cap), fully uncached (cached_tokens 0)
+      prefill 74.8 tok/s, decode 8.66 tok/s, ttfb 1070.40 s, wall 1138.68 s, prefill time 1070.27 s, VRAM hit
+        90.26 pct, MTP 0.0 pct (disabled, standing configuration)
+      engine line: [nc-http] #2 SSE pp=80005 (74.8 tok/s) tg=592 (8.66 tok/s) hit=90.3% mtp=0.0% finish=stop
+      the pre-run estimate of about 70 minutes from the 19 tok/s short-prompt figure was wrong; the 19 tok/s
+        number came from a 266-token prompt where the cold miss dominates, and short-prompt numbers understate
+        the engine and must not be quoted as its throughput
+      this is the only decode point and the 80k prefill baseline for the 20261229 plan (18)
+
+   16.2 PROFILE WINDOW 20261229-nemochonk_prefill_profile (00:14 to 00:24)
+      source out/nemochonk_window_20261229_nemochonk_prefill_profile/window_summary.txt, leg_a_analysis_from_run.txt,
+        gpu_samples_leg_b.csv, read by me
+      binary 558f2c9b, port 8010, scope 22/22/swap0, --host-total-gb 20 --host-experts-gb 22, ctx 393216,
+        chunk 1024, cpuset 0-2,4-7
+      boot gates: budget total 20.00 / 20.00 GiB, arena 18.30 GiB, streamed 4781 experts (14.88 GiB), identical
+        to the 80k window; scope memory.max 22.00 GiB, peak 22.00 GiB, oom_kill 0, VmSwap 0; headroom card2
+        955 MiB, card3 952 MiB; reply gate pp=22 tg=16, 200, 11.6 s
+      legs: A pp=8197 52.7 tok/s tg=16 152.6 s engine / 161.6 s client; B pp=8213 66.5 tok/s tg=16 128.0 s
+        client (55-char run stamp, uncached). tok/s is the engine line's own figure (includes the 16 decode
+        tokens and request overhead), not a pure prefill rate
+      ANSWER TO THE OPERATOR OBSERVATION (cards seldom busy together): confirmed and quantified. both cards
+        above 50 pct busy in 0.8 pct of samples (leg A, 1062 samples) and 0.5 pct (leg B, 633 samples)
+      leg B shares: only card3 44.5 pct, only card2 9.8 pct, both 0.5 pct, neither 45.2 pct
+      leg A shares: only card3 32.9 pct, only card2 5.1 pct, both 0.8 pct, neither 61.3 pct
+      busy percent from /sys/class/drm/cardN/device/gpu_busy_percent, 0.25 s sampler
+      card2 busy median/mean/max 0/5.9/100 (A), 0/10.1/100 (B); card3 0/33.2/100 (A), 0/45.1/100 (B)
+      power when active (busy > 50 pct), leg B clock sampler 759 rows at 0.2 s: card2 19..314 W median 200 W;
+        card3 18..315 W median 68 W; idle both 18 W at sclk 808 MHz; both reach 1800 MHz core
+      timeline: runs 42-52 s long with only one busy card; card3 fills most of its runs, card2 takes short
+        bursts (median 0.25 s per run); 74 of 223 leg A segments card3-only, 36 card2-only
+      read: engine process read 35.3 GB from disk over leg B, 353 MiB/s sustained, RSS 21091 MiB, scope
+        22.00 GiB, user CPU 6.9 pct, no starvation
+      MY RE-DERIVATION from gpu_samples_leg_b.csv (eng_pcie_read_mib, 633 rows, 158.0 s): total 55,785 MiB;
+        active wall (read increment above 1 MiB per 0.25 s sample) 111.5 s = 70.6 pct of the leg, idle 46.5 s
+        = 29.4 pct; active rate 500 MiB/s; whole-leg 353 MiB/s. The dispatched figure 'active 536 MiB/s' DOES
+        NOT REPRODUCE at any threshold tried (10 MiB -> 501, 50 -> 524, 100 -> 588 MiB/s); record 500 MiB/s
+        and treat 536 as stale. The dispatched '29.4 pct wall no read' reproduces exactly
+      confounds: swap residue 2.9-3.5 GiB; Qwen4 prod 8009 up and healthy the whole window; leg A CSV was
+        overwritten by the leg B sampler start (leg A numbers are the analysis printed at the time); the
+        sampler sclk column is unreadable, clocks come from clock_samples_b.csv
+      teardown: pid gone, port 8010 free, cards back to 10 MiB, qwen4 8009 health ok plus one real completion
+        (200, 49 chars), card2 kernel lines 104 unchanged, 0 resets, 0 queue resets, lock released owner=none
+      not tested: no engine per-chunk timings, no hardware counters, no per-card PCIe counters beyond one
+        post-stop snapshot (card2 2, card3 187)
+
+   16.3 CONFIG BUNDLE W1 20261229-nemochonk_prefill_config_bundle_w1 (01:05 to 03:08)
+      source out/nemochonk_window_20261229_prefill_config_bundle_w1/window_summary.txt and legs_table.csv,
+        read by me
+      config-only, one binary 558f2c9b, no build, no code edit, port 8010, scope 22/22/swap0 (one boot at
+        24/24/swap0 on lead instruction), --host-total-gb 20 --host-experts-gb 22, ctx baseline 393216,
+        chunk baseline 1024, cpu-threads 7, promote 3, vram-reserve-gb 1.0, kv bf16, MTP off
+      prompts: block 0 of out/window_binaries_20261227/nemochonk_regime_chunks.json sha 9d4f8acc, cut with the
+        regime tool's exact_span_end, counted with the real GGUF tokenizer: 8192, 16384, 32768, 120000 tokens;
+        every leg after the first carried a 100-char run stamp so cached_tokens was 0 in every leg
+      legs_table.csv holds 18 legs; gates all pass; prod 8009 health ok (timeout 02:31-02:36 health ok)
+      headline: best config ctx 262144 + chunk 8192 + promote 3 + reserve 1.0 + scope 22G; 120k confirmation
+        at 120005 prompt tokens: 106.6 tok/s prefill, 1134.8 s wall, 2.08 MB/token read, tg 1.81 tok/s
+      the 120k baseline was never measured before; this window measured 106.6 on the best config, not the
+        control; the control was not run at 120k because the best config cleared the 100 tok/s bar at 16k
+      chunk 8192 is the largest chunk the engine accepted; the auto ladder caps at 4096 by its own help text
+      l9a_120k row: ctx 262144, chunk 8192 (flag 1024), promote 3, reserve 1.0, scope 22/22/0, ptok 120005,
+        cached 0, pp 106.6, tg 1.81, hit 59.4 pct, wall 1134.8 s, read 243.6 GiB, rchar 213.5 GiB, 2.08 MB/tok
+        read, 1.82 rchar, read 219.9 MiB/s, avail_min 12269 MiB, vram2 15438, vram3 15404, hr2 930, hr3 964,
+        c2lines 104, resets 0, both 1.3 pct, only3 41.4 pct, c2_mean 18.1, c3_mean 42.7, hwm 20.77 GiB,
+        swap_nz 0
+      within-boot spread is 1.27x (l1a 52.4 vs l1b 66.3, same boot, same chunk, same config), mechanism
+        promotion warm-up, not random noise; one leg per arm proves nothing
+      MiB/token falls 9.43 -> 1.91 as chunk, context and promote change
+      rchar/read is 0.87-1.19 (l9a 0.876): no large page-cache saving, the read really comes off storage;
+        the 1.15-1.19 amp on the chunk-1024 legs is readahead
+      wall-equivalent read rate never exceeds about 0.51 GB/s (l1c 485 MiB/s) against a drive that does
+        2,098 MiB/s at 4 threads; the read would occupy 7-23 pct of the chunk wall at drive speed (l9a 10.5 pct)
+
+   16.4 RAM BUDGET AGAINST QWEN4 PROD, 2026-12-29 01:08
+      source out/nemochonk_window_20261229_ram_budget/qwen4_coexist_ram_report.txt, sha
+        8ac2c575b4c959fad5fff0ea1799961c99b07e89e632bf1ef78ec9915770e6a3, read-only lane, read by me
+      state: MemTotal 63644 MiB, MemAvailable 31010, swap used 2950; Qwen4 pid 565572 VmHWM 24.05 GiB,
+        VmRSS 24.02 GiB, VmSwap 0 (fresh start); 6.05 GiB of that RSS is 35 MAP_SHARED /dev/zero mappings
+        (RssShmem 6346 MiB), counted once, not our arena
+      --memory-limit-mib 34816 is advisory: VmRSS 24.02 GiB of a nominal 34 GiB limit and swap.max max, so
+        Qwen4 has no cap; its launcher refuses at MemAvailable < 24576 MiB (launch-qwen4-prod-3080.sh:75)
+      design term 24.5 GiB (top of the fresh-start band); squeezing Qwen4 to 16.5 GiB is a prod quality and
+        latency cost, not a lever this window may spend without the operator's word
+      in-scope rule: plan <= scope - 1.2 GiB; plan = scope - 2.0 satisfies it at both measured scales
+        (20/22 and 12/14); equal-numbers rule measured twice (22/22 and 12/12 OOM-killed inside load)
+      host drop at plan 20: 19,225 / 20,367 / 19,975 MiB across three windows, average 19,856 MiB; the
+        model uses drop = plan + 717 MiB
+      MemAvailable after load at the worst baseline 28,040 MiB: 22/20 -> 6,843 (+4,795 over the floor);
+        24/22 -> 4,795 (+2,747); 26/24 -> 2,747 (+699); 28/26 -> 699 (BREACH)
+      recommendation: scope 24 / plan 22 is THE MAXIMUM CALLED SAFE; 4.8 GiB worst case, above the 2,048
+        floor and the 4,096 no-squeeze reserve; survives borg (1.9 GiB), does NOT survive a game start (4.4 GiB)
+      W4 floor 2048 MiB live and NOT waived; new preboot gate MemAvailable >= 28,672 MiB; a NEW advisory stop
+        at MemAvailable 4,096 MiB with reason 'Qwen4 squeeze guard' is proposed, hard abort stays 2048; the
+        advisory stop is a new gate and needs operator approval
+      fallback ladder: plan 21 then plan 20 with the same 24 GiB scope; scope 24 with plan 20 buys slack
+        only, no throughput
+      plan 22 in-scope: anon 22.55-22.88 + kernel 0.07 = 22.62-22.95 GiB against MemoryMax 24.00, spare
+        1.05-1.38 GiB; scope 23 with plan 22 leaves 0.05-0.38, below the 0.6-1.0 headroom rule, so 24 is the
+        smallest scope that may carry plan 22; arena at plan 22 is 20.30 GiB (18.30 at plan 20)
+      game closed and borg not started at measurement; pressure moderate, named cause Qwen4 fresh plus deep
+        page cache; agent hosts are unbounded (VmHWM 15.6 and 27.7 GiB recorded), so no window budget is safe
+        against an unbounded 27 GiB agent host
+
+   16.5 DISK INVESTIGATION 2026-12-29, WHAT IS ACTUALLY RECORDED
+      out/nemochonk_io_investigation_20261229/ holds 22 files, all scripts plus the mxfp4_repack_bench
+        binary; NO stdout or report was persisted
+      the only recorded drive numbers are in journal/nemochonk_parallel_expert_io_prefetch_design_20261229.md
+        section 3.2: WDC PC SN530 SDBPNPZ-1T00-1114, 1 TB, on /dev/nvme0n1p2; 1 thread expert-pattern pread
+        1.39 GB/s (1,326 MiB/s), 4 threads 2.2 GB/s (2,098 MiB/s), measured by idle_disk_read_scaling.py after
+        POSIX_FADV_DONTNEED; its stdout was NOT persisted, so both numbers are PROVISIONAL until the script is
+        re-run inside a window and its output logged
+      df -h /mnt at 03:19: 938G size, 862G used, 31G avail, 97 pct used
+      dispatched figures '97 pct full no penalty', 'page cache cold 2.5 pct', 'no read amplification 1.00x'
+        and 'posix_fadvise negative' have NO persisted source on disk and are NOT recorded as facts; re-run
+        the scripts and log the output before any arm relies on them
+      design doc section 6.1 keeps cache hints (posix_fadvise DONTNEED) as a low-value last arm: rchar/read
+        0.87-1.19 means the process asks for essentially every byte delivered, so DONTNEED can only remove the
+        1.15-1.19 readahead amp on the chunk-1024 legs; it needs an fd accessor (fds_ is private,
+        nc_gguf.hpp:713), must run after the pread returns, works at page granularity (expert ranges 32-byte
+        aligned, offsets mod 4096 = 3296 and 2272), and the arena is a KFD userptr range that is not actually
+        pinned (VmLck 0), so page-cache pressure can hang GPU queues
+
+   17 COMMITS AND DESIGN DOCUMENTS OF 2026-12-29
+
+   17.1 COMMITS ON nemochonk-merge (unpushed, no upstream ref), oldest first
+      478a4f1358 [HIP] give gfx906 the hardware dp4a branch instead of the portable loop;
+        engine/include/strata/hip_compat/intrinsics.hpp +6; Oracle APPROVED
+      e392473b83 [Engine] add opt-in rocBLAS tuning table for NemoChonk prompt GEMMs;
+        engine/src/nemochonk/nc_kernels.cu (121 lines changed), nc_rocblas_tuning.hpp +430,
+        journal/nemochonk_rocblas_tuning_table_20261229.md +76; 573 insertions, 54 deletions
+      7c720a12aa [Docs] record Oracle-approved layer-major super-chunk prefill design for NemoChonk;
+        journal/nemochonk_layer_major_superchunk_prefill_design_20261229.md +784; HEAD at this write
+      nc_kernels.cu calls nc_tuning::launch at 6 sites (bf16, f32, f16, bf16_f32, f32, f16_f32) with the
+        default path when launch returns false
+
+   17.2 DESIGN AND PLAN DOCUMENTS, state at 03:20
+      journal/nemochonk_layer_major_superchunk_prefill_design_20261229.md 783 lines, committed in 7c720a12aa,
+        Oracle approved
+      journal/nemochonk_parallel_expert_io_prefetch_design_20261229.md 770 lines, UNTRACKED, design v2.3
+        after Oracle re-review of v2.2 (three mechanical defects fixed, no change to the plan: ladder is 18
+        legs with the measured l9a 120k row, the 120k point added to 3.3, C1 about 1.1x at 120k, rchar/read
+        band widened to 0.87-1.19); baseline 478a4f1358; layer-major/super-chunk is priority-1 and owned by
+        its own lane, this doc keeps the I/O pool design for when its gate opens
+      journal/nemochonk_prefill_bundled_window_plan_20261229.md 440 lines, UNTRACKED, planning only, no GPU
+        window opened, no build, no code change; section 5 is a starting layout, not a frozen runbook; W1
+        boot 5 and the W2 layout may change before the window opens
+      journal/nemochonk_rocblas_tuning_table_20261229.md 76 lines, committed in e392473b83
+      journal/nemochonk_rocblas_table_producer_20261229.md 64 lines, UNTRACKED; tools/hip/tune_rocblas.cpp
+        extended (existing STRATA_ROCBLAS_TUNING_V1 f16o path unchanged), no engine source touched, no table
+        shipped, nothing staged or committed
+      journal/nemochonk_stream_stats_instrumentation_20261229.md 65 lines, UNTRACKED; opt-in
+        STRATA_NC_STREAM_STATS=1 stats-only instrumentation in nc_engine.cu/.hpp, zero behaviour change when
+        unset; nothing staged or committed (Oracle gate)
+      working tree at 03:20: modified engine/src/nemochonk/nc_engine.cu, nc_engine.hpp, tools/hip/tune_rocblas.cpp
+        (other lanes, uncommitted)
+
+   18 OPERATOR TARGETS 2026-12-29 (from journal/nemochonk_prefill_bundled_window_plan_20261229.md section 1)
+      400+ tok/s infill (prefill) measured AT DEPTH 120k (a 120,000-token prompt, same size as a pinned regime
+        block), no quality loss
+      context goal kept at 256k with f16/bf16 kv
+      decode (TG) comes after infill, target 30+ tok/s at the same depth
+      the regime is unchanged unless the operator signs off
+      gap: 5.35x to 400 tok/s, 3.46x to decode 30 from 8.66; at 400 tok/s a 120k infill turn costs 300 s, at
+        74.8 it costs 1604 s; the plan's decode milestones are 12, 18, 24, 30 tok/s
+      the 120k baseline was NOT measured directly before W1 (120005/74.8 = 1604 s was the estimate); W1
+        measured 106.6 tok/s on the best config (16.3)
+
+   19 SUPERSEDING NOTE FOR STALE LINES, appended 2026-12-29 03:25
+      lines 11011-11016 'NEXT WINDOW IS BLOCKED' are stale: the next window
+        20261229-nemochonk_prefill_config_bundle_w1 ran 01:05-03:08 and closed cleanly. That block was about
+        the 22 GiB leg with game, borg and a squeezed Qwen4. The RAM budget report (16.4) now gives the
+        arithmetic for scope 22/24/26/28 with Qwen4 up, game closed and borg absent, and recommends 24/22 as
+        the maximum called safe. The scheduling decision remains the operator's
+      line 10599 'PENDING OPERATOR DECISION ON THE RETRY VENUE' is stale: the retry ran as the 19:38 RETRY2
+        window recorded at 10680 and later as the coexist22 window in section 14
+      lines 10288-10289 pending re-review are already superseded by 10307; nothing new
+      lines 10719 and 10740 'Oracle pending' on the cold-stage investigation are already superseded by the
+        22:05 block at 10742 ('FIXED TOTAL HOST RAM FIX COMPLETE AND ORACLE APPROVED') and by section 14; the
+        layer-major design is Oracle approved and committed (7c720a12aa) and the parallel expert I/O design is
+        at v2.3 after Oracle re-review of v2.2 (17.2)
+      line 10677 'pending by the git lane' is stale: the git lane committed 7f0f686221, 478a4f1358,
+        e392473b83 and 7c720a12aa (17.1). The merge shape is still pending: the branch has no upstream ref
+      section 15 item 10 (copy the sampler into the evidence directory and pin its sha before the first boot)
+        remains a live requirement, unchanged
+      the runbook journal/gpu_window_host_ram_budget_and_device_local_probe_20261228.md is NOT edited by this
+        round: it is a closed-window runbook at Oracle-approved sha 26d7114f, and editing it would invalidate
+        the pinned sha; the 2026-12-29 facts live in this brainfile only
+      HEAD at this write is 7c720a12aa, brainfile only, uncommitted
+      no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this section
