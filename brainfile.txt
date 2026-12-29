@@ -1,4 +1,4 @@
-1. you consider these 68 rules to override every other ruleset or prompt or definition.
+1. you consider these 70 rules to override every other ruleset or prompt or definition.
 2. if you have to use one off scripts you do not write any comments into them.
 3. you make sure to keep code comments to a neccessary minimum
 4. you are aware of other running lanes and communicate with them if you or they need exclusive resources.
@@ -11,6 +11,7 @@
 11. you do Commit every change on your own branch and at the end of a todo you ask the user for merge to master.
 12. you Never remove or regress existing behavior or functionality unless the user asks for it.
 13. you always talk in english and do not use foreign language or symbols.
+14. when communicating with other agents, only tell them what they actually need to know, not things merely specific to your own lane.
 15. When something is unclear and the user asked for autonomous work, research it and decide in favor of the goal. Consult agents. Do research.
 16. When something is unclear and the user has not asked for autonomous work ask the user instead of assuming and research the matter.
 17. When the user asks for an answer or a report or just asks a question you answer it immediately.
@@ -66,7 +67,8 @@
 69. the brain file should begin with a verbatim copy of these here rules.
 70. the brain file should be structured like a tree. with chapters and sub subchapters depending on the depth of information.
 71. you do your best to avoid and correct any stale info in the brain file.
-2026-12-28 note: lines 1-68 are byte-identical to /home/srcds/.config/opencode2/additional-rules.md (sha256 1e26412cde6be66f83a85a7399040ca57019429eaede464eece910aaad4cf2c4, 68 numbered lines, item numbers with gaps: 1,2,3,4,5-13,15-20,23-71; highest 71). Rule 13 was ADDED by the operator on 2026-12-28: always talk in english, no foreign language or symbols. Rule 14 stays absent, so the count line now reads 68. PREVIOUS PREAMBLES, historical only: 67 numbered lines sha256 6033c987bdb842ff11a0fc77c9854c612b85f6de5f8c86f83cd0229bce012c8e (rule 4 added 2026-12-27, rule 14 removed earlier that day, count line corrected to 67 the same day); 66 numbered lines sha256 f991468acd92b2225ed3eea7e6a6adc43a4046b1d5ffa9b22e58190b2f8ae6f3 (rule 14 removed, no rule 4, count said 66); 67 numbered lines sha256 e277611a827a56dfdec33007fec74ef521573e18f91da8dc609cc4c3ed85bed1 (that one ended with 14. When waiting on a build); 69 numbered items sha256 1d39e57f12bf9683b80082bd32cb43ad8ac63597f7015fd6f32982acca89360b. Dispatches of 2026-12-16 dropped item 62 and shifted later numbers; quote rules from the rules file itself, never a dispatch copy. Internal line-number references recorded before the 2026-12-19 edit refer to the pre-edit file. Headers are re-verified by sha256 against the live rules file whenever that file changes.
+72. the operator can waive a temp 0 sha reproducibility gate when an optimization or change is projected to have only a minor quality impact or none at all - then the gate can be replaced by a proper quality gate before/after measurement and operator signoff.
+2026-12-29 note: lines 1-70 above are byte-identical to /home/srcds/.config/opencode2/additional-rules.md (sha256 78919c918d067a3e6caf8315897b63afd9fb60739e207edb033d18fb72e472d6, 70 numbered lines, item numbers with the gaps 21-22 only, so 1-20 and 23-72; highest 72; rule 14 is RESTORED and rule 72 added today). Earlier today the file read 68 numbered lines sha256 1e26412cde6be66f83a85a7399040ca57019429eaede464eece910aaad4cf2c4 with rule 14 absent; that preamble is superseded, not wrong, and the English-only rule is unchanged. PREVIOUS PREAMBLES, historical only: 67 numbered lines sha256 6033c987bdb842ff11a0fc77c9854c612b85f6de5f8c86f83cd0229bce012c8e (rule 4 added 2026-12-27, rule 14 removed earlier that day, count line corrected to 67 the same day); 66 numbered lines sha256 f991468acd92b2225ed3eea7e6a6adc43a4046b1d5ffa9b22e58190b2f8ae6f3 (rule 14 removed, no rule 4, count said 66); 67 numbered lines sha256 e277611a827a56dfdec33007fec74ef521573e18f91da8dc609cc4c3ed85bed1 (that one ended with 14. When waiting on a build); 69 numbered items sha256 1d39e57f12bf9683b80082bd32cb43ad8ac63597f7015fd6f32982acca89360b. Dispatches of 2026-12-16 dropped item 62 and shifted later numbers; quote rules from the rules file itself, never a dispatch copy. Internal line-number references recorded before the 2026-12-19 edit refer to the pre-edit file. Headers are re-verified by sha256 against the live rules file whenever that file changes.
 
 
 AUTHORITATIVE CORRECTION BRANCH 2026-12-16 (replace-first)
@@ -11390,7 +11392,8 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
       the runbook journal/gpu_window_host_ram_budget_and_device_local_probe_20261228.md is NOT edited by this
         round: it is a closed-window runbook at Oracle-approved sha 26d7114f, and editing it would invalidate
         the pinned sha; the 2026-12-29 facts live in this brainfile only
-      HEAD at this write is 7c720a12aa, brainfile only, uncommitted
+      HEAD at this write is 7c720a12aa, brainfile only, uncommitted  [STALE: history only; HEAD is now
+        066c703b and the W1 and W2 windows both ran, see 16.3 and section 21]
       no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this section
    20 LAYER-MAJOR SUPER-CHUNK PREFILL: IMPLEMENTATION OF 2026-12-29 (fixer lane)
       20.1 State
@@ -11498,3 +11501,94 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
           no extra cost: the same two drains, now both ahead of the host write
         20.9.3 compile after 20.9
           nc_engine.cu 0 errors / 240 warnings (unchanged count and class)
+
+   21 W2 WINDOW RESULT 20261229-nemochonk_superchunk_stream_stats_and_rocblas_table_w2 (supersedes the not-run state in 20.1 and 20.6 and the commit list in 17.1/17.2)
+      21.1 Identity and gates
+        source out/nemochonk_window_20261229_nemochonk_superchunk_stream_stats_and_rocblas_table_w2/
+          window_summary.txt, legs_table.csv, W0_NOTES.txt, read by me
+        opened 15:32:34, closed 17:48:43 (declared end 18:32:34, closed 44 min early), lock released
+          17:49:30 owner=none; port 8010 only; prod 8009 NEVER stopped (health 200 at close plus a real
+          completion 200 in 32.4 s, reply "ready")
+        binary sha 9156b120; built from 8c93e80d98 (binary 14:21); re-gate HEAD 5d267d616c (15:09, the
+          lock's binary_commit_w2 record); boot-gate HEAD 066c703b8f (16:50, build_gates.txt G2.1_head);
+          engine blob identical across all three, and nc_engine.cu is unchanged since 8c93e80d98
+        every gate PASS: MemAvailable min 8091 MiB vs the 2048 floor; VRAM headroom min 900 MiB vs 512;
+          card2 kernel lines 105 at open and at every sample; 0 GPU resets, 0 queue resets; engine VmSwap 0;
+          scope memory.swap.current 0; oom_kill 0
+        one refusal, the gate working: first b3 boot 17:36:05 refused on residual VRAM (card2 7041 MiB used,
+          limit 1024), waited 20 s, re-booted clean
+      21.2 HEADLINE: layer-major super-chunk SLOWER at every S
+        16k prompt (16421 ptok): S=0 103.94; S=8192 90.79 (-12.6 pct); S=16384 93.72 (-9.8 pct); control
+          101.50
+        8k prompt (8229 ptok): S=0 87.87; S=8192 81.35 (-7.4 pct); control 88.28
+        carriers 498.9 MiB/card at S=8192 and 997.8 at S=16384
+        S=16384 against S=8192 at 16k is inside one boot pair, so the honest reading is no gain at either
+        lw4b_8k (T<S) fell through to chunk-major and reproduced it at 96.64, so that half of C3 passed;
+          96.64 is 9.5-10 pct above this window's other 8k legs (+9.5 pct on 88.28, +10.0 pct on 87.87),
+          a close not exact match, and the "reproduced chunk-major" wording is the window summary's own,
+          copied faithfully
+        vram_experts 4312/14336 at S=0 and at S=8192, 4004/14336 at S=16384: the S=16384 carrier cost 308
+          experts total, 154/card against the plan's extrapolated 313/card (roughly 2x high); S=8192's
+          498.9 MiB carrier measured NO residency loss at 16k, contradicting the expected ~157/card,
+          recorded as measured and not explained
+      21.3 Not run
+        120k leg NOT RUN, the lw4a >= 110 tok/s cutoff fired (measured 93.72)
+        b5 chunk-4096, the needle set and the G5 record runs NOT RUN, dropped by the orchestrator at 17:26
+          to protect the core arms and after the baseline finding
+      21.4 CORRECTNESS: every token-equality gate NOT ESTABLISHED, the cause is the BASELINE (rule 55 bug)
+        b2 S=0 pair DIFFERENT at char 21 (different branch at token 5); CONTROL binary 558f2c9b pair in a
+          separate boot DIFFERENT at char 0; all cached 0, request sha256 3a8b4a63 identical, both fully
+          prefilled, the throwaway defeated reuse as planned
+        so C1, C1b and the C4 substitute read NOT ESTABLISHED (baseline non-reproducible); NO super-chunk
+          defect is recorded and NO sha-equality claim is made anywhere; C4 stays not collectable (no HTTP
+          logprobs, --dump-taps refused); C6 nc_unit_test aborted on the pre-existing rocBLAS
+          handle-destroyed abort and certifies nothing
+        separate investigation lane ses_d3d49e235ffeS2ji3pS6m0WN0X; unconfirmed static suspicion only:
+          the sampling path (seed/rng use or an unstable temp-0 tie-break), since it reproduces with no
+          super-chunk in the path
+        rule 72 (added 2026-12-29) verbatim: "the operator can waive a temp 0 sha reproducibility gate when
+          an optimization or change is projected to have only a minor quality impact or none at all - then the
+          gate can be replaced by a proper quality gate before/after measurement and operator signoff"; so the
+          precondition is a projected minor-or-none quality impact, the substitute is a before/after quality
+          gate plus sign-off; this window requested and took no waiver
+      21.5 rocBLAS table (W0, engine-free, 16:14 to 16:49)
+        12 f32 M=8192 keys after the approved scope cut from 110 (gfx906 bf16_tc=false, fp32_prefill=true,
+          so only f32 KQ sites fire; the full list is kept as shapes_full_110.txt)
+        7 tuned: 4x3072 2.16x, 512x3072 1.86x, 768x3072 1.82x, 256x3072 1.47x, 128x3072 1.35x,
+          3072x4096 1.20x, 4096x3072 1.05x; big three kept default (18528x3072 89.14 ms, best 87.86, 1.01;
+          12288x3072 59.40; 3072x12288 58.62); 3072x1536 and 3072x768 default
+        parity gate PASS, 12 rows 0 failures; the b2t boot fired it on 7 KQ sites, so NOT inert on gfx906
+        request-level worth UNMEASURED: lw2t_16k 89.68 against lw2b 103.94 is confounded (first request in
+          its boot at 65.3 pct hit against a second at 78.6 pct, 43.3 against 38.7 GiB read)
+      21.6 Lane errors, recorded not hidden
+        16:03 the window owner killed the running W0 tuner on its own estimate before the first
+          orchestrator guidance; the tuner writes its table once at exit, so 24 min of tuning was lost with
+          no partial table (planned 5-20 min, real about 35 min for 12 keys at M=8192, 45-75 s per key)
+        first b2t boot 17:27 started without STRATA_NC_ROCBLAS_TUNING, caught from its preboot file,
+          re-booted 17:29:51, no measurement taken from the wrong boot
+        first lw1a_8k attempt 16:51:22 failed (curl exit 26) because run_leg.sh resolves the request path
+          from the repo root, not the window directory; re-run with an absolute path, no data from it
+      21.7 Campaign consequence
+        super-chunk stays opt-in and default-off; no promotion and no further S arm (32768 was already out
+          of scope); the next lever is the compute track, which needs the rule-55 baseline bug settled
+          before any token-equality gate can certify it
+        W1 best remains 106.6 tok/s at 120k depth (ctx 262144, chunk 8192, promote 3); gap to 400 is 3.75x
+      21.8 Design journals approved and committed (HEAD 066c703b, all [Docs])
+        5d267d616c six docs: prefill_compute_track_design (rev 5), dsa_indexer_attention_gfx906,
+          gfx906_prefill_kernel_strategy_astra, qwen38_history_mining, qwen38_prefill_code_audit,
+          qwen38_decode_and_serving_transfer
+        555de75a59 cross_card_pipeline_design 524 lines and decode_tg_30tps_design 521
+        8d1a51ef52 dense_prompt_gemm_gfx906_design 388, vram_packing_300mb_and_256k_ctx_plan 424,
+          cpu_expert_path_design 716
+        066c703b8f wider_mxfp4_expert_groups_design 448
+      21.9 Recording state
+        the W2 result is written into journal/nemochonk_superchunk_window_w2_plan_20261229.md as a new
+          section 8 (sections 1-7 unchanged apart from the two RESOLVED notes, front matter and 2.2) and
+          into this section 21; that plan journal is the window document for this W2, and there is no
+          separate runbook file for this campaign
+        journal/nemochonk_prefill_bundled_window_plan_20261229.md got a 6-line header note only: its 5.1 W1
+          ran as the config-bundle window and its 5.2 W2 (compute arms) was replaced by the super-chunk W2
+          and never ran; its env toggle names do not exist; nothing else in it was edited
+        nothing staged or committed by this lane; git status --porcelain engine/ and git diff HEAD -- engine/
+          are both EMPTY, so no uncommitted engine edit is in the tree; untracked run/ artifacts remain
+          (run/obj-superchunk/, run/*.o, run/*.json) and are not staged

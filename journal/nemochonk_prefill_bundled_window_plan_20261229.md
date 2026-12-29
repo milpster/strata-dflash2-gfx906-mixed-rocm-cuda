@@ -1,5 +1,10 @@
 nemochonk prefill bundled window plan, 2026-12-29
-status: planning only, no GPU window opened, no build, no code change, prod 8009 untouched
+status: planning only at this header; W1 RAN and this plan's W2 was replaced (see the note below)
+    SUPERSEDED IN PART 2026-12-29: W1 in section 5.1 RAN as the window 20261229-nemochonk_prefill_config_bundle_w1
+    (01:05 to 03:08, 18 legs, best 106.6 tok/s at 120k) and the super-chunk W2 in section 5.2 was REPLACED by a
+    different W2, window 20261229-nemochonk_superchunk_stream_stats_and_rocblas_table_w2, whose plan and result are
+    journal/nemochonk_superchunk_window_w2_plan_20261229.md. The compute arms listed in 5.2 here were not run; the
+    env toggle names they name do not exist. Results: brainfile sections 16.3 and 21.
 revision note: this plan is being corrected as candidate lanes land. W1 boot 5 and the whole W2 layout may change
 before the window opens. Treat section 5 as a starting layout, not a frozen runbook.
 

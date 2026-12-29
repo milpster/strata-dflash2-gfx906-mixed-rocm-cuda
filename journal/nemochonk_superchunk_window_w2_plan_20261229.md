@@ -2,8 +2,10 @@ NemoChonk W2 window plan: layer-major super-chunk, stream stats and rocBLAS tabl
 revision 5, APPROVED by Oracle (rev 4, 591 lines) with two wording notes and a citation refresh applied.
 Only file changed.
 
-status: PLAN ONLY. Nothing built, booted, measured or published from this document. No code edit, no GPU
-contact, prod 8009 not touched, no other lane contacted.
+status: PLAN PLUS RESULT. Sections 1 to 7 unchanged apart from the two RESOLVED notes (front matter, 2.2).
+The window RAN on 2026-12-29 15:32 to 17:48 and section 8 is its result: super-chunk slows at every S,
+correctness gates NOT ESTABLISHED because the baseline is not reproducible (rule 55), rocBLAS table 12 rows
+7 tuned with request-level worth unmeasured. No default changed, nothing staged or committed.
 
 revision history
   rev 1  424 lines, 12 defects.
@@ -44,8 +46,9 @@ Tree facts at review time
     nc_engine.hpp:184-213  NcPrefixKvTracker::on_trunk_write, including the checkpoint erase
     nc_engine.hpp:474      the declaration, unqualified member name
     nc_main.cpp:918-929    --superchunk, :1103-1112 NC_SUPERCHUNK
-  git show HEAD:engine/src/nemochonk/nc_engine.cu | grep -c forward_superchunk  ->  0. The commit does not
-  exist yet, so gate G2.1 cannot pass today. That is the plan's first hard dependency, not a detail.
+  git show HEAD:engine/src/nemochonk/nc_engine.cu | grep -c forward_superchunk  ->  0 at plan time; the commit
+  did not exist then, so G2.1 was the plan's first hard dependency. RESOLVED: it is 2 at 8c93e80d98 and later,
+  and the tree was tracked-clean from 5d267d616c, so G2.1 passed before the build and before every boot.
 
 Source documents
   design            journal/nemochonk_layer_major_superchunk_prefill_design_20261229.md (rev 4)
@@ -173,8 +176,10 @@ cards            card2, card3. CPU set 0-2,4-7, core 3 left to the card2 irq.
   run/*.o, run/obj-superchunk/ and run/*.json all sit untracked and this lane may not commit any of them. Only
   TRACKED modifications block the build, because they are the only way the binary can differ from the commit
   it is recorded under.
-  Today: 3 tracked modifications and the HEAD blob has 0 forward_superchunk, so BOTH halves fail. The build
-  waits for the implementation lane's commit. The untracked list is copied into BUILD_NOTES for the record
+  At plan time: 3 tracked modifications and the HEAD blob had 0 forward_superchunk, so BOTH halves failed.
+  RESOLVED before the window: the implementation lane committed 8c93e80d98, HEAD blob count is 2, and the
+  tracked tree was clean from 5d267d616c onwards, so both halves passed before the build and before each boot
+  (build_gates.txt). The untracked list is copied into BUILD_NOTES for the record
   with a note that it was not gated.
 
 2.3 Build command, exact
@@ -608,3 +613,108 @@ cards            card2, card3. CPU set 0-2,4-7, core 3 left to the card2 irq.
   default change, no MTP, no decode lane, no 300 MB reserve target (design 9), the 4xTmax arm S=32768 (4.6), no
   parallel expert I/O (W3, priority 1 in design 8.4), no cross-card pipelining (deferred by Oracle). The
   operator's regime is unchanged.
+
+===============================================================
+8. WINDOW RESULT, 2026-12-29: SUPER-CHUNK IS SLOWER AT EVERY S (appended to the plan, not a plan change)
+===============================================================
+
+Status: WINDOW CLOSED. Supersedes the "PLAN ONLY" header for the execution half; sections 1 to 7 unchanged
+apart from the two RESOLVED notes (front matter at :49-52, section 2.2 at :179-182). No default changed (S=0
+stays the default), nothing staged or committed by this lane.
+
+8.1 Identity, gates, hygiene
+  opened 15:32:34, closed 17:48:43 (declared window_end 18:32:34, closed 44 min early), lock released 17:49:30
+  owner=none with numbers. Port 8010 only. Prod 8009 never stopped or restarted: health 200 at close and one
+  real completion 200 in 32.4 s, reply "ready". Binary sha 9156b120...; built from 8c93e80d98 (binary
+  14:21); re-gate HEAD 5d267d616c (15:09, lock record); boot-gate HEAD 066c703b8f (16:50); engine blob
+  identical across all three (BUILD_NOTES build_commit, build_gates.txt G2.1_head).
+  Every gate PASS: MemAvailable minimum 8091 MiB against the 2048 floor; VRAM post-load headroom minimum 900
+  MiB (b2t card2) against 512; card2 kernel lines 105 at open and at every sample; 0 GPU resets, 0 queue
+  resets, 0 device lost; engine VmSwap 0 kB; scope memory.swap.current 0; oom_kill 0.
+  One refusal, the gate working: first b3 attempt 17:36:05 refused ("card2 holds 7041 MiB used (limit 1024
+  MiB)"), waited 20 s, rebooted clean. G2.6 load lines and the expected 2-token tail fall-through were present
+  on both S boots; A1 stats printed 2 lines per request (PREFILL + TAIL) on every new-sha boot.
+
+8.2 Speed, the headline
+  leg       S        prompt   tok/s    vs S=0          carrier
+  lw2a_8k   0        8229     87.87    baseline        none
+  lw3a_8k   8192     8229     81.35    -7.4%           498.9 MiB/card
+  lw1a_8k   ctl      8229     88.28    +0.41           none
+  lw2b_16k  0        16421    103.94   baseline        none
+  lw3b_16k  8192     16421    90.79    -12.6%          498.9 MiB/card
+  lw4a_16k  16384    16421    93.72    -9.8%           997.8 MiB/card
+  lw1b_16k  ctl      16421    101.50   -2.44           none
+  lw4b_8k   16384    8229     96.64    T < S fall-through, reproduced chunk-major as designed (note: 96.64 is
+                                      9.5-10 pct above this window's other 8k legs, +9.5 pct on 88.28 and
+                                      +10.0 pct on 87.87, so the match is close, not exact)
+  No S value beats S=0, and S=16384 vs S=8192 at 16k (93.72 vs 90.79) is inside one boot pair, so the honest
+  reading is "no gain at either". The lw4b_8k fall-through reproduced chunk-major numbers (96.64), which is the
+  one part of C3 the window could still test.
+
+8.3 Residency, measured against the 5.6 prediction
+  vram_experts 4312/14336 at S=0; 4312/14336 at S=8192; 4004/14336 at S=16384. The S=16384 carrier cost 308
+  experts total, 154 per card, where 5.6 extrapolated about 313 per card: right direction, roughly 2x high.
+  S=8192 measured NO residency loss at the 16k prompt, which contradicts the expected ~157 per card; recorded
+  as measured, not explained.
+
+8.4 Not run, and why
+  b4x 120k      NOT RUN. 4.5 cutoff lw4a >= 110 tok/s; measured 93.72, so the cutoff fired as designed.
+  b5 chunk 4096 NOT RUN, dropped by the orchestrator at 17:26 to protect the core arms.
+  NW needle set NOT RUN, dropped for the same reason.
+  G5 record runs in b3/b4 NOT RUN, dropped after the baseline non-reproducibility finding (8.5).
+
+8.5 Correctness ladder: NOT ESTABLISHED, and the cause is in the BASELINE (rule 55 bug)
+  C2 within-arm on b2 (new sha, S=0): the two 512-greedy runs of the byte-identical 16k body differ at char 21
+  (different reasoning branch at token 5). Both cached_tokens 0, both genuinely fully prefilled (16387 + 2
+  tail), request sha256 3a8b4a63... identical, and the throwaway between them prefilled from 0, so reuse was
+  defeated exactly as 5.3 requires.
+  Same procedure on the CONTROL binary 558f2c9b in a separate boot: the pair differs at char 0, cached 0 on all
+  three runs. So byte-identical temperature-0 greedy requests do not reproduce with the super-chunk compiled
+  out of the path. Under 5.4 C2's own caveat the super-chunk is not implicated, the window stops claiming sha
+  equality, and C1, C1b and the C4 substitute all read NOT ESTABLISHED, reason baseline non-reproducible.
+  No super-chunk defect is recorded and no sha-equality claim is made anywhere. C4 stays NOT COLLECTABLE AS
+  DESIGNED (no HTTP logprobs, --dump-taps refused at nc_engine.cu:5519). C6 nc_unit_test built and ran, then
+  aborted on the pre-existing rocBLAS "Handle object destroyed while device memory still in use" abort, so it
+  certifies nothing here.
+  This is a rule-55 case for a separate investigation lane (ses_d3d49e235ffeS2ji3pS6m0WN0X), not a W2 result.
+  Rule 72 gives the operator a route here, verbatim: "the operator can waive a temp 0 sha reproducibility gate
+  when an optimization or change is projected to have only a minor quality impact or none at all - then the gate
+  can be replaced by a proper quality gate before/after measurement and operator signoff". The precondition is
+  therefore a projected minor-or-none quality impact, and the substitute is a before/after quality gate plus
+  operator sign-off. No waiver was requested or taken by this window.
+  Unconfirmed static suspicion only: the sampling path (seed/rng use or an unstable tie-break at temperature 0),
+  since it reproduces with no super-chunk in the path.
+
+8.6 The rocBLAS table, and what it is worth
+  Scope cut approved by the orchestrator: the plan's 110 keys became 12 keys, all dtype f32, M=8192, because
+  gfx906 has bf16_tc=false and fp32_prefill=true, so only the f32 KQ sites fire on this GGUF; the full list is
+  kept as rocblas_table/shapes_full_110.txt. Twelve rows written, 7 carry a tuned solution:
+    4x3072 2.16x, 512x3072 1.86x, 768x3072 1.82x, 256x3072 1.47x, 128x3072 1.35x, 3072x4096 1.20x, 4096x3072 1.05x
+  the big three kept default: 18528x3072 89.14 ms best 87.86 (1.01), 12288x3072 59.40, 3072x12288 58.62;
+  3072x1536 and 3072x768 also default.
+  Parity gate 3.3 PASS: "nc check: 12 rows, 0 failures". The table boot b2t fired it on 7 KQ sites, so the
+  table is NOT inert on gfx906 through the KQ hook, contrary to the stale producer comment.
+  Request-level worth is UNMEASURED: lw2t_16k 89.68 against lw2b 103.94 is confounded (first request of its
+  boot at 65.3% hit against a second request at 78.6%, 43.3 against 38.7 GiB read). No table speed claim.
+
+8.7 Errors this lane made, recorded rather than hidden
+  a) 16:03 the window owner killed the running W0 tuner on its own estimate before the first orchestrator
+     guidance arrived; the tuner writes its table once at exit, so 24 min of tuning was lost with no partial
+     table. Restarted 16:04:54 and again 16:14 after the scope change.
+  b) First b2t boot 17:27 started without STRATA_NC_ROCBLAS_TUNING, so it was a plain S=0 boot; caught from its
+     preboot file, stopped, re-booted 17:29:51. No measurement taken from the wrong boot.
+  c) First lw1a_8k attempt 16:51:22 failed instantly (curl 26) because run_leg.sh resolves the request path from
+     the repo root, not the window directory; re-run with an absolute path 12 s later, no leg data from the
+     failure.
+  d) Plan cost unit broken, not the harness: W0 was written as 5 to 20 min, the real figure is about 35 min for
+     12 keys at M=8192 (45 to 75 s per key, dominated by solution enumeration).
+  e) The 120k gate, the needle set and b5 all fit the plan's wall but not the window; declaring window_end at
+     +3 h and closing 44 min early was correct.
+
+8.8 What this means for the campaign, W3 onwards
+  Layer-major super-chunk is a measured negative at S=8192 and S=16384 on this box and costs expert residency on
+  top. It stays in the tree as opt-in and default-off; no promotion, no further S arms (32768 was already out of
+  scope at 4.6 and is now pointless). The next lever is the compute track, which needs the rule-55 baseline
+  bug settled first if any token-equality gate is to certify it; rule 72 is one route (operator waiver of the
+  temp-0 sha gate in favour of a before/after quality gate), and that choice is the operator's, not this
+  window's. W1's best remains 106.6 tok/s at 120k depth (ctx 262144, chunk 8192, promote 3).
