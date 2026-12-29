@@ -1,94 +1,150 @@
-NemoChonk prefill compute-track design, 2026-12-29 (rev 2, Oracle defects 1-6 fixed)
-Read-only design lane. No code edit, no build, no boot, no prod call. Repo /mnt/srcds/land-nemochonk/merge, HEAD 7c720a12aa.
-Working tree carries uncommitted STRATA_NC_STREAM_STATS instrumentation in nc_engine.cu/nc_engine.hpp (+157/-12); nc_engine.cu line numbers below are the working tree, other files are HEAD.
-Goal: raise NemoChonk prefill on 2x Radeon VII gfx906 from the measured 106.6 tok/s at 120k (l9a, chunk 8192) toward 400+ tok/s.
-Every number is measured (source named), a code fact (file:line), or arithmetic labelled EST.
+NemoChonk prefill compute-track design, revision 5, 2026-12-29
+Read-only design lane. Only file written: this one. No code edit, no build, no boot, no prod 8009 contact.
+Repo /mnt/srcds/land-nemochonk/merge, HEAD 8c93e80d98. Both are COMMITTED: A1 STRATA_NC_STREAM_STATS (978ef768ae,
+E:59, :2436) and the layer-major super-chunk (8c93e80d98, design rev 4 APPROVED, S=0 default off).
+Goal 400+ tok/s at 120k. Baseline MEASURED 106.6 tok/s (W1/legs_table.csv:19).
+Marks: MEASURED = recorded sample/log; CODE = file:line; EST = arithmetic, labelled.
+Citation basis: E: = nc_engine.cu at HEAD 8c93e80d98 (working tree clean). Q: = nc_kquant_kernels.cu, K: = nc_kernels.cu,
+G: = nc_grouped_tokens.hpp.
+Wall basis: this document uses the 76.85 s/chunk prefill budget (AS:1.1). Other lanes (DSAD:2, WM:3) convert
+gains with 77.4 s/chunk (whole-leg incl. decode tail); a gain quoted in seconds is comparable, a tok/s figure
+must name its divisor.
 
-1. PER-STAGE COST RANKING AT 120k, CHUNK 8192
+SOURCES THIS REVISION FOLDS IN (read in full)
+  AS   journal/nemochonk_gfx906_prefill_kernel_strategy_astra_20261229.md (581, roofline, CPU finding)
+  WM   journal/nemochonk_wider_mxfp4_expert_groups_design_20261229.md (356, rev 2, bit-exact widths)
+  DSAD journal/nemochonk_dsa_indexer_attention_gfx906_design_20261229.md (191, rev 1)
+  HM   journal/nemochonk_qwen38_history_mining_20261229.md (317)
+  CA   journal/nemochonk_qwen38_prefill_code_audit_20261229.md (146)
+  DS   journal/nemochonk_qwen38_decode_and_serving_transfer_20261229.md (249, decode side)
+  DG   journal/nemochonk_dense_prompt_gemm_gfx906_design_20261229.md (331)
+  SI   journal/nemochonk_superchunk_implementation_20261229.md (233, committed 8c93e80d98)
+  W2   journal/nemochonk_superchunk_window_w2_plan_20261229.md (rev 5, APPROVED)
+  STILL MISSING on disk: nemochonk_decode_tg_30tps_design, nemochonk_cross_card_pipeline_design.
+  Their subjects are covered here from AS:2.6/3.2 and HM item 62 only.
 
-Anchor (measured, out/nemochonk_window_20261229_prefill_config_bundle_w1/legs_table.csv l9a_120k):
-  pp 106.6 tok/s, 1134.8 s for 120005 tokens = 14.65 chunks, wall 77.4 s/chunk.
-  read 243.6 GiB = 16.63 GiB/chunk, 2.08 MiB/token, 219.9 MiB/s wall-equiv, read share 10.5% of wall (parallel IO design 3.3).
-  GPU busy (l9a_120k_gpu.csv, 2272 samples, 50% threshold): both >50% 1.3%, only card3 41.4%, only card2 16.8%, neither >50% 40.5% (920 samples, 31.3 s/chunk), both exactly 0 37.9%.
-  Union-busy (at least one card >50%) 59.5% = 46.0 s/chunk. Mean-busy sum 42.7 + 18.1 = 60.8% (card3 42.7%, card2 18.1%); that sum is not a union.
-  card2 is busy 18.1% = 14.0 s/chunk and idle 81.9% = 63.4 s/chunk; card3 busy 42.7% = 33.0 s/chunk. Cards run sequentially per chunk (nc_engine.cu:6582-6605, sync :6591-6596).
+1. CORRECTIONS TO REVISION 3 AND 2
 
-Model arithmetic (EST, GGUF metadata + nc_config defaults; H=3072, R=3, 40 blocks = 32 GDP + 8 DSA, 28 MoE + 4 Dense, 512 experts top-10, latent 768, inter 4096, dense hidden 12288):
-  dense trunk (non-routed) ~3.58 GMAC/token = 7.2 GFLOP/token = 58.7 TFLOP/chunk
-    GDP attn 1.96 GMAC/token (32 blocks), Dense FFN 0.30, MoE shared+latent 0.84, DSA attn 0.23, DSA indexer 0.25 (O(pos), avg pos 60k)
-  routed MoE ~1.76 GMAC/token = 3.5 GFLOP/token = 28.8 TFLOP/chunk (28 layers x 10 experts x 2x768x4096)
-  total ~10.7 GFLOP/token = 87.6 TFLOP/chunk; at 106.6 tok/s = 1.14 TFLOPS effective vs 2x13.4 TFLOPS FP32 peak = 4.3%.
-  Sparse attention ~2.2 TFLOP/chunk (16 Q heads x 256 dim x topk 2048 x K,V x 8 DSA layers); GDP WY ~0.65 TFLOP/chunk.
+| earlier claim | rev 4 status |
+|---|---|
+| "uncommitted super-chunk and A1 work" (rev 3:3) | both are now committed: A1 978ef768ae, super-chunk 8c93e80d98 |
+| wall 77.4 s/chunk | 76.85 s prefill budget (AS:1.1); 77.4 was whole-leg |
+| useful work 92.66 TFLOP/chunk stated without basis | 92.66 TFLOP uses the WHOLE-PROMPT mean 60003 positions for the DSA score term, i.e. 4.027 TFLOP score (AS:1.2, :93). A LATE 8192 chunk averages 115909 positions, i.e. 7.78 TFLOP score and 96.4 TFLOP total (AS:110, DSAD:2). Both EST; use the late-chunk figure for the 120k operating point |
+| rank 1 = "reads + router sync + handoff" | CPU-attributable idle, 26.0 s/chunk (AS:2.1) |
+| CPU pool "7 workers + async" | 6 workers + 1 async coordinator (AS:2.1) |
+| super-chunk S=4096, 130-175 tok/s | S=4096 refused; first doubling S=16384, ceiling ~3.79 s = 112 tok/s (AS:3.1) |
+| rocBLAS table "needs KQ hook" | hook committed live Q:1474,:1567,:1616 (DG:3) |
+| dense FP16 "1.2-1.5x" | DG:5 EST arithmetic 1.02-1.06x wall, not a measurement |
+| dp4a "1.5-2x neutral if exact" | rounding-only lever, needs operator sign-off; no exact form for BF16 activations (AS:2.3, WM:5, DSAD:5) |
+| expert read service 8.12 s "EST at 1 GiB/s" | AS:1.3 computes 8.12 s at 2098 MiB/s (four readers) and 12.84 s at 1326 MiB/s (one reader); at 1 GiB/s it would be ~16.63 s (243.6 GiB / 14.649 chunk-equivalents). Exposed stall still NOT measured |
+| streamed pool 171/layer | 512 experts/layer, pool ~231/layer (AS:1.2) |
+| wider groups "1.3-1.8x, neutral if order kept" | 1.14-1.21x at G=16 and 1.23-1.36x at G=32 on the MoE stream, 1.27-1.43x at G=64; BIT-EXACT at every width (WM:1,7); register-limited, not bandwidth-limited (WM:6) |
+| attention 3-5% | assumption; Qwen3.8 on the same silicon was 59.7% at 145k (HM item 1) |
+| dense param count | 3.385 G (AS:1.2 and DG:1.4 as corrected at DG:323: 3.3849 G fused). DG rev 1's 3.55 G double counted mode-0 shapes already fused into fused_in (nc_engine.cu:2191-2207, :2256-2272) and DG has since resolved to 3.385 G; 2.943 G was the blocks' Q8_0 sum only |
 
-Ranking (EST s/chunk unless marked MEASURED; shares of 77.4 s wall):
+2. STAGE RANKING AT 120k, CHUNK 8192 (76.85 s budget)
 
-| rank | stage | s/chunk | share | basis |
+| rank | item | s/chunk | basis |
+|---|---|---|---|
+| 1 | CPU-attributable GPU idle | 26.0 | MEASURED association 761/919 intervals (AS:2.1); ~270 CPU-s charged per 8192 tokens vs 143.4 available at 400 -> CPU ceiling ~212 tok/s |
+| 2 | card skew: CPU arena front-loaded on card2 layers | inside 1 | 3549 host-only + 1640 dup = 10 full GPU0 layers + 69 of layer 11; GPU0 streamed 1323, GPU1 5152 (AS:2.1, E:5907-5919) |
+| 3 | MoE grouped MXFP4, 8-token cap | 15-20 | EST, no timer (WM:14 Q1); stage runs 1.4-1.9 TFLOPS implied vs 6.9 s at 13.4 TFLOPS peak |
+| 4 | dense trunk: 268 nc_linear calls/chunk (232 Q8_0 + 36 F32; DSA is NOT fused on this GGUF, idx_proj is F32), Q8_0 -> FP32 -> SGEMM | 10-15 or ~5.3 | EST; tuned SGEMM at 5-6 TFLOPS/card would be ~5.3 s; D0 settles it (DG:7). KQ_lin=393 is a load-time tensor count (GDP 7, DSA 6, MoE 4, Dense 2, head 1), not per-chunk GEMM calls |
+| 5 | DSA indexer score | 4.5-7.5 | EST; late-chunk 7.78 TFLOP, 1.77 TiB key reads, 4.0 FLOP/B vs a 13.4 ridge, 950-983M workgroups (DSAD:2) |
+| 6 | expert read service | 8.12 (4 readers) | EST 12.84 at one reader, ~16.63 at 1 GiB/s; exposed stall unmeasured (AS:1.3) |
+| 7 | DSA MQA + radix topk + GDP WY | 1.5-2.5 + 0.1-0.3 + 0.8-1.5 | EST (DSAD:2); MQA 2.20 TFLOP with ~128 GiB selected K+V reads (AS:174), WY 2.11 TFLOP |
+
+Reading rules: 40.5% neither-above-50%-busy is the only measured idle statement (920/2272); 60.8% is a per-card
+busy SUM, union-busy 59.5%. Deleting the whole nominal idle wall gives ~180 tok/s (AS:3.1); deleting 8.12 s of
+four-reader read service gives 119.2. Card stages are closer in elapsed service than busy % suggests: 39.68 s
+before the card3 boundary, 36.43 s after (AS:3.2, MEASURED recompute). The DSA path in total is 2-7 s, i.e. a
+110-117 tok/s ceiling on its own (DSAD:6).
+
+3. CANDIDATES, IN THE OPERATOR ORDER
+
+Wave 1 - Qwen3.8-derived, first
+
+| id | change | where | gain | quality | effort |
+|---|---|---|---|---|---|
+| 1.1 | A1 boot (committed) plus GPU-event phase timers (section 5) | nc_engine.cu:59,:2406-2417 host-only today | none, decides everything | neutral | hours |
+| 1.2 | layer-major super-chunk, committed 8c93e80d98, rev 4 APPROVED | SI:2-4, E:7401-7650, --superchunk | <=3.79 s (112 tok/s) at S=16384 if read fully exposed; may lose CPU overlap (AS:5.2) | neutral; identity arm S=8192 first | one W2 boot |
+| 1.3 | rocBLAS f32 table producer + gfx906 table, hook live | Q:1474,:1567,:1616; tools/hip/tune_rocblas.cpp | 1.06-1.10x wall EST (DG:3); per-shape 1.45-1.69x only at T=128-2048, default best at T>=4096 (HM item 50) | exact-key, last-bit risk; --nc-check first | 2 h + 2 boots |
+| 1.4 | dense FP16 operands, f16-in/f32-out | Q:1561-1585 toggle, D-b at Q:1625 | 1.02-1.06x wall EST (DG:5); +11-14% RX 6700 XT 2K (docs/AMD_HIP.md:593); gfx906 unmeasured | ROUNDING, sign-off before measuring | half a day |
+| 1.5 | atomics pin on every A/B leg | hipblasSetAtomicsMode(NOT_ALLOWED) | -0.02% prefill, makes sha gates readable (HM 53,54) | neutral | small |
+
+Wave 2 - upstream
+
+| id | change | where | gain | quality | effort |
+|---|---|---|---|---|---|
+| 2.1 | dense stage timer D0, then fused Q8_0+int8 trunk GEMM | DG:7; Q:399-434 reuse | timer first; fused route 1.10-1.18x wall EST (DG:7) | ROUNDING (activation int8), sign-off | 2-3 d |
+| 2.2 | grouped MXFP4 step 0: event pair around the two launches per layer | nc_engine.cu (working tree), WM:9 step 0 | denominator for every width claim; stage may be ~7 s, not 15-20 (WM:14 Q1) | neutral | small |
+| 2.3 | A3 f32 activation image in the grouped kernels (drop bf16 widen) | K:4008-4013,:4100-4106,:4076,:4164; WM:9 step 1 | 1.6-1.9x on the per-token stream alone, compounds with 2.4 | BIT-EXACT (widen is exact) | small |
+| 2.4 | width G=16 then G=32, launch bounds (128,2)/(128,1) | nc_grouped_tokens.hpp:17; K:4021-4023,:4032,:4120; WM:9 step 2 | 1.14-1.21x (2.1-3.4 s) at G=16, 1.23-1.36x (3.0-5.4 s) at G=32; G=64 1.27-1.43x but needs 1 CTA/SIMD, not worth it | BIT-EXACT; gate bit equality + warm sha (WM:10) | small-medium |
+| 2.5 | variant B: LDS activation + R-row tile, frees acc[G] | WM:9 step 3, template ncx_expert_grouped_hip.inc:673-760 | 1.8-2.5x EST, and the enabler for G=64 | BIT-EXACT if per-token fmaf order kept | medium-large |
+| 2.6 | parallel expert I/O pool C1+C3 | journal/nemochonk_parallel_expert_io_prefetch_design_20261229.md | conditional on A1 read stall >= 0.3 of wall | neutral | medium |
+| 2.7 | CPU expert path: predecode row panel, full 8-token AVX2 groups, event parking | CPU:611-760, AVX2:19-200 | part of the 26 s, EST | neutral if FMA/reduction order kept | medium |
+| 2.8 | host-resident experts to GPU staging, opt-in | E:3188-3191,:3235-3258 | unknown | NOT neutral by default (AVX hsum vs GPU trees, AS:2.1 D) | medium |
+
+Wave 3 - own ideas
+
+| id | change | where | gain | quality | effort |
+|---|---|---|---|---|---|
+| 3.1 | cross-card pipeline: card2 chunk i+1 blocks 0-19 while card3 runs chunk i blocks 20-39 | E:6582-6605, sync :6591-6596 | phase replay 192 tok/s unchanged work, 384 if both stages halve (AS:3.2); one extra 8192-row carrier 288 MiB | neutral if per-card ordered state and commit order preserved | large |
+| 3.2 | DSA D1: 4-query x 32-key score tile (keys in LDS) | K:2724-2785,:3117-3118 | key reads /4, workgroups /16, intensity 4.0 -> 16.0 FLOP/B; target 1.6-2.6 s, saves 2-5 s (DSAD:3) | bit-exact if the 16-lane dot order and XOR 8/4/2/1 are kept | 1.5-2 d |
+| 3.3 | DSA D3: MQA double-buffered K/V LDS tiles, index row in LDS, 2x8-head blocks | K:3172-3293,:3600-3611 | 0.4-0.7 s saved; KV reads x2 = 256 GiB/chunk = 0.27 s, still under the compute floor (DSAD:3; single-read figure is 128 GiB, AS:174) | bit-exact | 1 d |
+| 3.4 | DSA D2: multi-block-per-row deterministic top-K | K:2885-2947,:3123-3137 | 0.05-0.15 s; lands with D1 and removes a per-call tail over 2048 calls | set identical, tie ORDER currently atomicAdd-nondeterministic (K:2933-2943, DSAD:9 Q3) | 1 d |
+| 3.5 | link the existing ncx DSA/GDP prefill kernels into the serving engine | ncx/ncx_dsa_prefill.cuh, ncx_gdp_prefill.cuh; CMakeLists.txt:270-273 never links them (CA:8.4) | unknown, library already written | unconfirmed static | unknown |
+| 3.6 | router sync removal | E:2942, 28 syncs/chunk | do NOT tune router kernels: a 64.6% "router" span was 99.1% barrier drain (HM item 27b) | - | - |
+| 3.7 | FP32 dense weight cache | DG:2 | 0.07-0.11% of stage EST, reject | exact | - |
+
+dp4a appears in this design in exactly one role: a ROUNDING-ONLY lever that needs operator sign-off, in the dense
+trunk (2.1) and nowhere else. It is excluded from the expert path and the DSA path because both dot BF16
+activations and a re-quantised operand changes the top-k set or the routed sum (AS:2.3, WM:5, DSAD:5). The
+committed gfx906 dp4a branch (478a4f1358) has no demonstrated large-prefill gain (SK=0, KQ_exp=0, AS:2.3).
+
+4. MILESTONES (76.85 s per 8192-token equivalent)
+
+| milestone | s/8192 | s/120005 | saved | what has to be true |
 |---|---|---|---|---|
-| 1 | non-GPU wall: reads + router sync + CPU join + card handoff + card2 starvation | ~31.3 | 40.5% | MEASURED neither >50% 40.5% (920/2272); read share 10.5% MEASURED = 8.1 s; remainder ~23 s EST |
-| 2 | MoE routed grouped MXFP4 (8-token cap, float nibble unpack, 128 thr) | 15-20 | 19-26% | EST from 28.8 TFLOP/chunk at ~1.5-2 TFLOPS; 8-token cap nc_grouped_tokens.hpp:28-30, kernel nc_kernels.cu:4008-4112 |
-| 3 | dense trunk GEMMs (FP32 SGEMM + dequant, 393 KQ linears/chunk) | 10-15 | 13-19% | EST from 58.7 TFLOP/chunk at ~4-7 TFLOPS; fp32_pf path nc_kquant_kernels.cu:1535-1568 |
-| 4 | DSA indexer score + topk (O(pos), 8 layers) | 5-8 | 6-10% | EST from ~4 TFLOP/chunk at ~1-2 TFLOPS + radix topk; nc_kernels.cu:2726, :2885, :3100 |
-| 5 | sparse attention + GDP WY | 2-4 | 3-5% | EST from ~2.9 TFLOP/chunk; nc_kernels.cu:3560, :2803-2814 |
-| 6 | expert reads (streamed + host-only) | 8.1 | 10.5% | MEASURED read share; 16.63 GiB/chunk, 219.9 MiB/s wall-equiv |
-| 7 | card2 starvation (structural, inside rank 1) | gap ~19.0 | ~24.6% | MEASURED card2 busy 18.1% (14.0 s), idle 81.9% (63.4 s); gap to card3 share (42.7-18.1)% x 77.4 = 19.0 s |
+| 150 | 54.61 | 800.0 | 22.2 | recover >22.2 s: the 26.0 s CPU-attributable idle, or overlap, or both |
+| 250 | 32.77 | 480.0 | 44.1 | ~0.72/0.80 residual on both card stages plus measured overlap (254.8 replay) and CPU demand under 229.4 CPU-s/chunk |
+| 400 | 20.48 | 300.0 | 56.4 | ~0.45/0.50 residual plus overlap, 5.7 s slack over the whole turn (AS:3.2); 4.52 TFLOP/s pairs with the 92.66 TFLOP whole-prompt total, the 96.4 TFLOP late-chunk total gives 4.71 |
 
-Notes:
-  - Ranks 2-5 sum to ~32-47 s/chunk, consistent with MEASURED union-busy 46.0 s/chunk. The split between them is EST until A1 stage timers exist.
-  - promote=0 cuts read 21-24% but is 10-21% slower at chunk 8192 (l7a 78.8 vs l5a 87.7 at 8k; l7b 82.7 vs l5b 105.0 at 16k, legs_table.csv). Host-only rises 3549 -> 5205 (b9 vs b7 load lines) and on HIP use_pcie_cold requires nc_tc_ok (false, :3189), so host-resident cold experts always go to the CPU pool. This is the strongest evidence the wall is not read-bound.
-  - 400 tok/s needs 3.75x. Read alone cannot give it (I/O ceiling 577 tok/s, read share 10.5% at 120k, parallel IO design 3.5). The compute track must carry 2-4x.
+Wave 2's bit-exact bundle is worth ~5-8 s EST (3.0-5.4 from width, plus A3 and variant B), i.e. 114-119 tok/s (DG:133);
+~11 s would be needed for 125.
+Upside per milestone as AS:4. A kernel microbenchmark is not a milestone pass; no milestone is claimed without a
+120005-token leg at ctx 262144, cached_tokens 0, warm temp-0 sha on a pinned binary, and the W1 memory gates.
 
-2. CANDIDATE CHANGES
+5. WHAT A1 PLUS PHASE TIMERS MUST MEASURE FIRST
 
-| id | change | files:lines | expected gain | quality | effort | deps |
-|---|---|---|---|---|---|---|
-| a | layer-major super-chunk rev4 (S=4096, one expert visit per layer per super-chunk) | nc_engine.cu:6343 seam, new forward_superchunk ~250 lines, :6528 loop untouched; nc_engine.hpp opts; nc_kernels.cu queue_moe_router row_off; wide kernels row offset | 130-175 tok/s at S=4096, 170-240 at S=8192 (design 8.3 EST); cuts reads, 28 router syncs/chunk, card handoff by S/Tmax | neutral (same arithmetic; atomic re-association pre-existing, gate tokens+KL) | large | none; VRAM 247.9 MiB at S=4096 = 5.55 slot-sets = -78 experts/card |
-| b | dense FP16-in/FP16-out (or f16-in/f32-out) prefill path; FP32 dense cache infeasible, BF16 cache skipped on gfx906 (:6008) | nc_kquant_kernels.cu:1535-1568 fp32_pf path; nc_kernels.cu:1060-1130, :1367-1440; precedent src/prefill/gemm.cu:589-610 prompt_f16() (STRATA_HIP_PROMPT_F16), docs/AMD_HIP.md:593 (+11-14% RX 6700 XT, IQ2_XS, 16 prompts of 2K; 8K not measured) | UNANCHORED EST 1.2-1.5x on dense stage; tuned-FP16 premise not established for the production xnack rocblas (see note) | ROUNDING CHANGE -> operator sign-off; precedent already in prod on gfx103x | medium | c rows for f16/f16_f32; KQ call sites |
-| c | rocBLAS tuning table producer + gfx906 table (header committed inert e392473b83) | nc_rocblas_tuning.hpp:1-33 launch(); tools/hip/tune_rocblas.cpp dtype/stride extension; 6 call sites nc_kernels.cu:1072, :1090, :1110, :1147, :1164, :1181 (nc_bf16_linear/_f32 only) | ZERO on this model as written: dense is nc_kquant_linear/_f32 direct cublasGemmEx, nc_tuning::launch is not called there; needs KQ call sites hooked first, then unknown until measured | neutral (same math, last-bit differences possible) | medium | KQ hook; table generated on this box (gfx906 + ROCm 6.1.0 + xnack rocblas) |
-| d | wider MXFP4 grouped groups (16/32 tokens) + faster nibble unpack | nc_kernels.cu:4008 k_mxfp4_w1_act_grouped (s_toks[8], float unpack :4040-4060), :4100 w2_accum (cnt<8), :4688-4695; nc_grouped_tokens.hpp:28-30 non_tc=8; nc_engine.cu:3160-3161 max_gpu_g | 1.3-1.8x on MoE stage (EST; weight re-reads ~20x/layer/chunk at ~160 tok/expert) | neutral if per-token accumulation order preserved | medium-large | none; better with a (more tokens/expert) |
-| e | dp4a / integer dot for MXFP4 and Q8_0 dequant (gfx906 has no WMMA; V_DOT4_I32_I8 exists) | nc_kernels.cu:4040-4060, :2726 indexer; nc_kquant_kernels.cu:1453-1568 | 1.5-2x on MoE + dense dequant compute (EST) | neutral if E2M1 exact ints + per-32-block E8M0 scale; verify accumulation order | medium | none |
-| f | cross-card pipelining / concurrent cards (card0 and card1 on different chunks or layers) | nc_engine.cu:6582-6605 sequential per-card blocks, sync :6591-6596 | at best ~1.40x if card2 busy rises 18.1% -> 42.7% (mean-busy sum 60.8 -> 85.4); 2x only if both cards run concurrently (union-busy -> ~100%) | neutral (independent layers; layer split needs cross-card activation copy) | large | a (carrier), VRAM |
-| g | router sync removal / overlap router with previous layer | nc_engine.cu:2942 cudaEventSynchronize(ev_router) 28x/chunk | 2-5 s/chunk (EST, part of rank 1) | neutral | small-medium | none |
-| h | CPU pool tuning / reduce host-only experts (7 workers + async + engine on 7-CPU cpuset; spin 2000 then yield 5 ms) | nc_cpu_mxfp4.cpp; nc_engine.cu:3189, :3490, :3596 cpu_join_ms | 2-5 s/chunk (EST; promote=0 shows host-only cost) | neutral | small-medium | A1 cpu_join_ms |
+Committed 978ef768ae, never booted. One line per forward call, accumulators reset per request (AS:3.3, E:2406-2417).
 
-Notes:
-  - (b) dense cache size re-derived: blocks' non-expert Q8_0 linears (the set the cache loop at nc_engine.cu:6018-6045 visits) = 2.943G params -> FP32 10.96 GiB, BF16 5.48 GiB. All non-expert Q8_0 incl. token_embd/output = 4.554G params -> FP32 16.96 GiB, BF16 8.48 GiB; excludes F32 tensors (43.3M params, 0.16 GiB). Headroom at b9 is 930/964 MiB, so a partial cache fits ~8.3% of the blocks' dense linears (930 MiB / 10.96 GiB), not 13%.
-  - (b) tuned-FP16 premise: /opt/rocm-6.1.0/lib/rocblas/library has Type_HH (28 files) and Type_SS (16) tuned .co/.dat for gfx906, but the production library is /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4 whose library dir holds only TensileLibrary_gfx906.co/.dat; whether HH is tuned there is unconfirmed. The 1.2-1.5x estimate is therefore unanchored and must be measured, not assumed.
-  - (c) nc_tuning::launch call sites are only in nc_bf16_linear (nc_kernels.cu:1072, :1090, :1110) and nc_bf16_linear_f32 (:1147, :1164, :1181). Dense Q8_0 linears go through nc_kquant_linear/_f32 direct cublasGemmEx (nc_kquant_kernels.cu:1453-1568), so the table cannot touch them until those call sites are hooked.
+| A1 field | what it is | what it cannot tell you |
+|---|---|---|
+| read_bytes | logical streamed blob bytes | not /proc read_bytes, not distinct experts |
+| rchar_delta | page-cache share proxy | - |
+| active_read_ms / read_share_pct | host-call time over wall | NOT exposed storage stall |
+| cold_read_ms | allocation + read + repack | which of the three |
+| h2d_copy_ms | host submission | DMA completion |
+| router_sync_ms | includes GPU work before ev_router | not necessarily idle |
+| cpu_join_ms | remaining wait after concurrent work | not total CPU cost |
+| promo_read_ms | inside promo_ms | - |
 
-3. IMPLEMENTATION WAVES
+Must be added before any Wave 2 or 3 claim (AS:3.3, CA:P6, HM item 1, DSAD:7 Gate 0, WM:9 step 0):
+  1. GPU event deltas per stage per chunk per card: dequant, activation convert, SGEMM, C cast, resident W1/W2, cold W1/W2, H2D, D2H, plus four pairs per DSA layer (idx_score, idx_topk, mqa, wy) and two around the grouped launches.
+  2. Per-layer CPU monotonic start/end: route wait, grouping, pread/repack, CPU issue/completion/join, cold-buffer wait, promotion, handoff, drain.
+  3. Per-layer distinct expert ids by residency, assigned rows, group-width histogram, cold batches, H2D bytes, promotions. D(S) is counted here, in super-chunk pass C, not in the A1 chunk loop.
+  4. CPU useful time vs spin/yield vs TLS merge, task-clock total, per-card busy share from the sampler in the same leg.
+  5. A timing-enabled vs disabled control leg: an intrusive trace is not a speed result.
+  First question to answer: of the 26.0 s CPU-attributable idle, how much is CPU compute, how much join/park latency, how much contention with engine and HTTP threads on 7 allowed CPUs. Second: is the MoE stage 15-20 s or nearer 7 s (WM:14 Q1 says the two cannot both be right).
 
-Order (agreed): A1 stats -> layer-major super-chunk rev4 -> compute track -> conditional I/O pool.
+6. OPEN QUESTIONS FOR ORACLE
 
-Wave 1 - Qwen3.8-derived, first:
-  (1) commit and measure A1 STRATA_NC_STREAM_STATS (zero speed change; first line of the order, not only a measure column).
-  (2) a: layer-major super-chunk rev4 (approved).
-  (3) c: rocBLAS table producer + KQ call-site hook (only after the hook lands; as written the table reaches no dense GEMM on this model).
-  (4) b: dense FP16 path, only with operator sign-off.
-  Measures: A1 stats on every leg; 8k/16k legs first, then 120k confirmation; same-boot pairs; pin --vram-experts-gb/--host-experts-gb to hold residency (design R11); rule 55 warm sha reproducibility; tokens+KL gate for a; operator sign-off before b becomes default.
-  Expected after wave 1: 130-175 tok/s at 120k (a alone, design 8.3 EST); b/c gains unanchored until measured.
-
-Wave 2 - upstream: (d) wider MXFP4 groups, (e) dp4a, plus the parallel expert I/O pool C1+C3 from journal/nemochonk_parallel_expert_io_prefetch_design_20261229.md (conditional on A1 s >= 0.3).
-  Measures: same protocol; MoE stage time and cpu_join_ms before/after; dp4a parity vs float path on a fixed prompt; wider-group parity per token.
-
-Wave 3 - own ideas: (f) cross-card pipelining, (g) router sync removal, (h) CPU pool tuning.
-  Measures: card2/card3 busy shares from run_gpu_sampler.py (target union-busy rising from 59.5%, both>50% rising from 1.3%); router_sync_ms and cpu_join_ms from A1; 120k confirmation.
-
-4. OPEN QUESTIONS FOR ORACLE
-
-Q1  Is FP16-in/FP16-out dense prefill acceptable with operator sign-off given the STRATA_HIP_PROMPT_F16 precedent (src/prefill/gemm.cu:589-610), or must dense stay FP32-in/FP32-out with rocBLAS tuning only?
-Q2  Does S=4096 at ctx 262144 fit with the dense path and table (247.9 MiB S-wide set, -78 experts/card, headroom 930/964 MiB at b9)?
-Q3  Should wider MXFP4 groups (16/32) be gated on super-chunk (more tokens per expert) or built independently?
-Q4  Is dp4a exact for MXFP4 E2M1 with per-32-block E8M0 scale, and does it change accumulation order vs the current float path?
-Q5  Cross-card pipelining: layer split vs chunk split, and does it need a second d_streams carrier (VRAM)?
-Q6  Measurement regime: same-boot pairs with pinned residency vs cross-boot; how many legs per wave?
-Q7  Must the rocBLAS table cover f16/f16_f32 before the dense path lands, or can f32/bf16 land first?
-Q8  Is the 8-token cap on non-TC GPU a hard correctness limit or a tuning choice (nc_grouped_tokens.hpp:28-30)?
-
-A1 STRATA_NC_STREAM_STATS must measure (already implemented, nc_engine.cu:59, :2406-2417, printed once per chunk):
-  chunk_tokens, req_tokens, chunk_wall_ms, batches, streamed_experts, cold_experts,
-  read_bytes, rchar_delta (page-cache share), active_read_ms, wall_ms,
-  volume_MiB_per_token, wall_equiv_MiBps, active_MiBps, read_share_pct,
-  router_sync_ms, cold_read_ms, h2d_copy_ms, gpu_sync_ms, cpu_join_ms, promo_ms, promo_read_ms.
-  Must show: s = read_share_pct (stall share, not just volume), active_MiBps vs wall_equiv_MiBps, read_bytes vs rchar_delta, and the split of the 40.5% neither-busy wall into router_sync_ms, cpu_join_ms, gpu_sync_ms, cold_read_ms, h2d_copy_ms, promo_ms.
-  Missing for the compute track (A1 must add): per-stage GPU time (dense GEMM, MoE grouped, indexer, attention, WY), card0 vs card1 busy time, CPU pool busy vs join split.
-  D(S) (distinct expert count per layer per super-chunk, design 8.1) is NOT an A1 chunk-loop field: it belongs to the layer-major super-chunk loop (pass C, one expert visit per layer per super-chunk) and is measured there.
+Q1  Does the operator accept any rounding change in this track (FP16 operands, int8 activation), given DG's 1.02-1.06x and 1.10-1.18x are EST arithmetic and both sit outside the exact path?
+Q2  Is S=16384 worth a boot given its 112 tok/s ceiling and possible CPU-overlap loss, or does the super-chunk ship only as the identity/architecture enabler for the cross-card pipeline?
+Q3  May the dense stage be re-ranked after D0, even below the DSA score pass, if D0 shows ~5.3 s?
+Q4  For the expert-to-GPU move (2.8), is CPU-order emulation mandatory or may a signed-off GPU reference replace it?
+Q5  Cross-card pipeline (3.1): two card-local carriers with a completion fence, or one extra 288 MiB carrier, and who owns the 7-CPU mask while both stages run?
+Q6  Confirm G=32 as a FLAT cap with no S-gate (fill waste is zero, WM:4 F3), and that the 8-token cap is a hard array bound (K:4021-4023 clamp and s_toks[8]; case_grouped_token_plan, test_host_expert_budget.cpp:446-468) that 2.4 must move together with the tests.
+Q7  Is 3.385 G the authoritative projection count for dense arithmetic and cache sizing (AS:1.2, mode-0 shapes already fused), with a per-tensor load print to confirm?
+Q8  The decode-30-tok/s and cross-card-pipeline design lanes do not exist on disk yet: do they fold into this document when they land, or stay separate?
