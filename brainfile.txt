@@ -11392,3 +11392,109 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         the pinned sha; the 2026-12-29 facts live in this brainfile only
       HEAD at this write is 7c720a12aa, brainfile only, uncommitted
       no build, no test, no GPU action, no prod model call, no staging and no commit was performed by this section
+   20 LAYER-MAJOR SUPER-CHUNK PREFILL: IMPLEMENTATION OF 2026-12-29 (fixer lane)
+      20.1 State
+        code written in engine/src/nemochonk/nc_engine.cu, nc_engine.hpp, nc_main.cpp; compile-checked
+          only (gfx906 HIP standalone, 0 errors); NOT built with CMake, NOT booted, NOT measured, nothing
+          staged or committed
+        Oracle review round 1 returned NOT APPROVED with three blocking defects, all static; all three are
+          fixed (20.7) and the compile check was rerun clean
+        Oracle review round 2 confirmed those three fixed and returned ONE blocking defect (20.8); fixed and
+          recompiled clean
+        Oracle review round 3 verified the 20.8 event guard as PASS and returned ONE blocking defect (20.9.1,
+          the bridge drain ordered after the host overwrite); fixed and recompiled clean; awaiting round 4
+        journal/nemochonk_superchunk_implementation_20261229.md is the record (files, lines, refusals,
+          deviations, not-run list)
+        spec is journal/nemochonk_layer_major_superchunk_prefill_design_20261229.md revision 4 (7c720a12aa)
+      20.2 Flag
+        --superchunk N or NC_SUPERCHUNK=N (env only read when the flag is absent); 0 = off = default and
+          byte-identical to HEAD's chunk-major loop
+        S must be a whole multiple of the resolved chunk and >= it; S == chunk is the identity arm
+        load refusals: elastic, peer, MTP, lookup, dflash2 draft probe, tap capture, dump-taps, K-quant MoE
+          with S > chunk, S > chunk*K, carrier does not fit the reserve
+        request fallbacks (chunk-major, said once): prompt shorter than S, embedding forward, dump-taps
+      20.3 Carrier
+        63,856 B/token per card computed from the real allocation list (nc_superchunk_row_bytes), because
+          the design table omits d_groups (400 B/token) although its own D10 sizes it for S*K; at S=4096 that
+          is 249.4 MiB per card
+        grows to S: d_streams, d_shortcut, d_shared_out, d_routed_out, d_topk_ids/wts, d_latent_in,
+          d_latent_in_f32, d_latent_accum, d_w1/s1/w2/s2_ptrs, d_task_tok/wt, d_groups, the pinned host
+          mirror and a 256-entry group batch
+        stays chunk-sized: d_moe_inter, d_router_logits, d_dense_inter, d_shared_inter, all mixer scratch,
+          the three K-quant images, d_latent_normed, d_latent_cpu_in and the CPU ring
+      20.4 Known gaps, named for the review
+        the CPU expert pool keeps chunk-sized buffers, so a visit runs it once per sub-chunk synchronously
+          and loses the chunk-major CPU/GPU expert overlap
+        no cancellation hook exists in this tree, so a visit is not interruptible between sub-chunks
+          (the earlier "streamed expert split into segments" gap is gone: 20.7.1 removed the split)
+      20.5 Compile check command (never boots)
+        run/compile_check_nc_engine_gfx906.sh <files>   (ROCm 6.1.0 clang++, --offload-arch=gfx906,
+          gcc-15 pin, -isystem /opt/rocm-6.1.0/include, -x hip -c, objects under run/obj-superchunk)
+      20.6 Not run
+        no CMake build, no boot, no GPU action, no model call, no measurement, no unit test, no identity-arm
+          (S == chunk) parity comparison, no prod 8009 touch
+      20.7 Oracle round 1 fixes (journal section 10 is the record)
+        20.7.1 streamed expert read once, not once per segment (finish_moe_routed_superchunk)
+          the visit's cold list was flattened into min(max_tokens, toc_cap)-row segments, each with its own
+            stage slot, its own read_expert_blob and its own full-blob H2D, and cold_experts++ per segment
+          on HIP nc_tc_ok() is false so max_tokens is 8: at S=8192 (about 160 rows/expert at K=10) one
+            expert cost about 20 reads and 20 copies per layer instead of 1, and A1's cold_experts counter
+            was inflated against chunk-major
+          now: whole experts fill the stage slots (n_exp per batch), one read into h_stage_base+si*eb.total(),
+            one copy of n_exp*eb.total(), and every <=max_cg-row group of that expert is emitted against the
+            same staged blob like chunk-major; only the launch batch is bounded (toc_cap rows, stage slots
+            experts); an expert naming more than toc_cap rows is refused, never split; group width is
+            min(max_tokens, row_cap); cold_experts++ once per expert
+        20.7.2 head_q8 is decided before the final norm (NcEngine::forward_superchunk)
+          the final norm was called with out_act_q8 = nullptr while the head took head_q8 = gl.d_act_q8 when
+            last_cw == 1 and the output linear is K-quant, so the head quantized a stale image
+          now: head_last = (done + S_cur == T) first, then head_q8 = (last_cw == 1 && head_last &&
+            nc_qtype_is_kquant) ? gl.d_act_q8 : nullptr, passed as out_act_q8 to nc_wide_read_rmsnorm and to
+            nc_linear_f32, and it also gates the logits/greedy block, exactly as chunk-major does
+        20.7.3 pinned staging buffers are drained before reuse (forward_superchunk)
+          h_emb_stage (Tmax*H u16) and h_streams_bridge (Tmax*R*H f32) stay chunk-wide by design 3.5, but a
+            visit reused them per c0 piece with no ordering, so the host overwrote them under an in-flight
+            async H2D (cudaStreamSynchronize(gprev.stream) only orders the D2H side)
+          now: cudaStreamSynchronize(g0.stream) before every inner embedding pass (including the first, since
+            a previous visit may still have a copy in flight) and, for the bridge, the drain of g.stream
+            before the host bridge is rewritten (20.9.1 fixed the remaining ordering)
+        recompile after the three fixes: nc_engine.cu 0 errors / 237 warnings (same class, all
+          -Wunused-result; HEAD control 229), nc_main.cpp 0 errors / 1 pre-existing warning; log
+          run/obj-superchunk/final.log
+      20.8 Oracle round 2 fix: the pinned group batch h_sc_groups was rewritten under its own H2D
+        20.8.1 what was wrong (launch_superchunk_experts)
+          h_sc_groups is ONE pinned buffer, rewritten on the host for every expert launch of a visit and
+            copied with cudaMemcpyAsync into d_sc_groups; nothing ordered a later rewrite against an
+            earlier copy
+          the two loops that call launch_superchunk_experts, the resident one and the cold one, run it
+            back to back with no sync, and the host runs far ahead of g.stream
+            (about 40 launches a layer at S=8192, about 5 even at S == chunk), so a later batch could
+            overwrite the staging before the earlier H2D read it -> silently wrong group table, hence
+            wrong expert pointers and token offsets
+          chunk-major already guards its own h_groups this way, with ev_h2d_groups/h2d_groups_pending
+        20.8.2 the fix (Oracle's first option, not the ping-pong)
+          GpuCtx gains ev_sc_groups + sc_groups_pending beside ev_h2d_groups/h2d_groups_pending,
+            created with the h_sc_groups/d_sc_groups batch at load and destroyed in free_all
+          launch_superchunk_experts drains ev_sc_groups before rewriting h_sc_groups and records it
+            right after the d_sc_groups copy - not after the expert kernels - so a later launch waits
+            only for the staging to be free, not for the expert math
+          device side unchanged: d_sc_groups/d_task_tok/d_task_wt reuse is already stream-ordered
+          cost: one event wait per launch, the same trade chunk-major makes
+        20.8.3 compile after 20.8
+          nc_engine.cu 0 errors / 240 warnings (the 3 extra are -Wunused-result from the ev_sc_groups
+            destroy/sync/record, same class as the rest of the file); nc_main.cpp 0 errors / 1 pre-existing
+          object sizes: nc_engine.cu.o 2,122,472 B, nc_main.cpp.o 764,576 B
+      20.9 Oracle round 3 fix: the bridge's reader stream drained after the host overwrite
+        20.9.1 what was wrong (forward_superchunk, non-P2P branch)
+          per c0 piece the order was: sync(gprev.stream), blocking D2H INTO h_streams_bridge,
+            sync(g.stream), async H2D OUT of it on g.stream
+          the blocking D2H is the host write and g.stream is the reader, so the drain came one step too
+            late: with S_cur > sub, piece c0+sub overwrote the pinned bridge while piece c0's H2D could
+            still be reading it, and a visit's first piece could overwrite under the previous visit's H2D
+          the 20.7.3 record said "right before the bridge's H2D", which described the wrong ordering
+        20.9.2 the fix
+          drain the reader first, each stream with its own device current: setDevice(g), sync(g.stream),
+            setDevice(gprev), sync(gprev.stream), blocking D2H, setDevice(g), async H2D
+          no extra cost: the same two drains, now both ahead of the host write
+        20.9.3 compile after 20.9
+          nc_engine.cu 0 errors / 240 warnings (unchanged count and class)

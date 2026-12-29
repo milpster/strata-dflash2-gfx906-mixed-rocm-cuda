@@ -135,6 +135,13 @@ void print_usage() {
         "  --split B              Block split index for 2-GPU pipeline (default: auto=21)\n"
         "  --ctx N                Max KV context length (default: 8192)\n"
         "  --chunk N              Prefill chunk size (default: 0 = auto 256..4096)\n"
+        "  --superchunk N         Layer-major prefill: visit each layer's experts once per N-token super-chunk\n"
+        "                         instead of once per --chunk. N must be a multiple of the resolved --chunk and at\n"
+        "                         least it; N == chunk is the identity arm. 0 = off (default, or NC_SUPERCHUNK).\n"
+        "                         The carrier costs about 62 KiB of VRAM per token on both cards, taken from the\n"
+        "                         expert pool. Not with --elastic, --peer-device, --mtp 1, --lookup N > 0,\n"
+        "                         --dflash2-draft-probe N or --dump-taps DIR; a prompt shorter than N, an image\n"
+        "                         forward or a tap dump falls back to the chunk-major loop.\n"
         "  --vram-experts-gb F    Cap VRAM expert cache per GPU in GiB (-1 = auto fill)\n"
         "  --host-experts-gb F    Cap the host RAM expert arenas (all MoE layers together) in GiB; experts past\n"
         "                         the cap are read from the GGUF on demand (-1 = no cap, default)\n"
@@ -870,6 +877,7 @@ int main(int argc, char** argv) {
     int bench_repeats = 1;
     bool explicit_gpu_ids = false;
     bool peer_auto = false;
+    bool superchunk_given = false;
     int num_gpus_flag = -1;
     float temp = 0.0f, top_p = 1.0f, min_p = 0.005f;
     int top_k = 0;
@@ -907,6 +915,19 @@ int main(int argc, char** argv) {
         else if (a == "--split") opts.split_block = std::atoi(nx().c_str());
         else if (a == "--ctx") opts.max_ctx = std::atoi(nx().c_str());
         else if (a == "--chunk") opts.max_chunk = std::max(0, std::atoi(nx().c_str()));
+        else if (a == "--superchunk") {
+            // The launcher turns NC_SUPERCHUNK into this flag; the engine reads no NC_* chunk variable, so one
+            // place decides. 0 is the explicit off, and the load validates the value against the resolved chunk.
+            const std::string raw = nx();
+            int sv = 0;
+            if (!parse_i32_safe(raw, sv) || sv < 0) {
+                std::fprintf(stderr, "ERROR: --superchunk needs a token count >= 0 (0 = off), got '%s'\n",
+                             raw.c_str());
+                return 2;
+            }
+            opts.superchunk_tokens = sv;
+            superchunk_given = true;
+        }
         else if (a == "--vram-experts-gb") opts.vram_experts_cap_gib = std::atof(nx().c_str());
         else if (a == "--host-experts-gb") {
             // The raw text is read once: nx() advances the argument cursor, so a second call in the error
@@ -1073,6 +1094,21 @@ int main(int argc, char** argv) {
         if (!nc_host_total_gb_value_ok(opts.host_total_cap_gib, ht_err)) {
             std::fprintf(stderr, "ERROR: %s\n", ht_err.c_str());
             return 2;
+        }
+    }
+    // --superchunk: NC_SUPERCHUNK is read here when the flag is absent, so the launcher can set either and one
+    // place decides; an explicit --superchunk wins. A stated 0 is an off, exactly like an absent flag. The value
+    // needs the resolved chunk (a multiple of it, at least it), which only the load knows, so the width checks and
+    // the refusals live there and exit 1.
+    if (!superchunk_given) {
+        const char* env_sc = std::getenv("NC_SUPERCHUNK");
+        if (env_sc != nullptr && env_sc[0] != '\0') {
+            int sv = 0;
+            if (!parse_i32_safe(env_sc, sv) || sv < 0) {
+                std::fprintf(stderr, "ERROR: NC_SUPERCHUNK needs a token count >= 0 (0 = off), got '%s'\n", env_sc);
+                return 2;
+            }
+            if (sv > 0) opts.superchunk_tokens = sv;
         }
     }
     if (do_info) return run_info(opts.model_dir);     // a pure query, reached only by a combination that could run

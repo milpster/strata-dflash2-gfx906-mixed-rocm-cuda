@@ -62,6 +62,26 @@ static bool nc_stream_stats_env() {
     return on;
 }
 
+// --superchunk: bytes of the S-wide carrier, one card, computed from the allocations the load really makes.
+// It differs from the design note's 63,456 B/token by including d_groups (sizeof(GpuExpertGroup) * K = 400 B at
+// K = 10), which the note's table omits although the same section sizes it for S*K.
+static uint64_t nc_superchunk_row_bytes(const NcConfig& cfg) {
+    const uint64_t H = (uint64_t)cfg.dim;
+    const uint64_t R = (uint64_t)cfg.num_residuals;
+    const uint64_t L = (uint64_t)cfg.expert_latent_dim;
+    const uint64_t K = (uint64_t)cfg.num_experts_per_tok;
+    return R * H * sizeof(float) + 3u * H * sizeof(uint16_t) + L * sizeof(uint16_t) +
+           2u * L * sizeof(float) + K * sizeof(int32_t) * 2u + K * sizeof(float) * 2u +
+           K * sizeof(void*) * 4u + K * sizeof(GpuExpertGroup);
+}
+
+// Every card holds its own copy of the carrier at the same width: the block split still needs each card's own
+// stream rows for its own layers, and the card-to-card hand-off copies rows, not pointers.
+static uint64_t nc_superchunk_bytes(int superchunk_tokens, const NcConfig& cfg, int n_gpus) {
+    if (superchunk_tokens <= 0) return 0;
+    return (uint64_t)superchunk_tokens * nc_superchunk_row_bytes(cfg) * (uint64_t)n_gpus;
+}
+
 static uint64_t nc_read_rchar() {
     FILE* f = std::fopen("/proc/self/io", "r");
     if (!f) return 0;
@@ -655,6 +675,11 @@ struct GpuCtx {
     int32_t*        d_task_tok = nullptr;
     float*          d_task_wt = nullptr;
     GpuExpertGroup* d_groups = nullptr;
+    // --superchunk only (null otherwise): the one batch of rebased groups a layer-major expert launch runs at a
+    // time, staged into d_moe_inter's chunk*K row budget instead of resizing it to S*K (design 3.3).
+    static constexpr int SC_GROUP_BATCH = 256;
+    GpuExpertGroup* d_sc_groups = nullptr;
+    GpuExpertGroup* h_sc_groups = nullptr;
 
     int32_t* h_topk_ids = nullptr;
     float*   h_topk_wts = nullptr;
@@ -694,6 +719,11 @@ struct GpuCtx {
     uint64_t rb_desc_sig = 0;
     cudaEvent_t     ev_h2d_groups = nullptr;
     bool            h2d_groups_pending = false;
+    // --superchunk: the one pinned group batch h_sc_groups is rewritten into before each expert launch. The
+    // event is recorded on the d_sc_groups copy, not on the kernels, so the host can rewrite the staging as
+    // soon as the copy has read it; chunk-major guards its own h_groups the same way with ev_h2d_groups.
+    cudaEvent_t     ev_sc_groups = nullptr;
+    bool            sc_groups_pending = false;
     float*         h_latent_cpu_ring[CPU_OUT_RING] = {};
     cudaEvent_t    cpu_ring_ev[CPU_OUT_RING] = {};
     bool           cpu_ring_busy[CPU_OUT_RING] = {};
@@ -772,6 +802,8 @@ struct GpuCtx {
         free_host(h_w2_ptrs); free_host(h_s2_ptrs);
         free_host(h_task_tok); free_host(h_task_wt);
         free_host(h_groups);
+        free_host(h_sc_groups);
+        d_sc_groups = nullptr;
         free_host(h_task_pkt);
         free_host(h_group_pkt);
         free_host(h_router_d2h);
@@ -790,6 +822,8 @@ struct GpuCtx {
         if (ev_router) { cudaEventDestroy(ev_router); ev_router = nullptr; }
         if (ev_h2d_groups) { cudaEventDestroy(ev_h2d_groups); ev_h2d_groups = nullptr; }
         h2d_groups_pending = false;
+        if (ev_sc_groups) { cudaEventDestroy(ev_sc_groups); ev_sc_groups = nullptr; }
+        sc_groups_pending = false;
         if (cublas) { cublasDestroy(cublas); cublas = nullptr; }
         if (copy_stream) { cudaStreamDestroy(copy_stream); copy_stream = nullptr; }
         if (stream) { cudaStreamDestroy(stream); stream = nullptr; }
@@ -2388,6 +2422,16 @@ struct NcEngine::Impl {
     // parameter and the loader (which passes count_stats=false) needs no access to them at all.
     NcStats* req_stats = nullptr;
     NcStreamStats stream_stats;
+    // --superchunk: S as resolved at load (0 = off) and sub = the resolved chunk. The one reason string holds the
+    // last fall-through cause so a repeated request cannot flood the log with the same line.
+    int sc_tokens = 0;
+    std::string sc_reason;
+    // Rows one expert launch may carry: d_moe_inter stays chunk*K * I bytes, so a layer-major visit has to run
+    // its S*K rows in batches of at most this many (design 3.3). Set at load beside sc_tokens.
+    int sc_row_cap = 0;
+    // Entries the pinned cold-staging token/weight/group tables hold (chunk*K), the second bound a streamed batch
+    // obeys. Set beside the cold stage allocation.
+    int sc_cold_rows = 0;
 
     void print_stream_stats(int chunk_tokens, double chunk_wall_ms, const NcStats& st) {
         const NcStreamStats& s = stream_stats;
@@ -2849,6 +2893,10 @@ struct NcEngine::Impl {
         bool use_peer_group_pkt = false;
         bool cpu_async_started = false;
         std::vector<CpuExpertGroup> cpu_groups;
+        // --superchunk: the CPU pool keeps its chunk-sized buffers, so its groups are collected per sub-chunk
+        // window instead of one list for the whole T. Entry w holds the groups whose token ids are window-local
+        // to rows [w*sub, w*sub + sub) of the super-chunk.
+        std::vector<std::vector<CpuExpertGroup>> cpu_windows;
         std::vector<std::pair<int, std::vector<std::pair<int32_t, float>>>> cold_pcie;
         std::vector<int> promote_candidates;
         uint64_t pre_chunk_lru = 0;
@@ -2877,9 +2925,14 @@ struct NcEngine::Impl {
     }
 
     // Phase 1 (100% async, ZERO host sync!): queue router + latent down_proj + D2H copies + ev_router
+    //
+    // superchunk_row settles the sub-chunk's row inside the S-wide buffers (its token offset), and
+    // superchunk_defer drops the D2H copy, the event record and the accumulator memset so one layer-major visit
+    // issues them once for the whole super-chunk instead of once per sub-chunk. Both default to today's behaviour.
     void queue_moe_router(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
                           const __nv_bfloat16* shortcut_in, int T,
-                          const uint8_t* shortcut_q8 = nullptr) {
+                          const uint8_t* shortcut_q8 = nullptr,
+                          int superchunk_row = 0, bool superchunk_defer = false) {
         const int L = cfg.expert_latent_dim;
         const int E = cfg.num_experts;
         const int K = cfg.num_experts_per_tok;
@@ -2887,27 +2940,40 @@ struct NcEngine::Impl {
         // Host-side; inside a --cuda-graph capture the caller commits before the graph launch (a capture may not query events).
         if (!capturing) commit_moe_promotions(m);
 
-        const bool single_d2h = (T <= GpuCtx::SINGLE_D2H_MAX_T && K <= GpuTaskPacket::MAX_K && g.d_router_d2h != nullptr);
+        // A super-chunk routing row is written to the S-wide top-k arrays and copied once by the commit, so the
+        // decode-sized single-D2H packet never applies to it, not even at a tiny --chunk.
+        const bool single_d2h = (T <= GpuCtx::SINGLE_D2H_MAX_T && K <= GpuTaskPacket::MAX_K &&
+                                 g.d_router_d2h != nullptr && superchunk_row == 0 && !superchunk_defer);
         const size_t ids_b = single_d2h ? single_d2h_ids_bytes(T, K) : 0u;
         const size_t wts_b = single_d2h ? single_d2h_wts_bytes(T, K) : 0u;
         int32_t* d_tids = single_d2h ? reinterpret_cast<int32_t*>(g.d_router_d2h) : g.d_topk_ids;
         float*   d_twts = single_d2h ? reinterpret_cast<float*>(g.d_router_d2h + ids_b) : g.d_topk_wts;
         float*   d_latf = single_d2h ? reinterpret_cast<float*>(g.d_router_d2h + ids_b + wts_b) : g.d_latent_in_f32;
+        // A super-chunk row offset moves the routing row, the f32 latent image and the bf16 latent down_proj
+        // destination together, so the kernels' S-local token ids (sub-chunk row c0 + t) land on the right rows.
+        const size_t row_off = (size_t)superchunk_row;
+        d_tids += row_off * (size_t)K;
+        d_twts += row_off * (size_t)K;
+        d_latf += row_off * (size_t)L;
+        __nv_bfloat16* d_latent_in_row = g.d_latent_in + row_off * (size_t)L;
 
         nc_linear_f32(g.cublas, shortcut_in, m.gate, g.d_router_logits, T, g.d_fp8_deq, g.stream, shortcut_q8, g.d_act_q8, g.fp8_deq_elems);
         nc_moe_router_topk(g.d_router_logits, m.router_biases, d_tids, d_twts,
                            T, E, K, cfg.routed_scale, cfg.router_bias_in_score_space, g.stream);
-        nc_linear(g.cublas, shortcut_in, m.down_proj, g.d_latent_in, T, g.d_fp8_deq, g.stream, shortcut_q8, g.d_act_q8, g.fp8_deq_elems);
-        uint8_t* lat_q8_out = (T <= 6 && m.is_kquant) ? g.d_moe_lat_q8 : nullptr;
-        nc_bf16_to_f32(g.d_latent_in, d_latf, (int64_t)T * L, g.stream, lat_q8_out, L);
+        nc_linear(g.cublas, shortcut_in, m.down_proj, d_latent_in_row, T, g.d_fp8_deq, g.stream, shortcut_q8, g.d_act_q8, g.fp8_deq_elems);
+        // The deferred path quantizes nothing here: a layer-major visit's grouped launches quantize the whole
+        // S-wide latent once, in launch_superchunk_experts, which is also the only image they read.
+        uint8_t* lat_q8_out = (T <= 6 && m.is_kquant && !superchunk_defer) ? g.d_moe_lat_q8 : nullptr;
+        nc_bf16_to_f32(d_latent_in_row, d_latf, (int64_t)T * L, g.stream, lat_q8_out, L);
 
+        if (superchunk_defer) return;   // one copy, one event and one memset for the whole super-chunk
         if (single_d2h) {
             cudaMemcpyAsync(g.h_router_d2h, g.d_router_d2h, ids_b + wts_b + (size_t)T * (size_t)L * sizeof(float),
                             cudaMemcpyDeviceToHost, g.stream);
         } else {
-            cudaMemcpyAsync(g.h_topk_ids, g.d_topk_ids, (size_t)T * K * sizeof(int32_t), cudaMemcpyDeviceToHost, g.stream);
-            cudaMemcpyAsync(g.h_topk_wts, g.d_topk_wts, (size_t)T * K * sizeof(float), cudaMemcpyDeviceToHost, g.stream);
-            cudaMemcpyAsync(g.h_latent_in, g.d_latent_in_f32, (size_t)T * L * sizeof(float), cudaMemcpyDeviceToHost, g.stream);
+            cudaMemcpyAsync(g.h_topk_ids + row_off * (size_t)K, d_tids, (size_t)T * K * sizeof(int32_t), cudaMemcpyDeviceToHost, g.stream);
+            cudaMemcpyAsync(g.h_topk_wts + row_off * (size_t)K, d_twts, (size_t)T * K * sizeof(float), cudaMemcpyDeviceToHost, g.stream);
+            cudaMemcpyAsync(g.h_latent_in + row_off * (size_t)L, d_latf, (size_t)T * L * sizeof(float), cudaMemcpyDeviceToHost, g.stream);
         }
         // Inside a --cuda-graph capture the event must be an external node, or the host wait below would not see it.
 #if defined(STRATA_USE_HIP) && !defined(cudaEventRecordExternal)
@@ -2916,6 +2982,22 @@ struct NcEngine::Impl {
         cudaEventRecordWithFlags(g.ev_router, g.stream, capturing ? cudaEventRecordExternal : cudaEventRecordDefault);
 #endif
         cudaMemsetAsync(g.d_latent_accum, 0, (size_t)T * L * sizeof(float), g.stream);
+    }
+
+    // The deferred half of a super-chunk's router phase: one S*K device-to-host copy, one event, one S*L memset,
+    // issued after the last sub-chunk instead of once per sub-chunk (design 3.2).
+    void commit_moe_router_superchunk(GpuCtx& g, const NcConfig& cfg, int S) {
+        const int K = cfg.num_experts_per_tok;
+        const int L = cfg.expert_latent_dim;
+        cudaMemcpyAsync(g.h_topk_ids, g.d_topk_ids, (size_t)S * K * sizeof(int32_t), cudaMemcpyDeviceToHost, g.stream);
+        cudaMemcpyAsync(g.h_topk_wts, g.d_topk_wts, (size_t)S * K * sizeof(float), cudaMemcpyDeviceToHost, g.stream);
+        cudaMemcpyAsync(g.h_latent_in, g.d_latent_in_f32, (size_t)S * L * sizeof(float), cudaMemcpyDeviceToHost, g.stream);
+#if defined(STRATA_USE_HIP) && !defined(cudaEventRecordExternal)
+        cudaEventRecord(g.ev_router, g.stream);
+#else
+        cudaEventRecordWithFlags(g.ev_router, g.stream, capturing ? cudaEventRecordExternal : cudaEventRecordDefault);
+#endif
+        cudaMemsetAsync(g.d_latent_accum, 0, (size_t)S * L * sizeof(float), g.stream);
     }
 
     // Queue shared FFN (independent of router output; runs on GPU while CPU syncs ev_router!)
@@ -2930,10 +3012,17 @@ struct NcEngine::Impl {
     }
 
     // Phase 2: sync ONLY ev_router (GPU is busy with mixer + shared FFN!), build plan, kick off CPU pool + single H2D packet
+    //
+    // sc_rows > 0 is the layer-major visit: the routing rows of this sub-chunk sit at row_off inside the S-wide
+    // arrays, and the CPU pool keeps its chunk-sized buffers, so its groups are emitted once per sub-chunk window
+    // with window-local token ids instead of one list for the whole T (design 6.2).
     bool sync_and_dispatch_moe(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
                                int T, bool overlap_cpu, int promote_thresh, NcStats& stats,
-                               MoeDispatchPlan& plan, std::string& err) {
+                               MoeDispatchPlan& plan, std::string& err,
+                               int sc_rows = 0, int row_off = 0, int sc_sub = 0) {
         const int L = cfg.expert_latent_dim;
+        // A layer-major call must name the sub-chunk width it was emitted at; 0 would divide by zero below.
+        if (sc_rows > 0) sc_sub = std::max(1, sc_sub);
         const int E = cfg.num_experts;
         const int K = cfg.num_experts_per_tok;
 
@@ -2943,6 +3032,13 @@ struct NcEngine::Impl {
         if (st) stream_stats.router_sync_ms += nc_mono_ms() - t_router;
 
         plan.cpu_groups.clear();
+        if (sc_rows > 0) {
+            const int n_win = (T + sc_sub - 1) / sc_sub;
+            plan.cpu_windows.resize((size_t)n_win);
+            for (auto& w : plan.cpu_windows) w.clear();
+        } else {
+            plan.cpu_windows.clear();
+        }
         plan.cold_pcie.clear();
         plan.promote_candidates.clear();
         plan.pre_chunk_lru = m.lru_clock;
@@ -2957,17 +3053,26 @@ struct NcEngine::Impl {
         plan.peer_out_slot = -1;
         plan.cpu_slot = -1;
         plan.peer_wait_seq = 0;
-        plan.use_grouped_gpu = (T > 1);
+        // A layer-major visit always takes the grouped kernels, so that every routed row lands in the same kind
+        // of group table the executor batches, even when the last super-chunk of a request is a single row.
+        plan.use_grouped_gpu = (T > 1 || sc_rows > 0);
         plan.use_task_pkt = (!plan.use_grouped_gpu && K <= GpuTaskPacket::MAX_K);
         plan.use_group_pkt = false;
         plan.use_peer_group_pkt = false;
 
-        const bool single_d2h = (T <= GpuCtx::SINGLE_D2H_MAX_T && K <= GpuTaskPacket::MAX_K && g.h_router_d2h != nullptr);
+        // A layer-major dispatch always reads the S-wide top-k staging, which its commit filled in one copy; the
+        // decode-sized single-D2H packet is never used with it, not even at a tiny --chunk.
+        const bool single_d2h = (sc_rows <= 0 && T <= GpuCtx::SINGLE_D2H_MAX_T &&
+                                 K <= GpuTaskPacket::MAX_K && g.h_router_d2h != nullptr);
         const size_t ids_b = single_d2h ? single_d2h_ids_bytes(T, K) : 0u;
         const size_t wts_b = single_d2h ? single_d2h_wts_bytes(T, K) : 0u;
         const int32_t* h_tids = single_d2h ? reinterpret_cast<const int32_t*>(g.h_router_d2h) : g.h_topk_ids;
         const float*   h_twts = single_d2h ? reinterpret_cast<const float*>(g.h_router_d2h + ids_b) : g.h_topk_wts;
         const float*   h_latf = single_d2h ? reinterpret_cast<const float*>(g.h_router_d2h + ids_b + wts_b) : g.h_latent_in;
+        // A layer-major visit reads its routing rows at the sub-chunk's row offset (indexed below, by row) and its
+        // latent rows at the same offset here. The single-D2H packet path (T <= 6) never reaches here with one.
+        if (sc_rows > 0 && !single_d2h) h_latf += (size_t)row_off * (size_t)L;
+
 
         if (T <= GpuCtx::SINGLE_D2H_MAX_T && promote_thresh > 0 && !m.expert_hits.empty()) {
             if ((m.heat_rows / 128u) != ((m.heat_rows + (uint64_t)T) / 128u)) {
@@ -3082,7 +3187,10 @@ struct NcEngine::Impl {
                 }
             }
         } else {
-            const bool can_grp_pkt = (T <= GpuCtx::SINGLE_D2H_MAX_T && T * K <= GpuGroupPacket::MAX_TASKS && g.h_group_pkt != nullptr);
+            // The packet path is a decode shortcut (T <= 6). A layer-major visit is one sub-chunk wide and always
+            // exceeds it, and its tables live in the S-wide staging, so it never takes the packet.
+            const bool can_grp_pkt = (sc_rows <= 0 && T <= GpuCtx::SINGLE_D2H_MAX_T &&
+                                      T * K <= GpuGroupPacket::MAX_TASKS && g.h_group_pkt != nullptr);
             if (!can_grp_pkt) {
                 if (g.h2d_groups_pending) {
                     double t = st ? nc_mono_ms() : 0.0;
@@ -3105,10 +3213,14 @@ struct NcEngine::Impl {
                 cpu_buckets[(size_t)e].clear();
             }
             for (int t = 0; t < T; ++t) {
+                // A layer-major visit names its rows in the super-chunk's own numbering: the routing row is the
+                // sub-chunk offset, and the expert kernels then index the latent and the accumulator at c0 + t,
+                // which is where the bucket's token id already points (design 3.2).
+                const int row = t + row_off;
                 for (int k = 0; k < K; ++k) {
-                    int e = h_tids[t * K + k];
+                    int e = h_tids[row * K + k];
                     if (e < 0 || e >= E) continue;
-                    float wt = h_twts[t * K + k];
+                    float wt = h_twts[row * K + k];
                     stats.total_expert_lookups++;
                     if ((size_t)e < m.profile_hits.size()) m.profile_hits[(size_t)e]++;
                     int slot = m.expert_to_slot[(size_t)e];
@@ -3117,13 +3229,13 @@ struct NcEngine::Impl {
                     if (slot >= 0) {
                         stats.vram_expert_hits++;
                         m.slot_last_use[(size_t)slot] = ++m.lru_clock;
-                        gpu_buckets[(size_t)e].push_back({t, wt});
+                        gpu_buckets[(size_t)e].push_back({row, wt});
                     } else if (pslot >= 0) {
                         stats.peer_expert_hits++;
-                        peer_buckets[(size_t)e].push_back({t, wt});
+                        peer_buckets[(size_t)e].push_back({row, wt});
                     } else {
                         stats.cpu_expert_misses++;
-                        cpu_buckets[(size_t)e].push_back({t, wt});
+                        cpu_buckets[(size_t)e].push_back({row, wt});
                         if (promote_thresh > 0 && !m.pinned_mxfp4_no_host && m.vram_slots > 0 &&
                             (m.slices[(size_t)e].fmt == ExpertFmt::MXFP4 || m.slices[(size_t)e].fmt == ExpertFmt::KQUANT)) {
                             m.expert_hits[(size_t)e]++;
@@ -3157,8 +3269,15 @@ struct NcEngine::Impl {
             const bool mxfp4_tc_shape = (!m.slices.empty() && m.slices[0].fmt == ExpertFmt::MXFP4 &&
                                          (cfg.expert_latent_dim & 31) == 0 && (cfg.expert_hidden_dim & 31) == 0);
             const size_t base_gpu_g = (cfg.expert_latent_dim > 1024) ? 4 : 8;
-            const size_t max_gpu_g  = (T >= 32 && nc_tc_ok(g.sm_version) && mxfp4_tc_shape) ? 64 : base_gpu_g;
-            const size_t max_peer_g = (T >= 32 && peer.active() && nc_tc_ok(peer.sm_version) && mxfp4_tc_shape) ? 64 : base_gpu_g;
+            size_t max_gpu_g  = (T >= 32 && nc_tc_ok(g.sm_version) && mxfp4_tc_shape) ? 64 : base_gpu_g;
+            size_t max_peer_g = (T >= 32 && peer.active() && nc_tc_ok(peer.sm_version) && mxfp4_tc_shape) ? 64 : base_gpu_g;
+            // A layer-major visit runs its groups through d_moe_inter, which is chunk*K rows wide, so no single
+            // group may be wider than that: capping the emission here keeps every batch inside the executor's
+            // row cap instead of failing on an expert whose group did not fit (design 3.3).
+            if (sc_rows > 0) {
+                const size_t gcap = (size_t)std::max(1, std::min(sc_row_cap, T * K));
+                max_gpu_g = std::min(max_gpu_g, gcap);
+            }
 
             GpuGroupPacket* hgp = nullptr;
             GpuGroupPacket* php = nullptr;
@@ -3239,6 +3358,35 @@ struct NcEngine::Impl {
                     if (!m.host_resident(e) ||
                         (use_pcie_cold && (m.slices[(size_t)e].fmt == ExpertFmt::MXFP4 || m.slices[(size_t)e].fmt == ExpertFmt::KQUANT))) {
                         plan.cold_pcie.push_back({e, std::move(cb)});
+                    } else if (sc_rows > 0) {
+                        // The pool's buffers stay chunk-sized, so it runs one sub-chunk window at a time. A group's
+                        // token ids are window-local, and a group never straddles a window, because the bucket is
+                        // in ascending row order and the window changes only at a multiple of sc_sub (design 6.2).
+                        int widx = -1, n_in = 0;
+                        CpuExpertGroup cg;
+                        for (size_t i = 0; i <= cb.size(); ++i) {
+                            const bool more = (i < cb.size());
+                            const int w = more ? (cb[i].first / sc_sub) : -1;
+                            if (n_in > 0 && (!more || w != widx || n_in == 8)) {
+                                cg.count = n_in;
+                                plan.cpu_windows[(size_t)widx].push_back(cg);
+                                n_in = 0;
+                            }
+                            if (!more) break;
+                            if (n_in == 0) {
+                                widx = w;
+                                cg.fmt       = m.slices[(size_t)e].fmt;
+                                cg.w1_qtype  = m.w1_qtype;
+                                cg.w2_qtype  = m.w2_qtype;
+                                cg.w1_packed = m.host_w1_p(e);
+                                cg.w1_scale  = m.host_w1_s(e);
+                                cg.w2_packed = m.host_w2_p(e);
+                                cg.w2_scale  = m.host_w2_s(e);
+                            }
+                            cg.token_idx[n_in] = cb[i].first - widx * sc_sub;
+                            cg.weight[n_in]    = cb[i].second;
+                            ++n_in;
+                        }
                     } else {
                         for (size_t i = 0; i < cb.size(); i += 8) {
                             int c = (int)std::min<size_t>(8, cb.size() - i);
@@ -3264,7 +3412,9 @@ struct NcEngine::Impl {
             plan.n_gpu_groups = grp_cnt;
             plan.n_peer_tasks = p_tok_off;
             plan.n_peer_groups = p_grp_cnt;
-            if (grp_cnt > 0) {
+            // A layer-major visit uploads each of its expert batches itself, with the offsets rebased to the batch
+            // that fits d_moe_inter, so the whole-visit table is not copied here.
+            if (grp_cnt > 0 && sc_rows <= 0) {
                 if (hgp) {
                     cudaMemcpyAsync(g.d_group_pkt + plan.grp_pkt_slot, hgp, sizeof(GpuGroupPacket),
                                     cudaMemcpyHostToDevice, g.stream);
@@ -3405,7 +3555,9 @@ struct NcEngine::Impl {
         }
 
         plan.cpu_async_started = false;
-        if (!plan.cpu_groups.empty()) {
+        // A layer-major visit runs its CPU groups one window at a time in finish_moe_routed, so nothing is started
+        // here: the window list is already built and there is no ring slot to claim for the whole super-chunk.
+        if (sc_rows == 0 && !plan.cpu_groups.empty()) {
             const int cslot = g.cpu_ring_cur;
             g.cpu_ring_cur = (cslot + 1) % GpuCtx::CPU_OUT_RING;
             if (g.cpu_ring_busy[cslot]) {
@@ -3427,15 +3579,282 @@ struct NcEngine::Impl {
         return true;
     }
 
+    // One expert launch of a layer-major visit. hsrc/htok/hwt are the staged host tables of the whole
+    // super-chunk visit; groups [g0,g1) cover token rows [t0, ...). The batch is re-emitted with its tok_offset
+    // rebased to 0 so it lands inside d_moe_inter's chunk*K rows, while the token ids stay S-local, which is what
+    // d_latent_in and d_latent_accum are indexed by (design 3.2, 3.3).
+    void launch_superchunk_experts(GpuCtx& g, const MoeLayerWeights& m, const NcConfig& cfg,
+                                   const GpuExpertGroup* hsrc, const int32_t* htok, const float* hwt,
+                                   int g0, int g1, int t0, int rows, bool use_tc, bool& lat_q_done) {
+        const int L = cfg.expert_latent_dim;
+        const int I = cfg.expert_hidden_dim;
+        const int ng = g1 - g0;
+        const int nt = hsrc[g1 - 1].tok_offset + hsrc[g1 - 1].count - t0;
+        // h_sc_groups is one pinned buffer rewritten for every launch of the visit, and the host runs far ahead of
+        // the stream (about 40 launches a layer at S=8192), so the previous launch's copy has to have read it
+        // before it is written again. The device staging (d_sc_groups, d_task_tok, d_task_wt) is stream-ordered by
+        // itself. Chunk-major guards its own h_groups the same way, with ev_h2d_groups.
+        if (g.sc_groups_pending) {
+            cudaEventSynchronize(g.ev_sc_groups);
+            g.sc_groups_pending = false;
+        }
+        for (int i = 0; i < ng; ++i) {
+            g.h_sc_groups[i] = hsrc[g0 + i];
+            g.h_sc_groups[i].tok_offset -= t0;
+        }
+        cudaMemcpyAsync(g.d_sc_groups, g.h_sc_groups, (size_t)ng * sizeof(GpuExpertGroup),
+                        cudaMemcpyHostToDevice, g.stream);
+        cudaMemcpyAsync(g.d_task_tok, htok + t0, (size_t)nt * sizeof(int32_t), cudaMemcpyHostToDevice, g.stream);
+        cudaMemcpyAsync(g.d_task_wt, hwt + t0, (size_t)nt * sizeof(float), cudaMemcpyHostToDevice, g.stream);
+        // Recorded on the group copy alone (not after the kernels), so a later launch only waits for the staging to
+        // be free, not for the expert math.
+        cudaEventRecord(g.ev_sc_groups, g.stream);
+        g.sc_groups_pending = true;
+        if (m.is_kquant) {
+            // A K-quant model is admitted only at S == chunk, i.e. one sub-chunk window, so the token ids the
+            // staging holds are the window-local ones the latent quantize and the accumulator use. The quantize
+            // covers every row of the S-wide latent, because a later batch may name any of them, and it runs on
+            // the first batch of the visit only; the deferred router therefore never prepared the image itself. A
+            // wider S is refused at load, where the grouped kernels' chunk-sized scratch makes it impossible.
+            const __nv_bfloat16* lat = lat_q_done ? nullptr : g.d_latent_in;
+            nc_kquant_experts_gpu_grouped(
+                m.w1_qtype, m.w2_qtype, lat, rows,
+                g.d_sc_groups, ng, nt, g.d_task_tok, g.d_task_wt, g.d_moe_inter,
+                g.d_moe_lat_q8, g.d_moe_glat_q8, g.d_moe_inter_q8, g.d_latent_accum,
+                L, I, cfg.clamp_scale, g.stream);
+            lat_q_done = true;
+            return;
+        }
+        nc_mxfp4_experts_gpu_grouped(g.d_latent_in, g.d_sc_groups, ng, g.d_task_tok, g.d_task_wt,
+                                     g.d_moe_inter, g.d_latent_accum, L, I, cfg.clamp_scale, g.stream, use_tc);
+    }
+
+    // Phase 3 of a layer-major visit: every routed row of the S-token super-chunk for this layer, then the per
+    // sub-chunk up_proj. d_moe_inter stays chunk*K rows, so the resident groups and the cold staged experts run
+    // in batches that fit it; the CPU pool runs one sub-chunk window at a time (design 3.3, 6.2).
+    bool finish_moe_routed_superchunk(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
+                                      __nv_bfloat16* routed_out, int sub, int S,
+                                      NcStats& stats, MoeDispatchPlan& plan, std::string& err,
+                                      int sc_row_cap, int cold_stage_rows) {
+        const int L = cfg.expert_latent_dim;
+        const int I = cfg.expert_hidden_dim;
+        const int H = cfg.dim;
+        const int K = cfg.num_experts_per_tok;
+        const bool st = stream_stats.enabled;
+        // A layer-major visit names far more routed pairs than one expert launch may carry, because d_moe_inter
+        // stays chunk*K rows wide: the batches below step by this cap and rebase their group offsets (design 3.3).
+        // The cap is sc_row_cap, raised to sub where a whole sub-chunk must fit even at a small chunk*K.
+        const int row_cap = std::max(sub, std::min(sc_row_cap, S * K));
+        const int grp_cap = (int)std::min((size_t)GpuCtx::SC_GROUP_BATCH, (size_t)row_cap);
+        // The K-quant grouped kernel quantizes the latent itself; once per visit, on its first batch.
+        bool lat_q_done = false;
+
+        // Resident groups, one launch batch at a time. The table and its token ids are the host staging written by
+        // sync_and_dispatch_moe; the device copy issued there is superseded per batch, which is why the batch
+        // rebases instead of relying on it.
+        if (plan.n_gpu_groups > 0 && !plan.use_group_pkt) {
+            int g0 = 0;
+            while (g0 < plan.n_gpu_groups) {
+                const int t0 = g.h_groups[g0].tok_offset;
+                int g1 = g0, rows = 0;
+                while (g1 < plan.n_gpu_groups && (g1 - g0) < grp_cap &&
+                       rows + g.h_groups[g1].count <= row_cap) {
+                    rows += g.h_groups[g1].count;
+                    ++g1;
+                }
+                if (g1 == g0) {
+                    err = "super-chunk expert group of " + std::to_string(g.h_groups[g0].count) +
+                          " tokens exceeds the " + std::to_string(row_cap) + "-row expert batch";
+                    return false;
+                }
+                // The same gate sync_and_dispatch_moe used to size these groups: a group wider than 8 rows is
+                // only safe on the TC kernel, which also needs both dims to be multiples of 32.
+                const bool res_tc = (S >= 32 && nc_tc_ok(g.sm_version) && !m.slices.empty() &&
+                                     m.slices[0].fmt == ExpertFmt::MXFP4 &&
+                                     (L & 31) == 0 && (I & 31) == 0);
+                launch_superchunk_experts(g, m, cfg, g.h_groups, g.h_task_tok, g.h_task_wt, g0, g1, t0, S,
+                                          res_tc, lat_q_done);
+                g0 = g1;
+            }
+        }
+
+        // Streamed experts (an expert with no resident copy at all) go through the same ping-pong stage as the
+        // chunk-major path, with the batch's rows rebased the same way.
+        if (!plan.cold_pcie.empty()) {
+            const bool mxfp4_tc_shape = (!m.is_kquant && (L & 31) == 0 && (I & 31) == 0);
+            const NcMxfp4GroupedPlan cold_grp = m.is_kquant
+                ? NcMxfp4GroupedPlan{(L > 1024) ? 4 : 8, false}
+                : nc_plan_mxfp4_grouped(mxfp4_tc_shape, nc_tc_ok(g.sm_version));
+            // The kernel's own token cap, and never wider than one expert launch may carry, so no emitted group
+            // can overshoot the batch below at a tiny chunk.
+            const size_t max_cg = std::min((size_t)cold_grp.max_tokens, (size_t)row_cap);
+            const int n_total = (int)plan.cold_pcie.size();
+            // The staged token/group tables stay chunk*K entries wide, so a batch is bounded by that row count as
+            // well as by the stage's expert slots. One expert never names more rows than S, and the load refuses
+            // S > chunk*K, so a single expert's whole token list always fits one batch.
+            const int toc_cap = std::max(1, std::min(sc_row_cap, cold_stage_rows));
+            // Each distinct streamed expert is staged once and every one of its <=max_cg-row groups is emitted
+            // against that one staged blob, exactly as the chunk-major path does, so its rows for the whole
+            // super-chunk cost one read and one copy. Only the launch batches below are limited by d_moe_inter.
+            for (int cbase = 0; cbase < n_total; ) {
+                const int buf = g.cold_stage_cur;
+                g.cold_stage_cur ^= 1;
+                int n_exp = 0, rows_acc = 0;
+                while (cbase + n_exp < n_total && n_exp < g.cold_stage_slots) {
+                    const int n_rows = (int)plan.cold_pcie[(size_t)(cbase + n_exp)].second.size();
+                    if (n_rows > toc_cap) {
+                        err = "super-chunk streamed expert " +
+                              std::to_string(plan.cold_pcie[(size_t)(cbase + n_exp)].first) + " names " +
+                              std::to_string(n_rows) + " rows, more than the " + std::to_string(toc_cap) +
+                              "-row staged table";
+                        return false;
+                    }
+                    if (n_exp > 0 && rows_acc + n_rows > toc_cap) break;
+                    rows_acc += n_rows;
+                    ++n_exp;
+                }
+                {
+                    double t = st ? nc_mono_ms() : 0.0;
+                    NC_CUDA_CHECK(cudaEventSynchronize(g.ev_cold_compute[buf]));
+                    if (st) stream_stats.gpu_sync_ms += nc_mono_ms() - t;
+                }
+                if (st) stream_stats.batches++;
+
+                int c_grps = 0, c_toks = 0;
+                uint8_t* h_stage_base = g.h_cold_stage[buf];
+                uint8_t* d_stage_base = g.d_cold_stage[buf];
+                for (int si = 0; si < n_exp; ++si) {
+                    const int e = plan.cold_pcie[(size_t)(cbase + si)].first;
+                    const auto& toks = plan.cold_pcie[(size_t)(cbase + si)].second;
+                    const size_t off = (size_t)si * m.eb.total();
+                    {
+                        std::string rerr;
+                        double t = st ? nc_mono_ms() : 0.0;
+                        const bool ok = read_expert_blob(m, e, cfg, h_stage_base + off, rerr);
+                        if (st) { stream_stats.cold_read_ms += nc_mono_ms() - t; stream_stats.cold_experts++; }
+                        if (!ok) { err = rerr; return false; }
+                    }
+                    const uint8_t* dw1_p = d_stage_base + off;
+                    const uint8_t* dw1_s = dw1_p + m.eb.w1_packed;
+                    const uint8_t* dw2_p = dw1_s + m.eb.w1_scale;
+                    const uint8_t* dw2_s = dw2_p + m.eb.w2_packed;
+                    for (size_t ti = 0; ti < toks.size(); ti += max_cg) {
+                        const int c = (int)std::min<size_t>(max_cg, toks.size() - ti);
+                        GpuExpertGroup grp;
+                        grp.w1_packed  = dw1_p;
+                        grp.w1_scale   = dw1_s;
+                        grp.w2_packed  = dw2_p;
+                        grp.w2_scale   = dw2_s;
+                        grp.tok_offset = c_toks;
+                        grp.count      = c;
+                        g.h_cold_groups[buf][c_grps++] = grp;
+                        for (int j = 0; j < c; ++j) {
+                            g.h_cold_tok[buf][c_toks + j] = toks[ti + j].first;
+                            g.h_cold_wt[buf][c_toks + j]  = toks[ti + j].second;
+                        }
+                        c_toks += c;
+                    }
+                }
+                {
+                    double t = st ? nc_mono_ms() : 0.0;
+                    NC_CUDA_CHECK(cudaMemcpyAsync(g.d_cold_stage[buf], g.h_cold_stage[buf],
+                                                  (size_t)n_exp * m.eb.total(),
+                                                  cudaMemcpyHostToDevice, g.copy_stream));
+                    NC_CUDA_CHECK(cudaMemcpyAsync(g.d_cold_groups[buf], g.h_cold_groups[buf],
+                                                  (size_t)c_grps * sizeof(GpuExpertGroup),
+                                                  cudaMemcpyHostToDevice, g.copy_stream));
+                    NC_CUDA_CHECK(cudaMemcpyAsync(g.d_cold_tok[buf], g.h_cold_tok[buf],
+                                                  (size_t)c_toks * sizeof(int32_t),
+                                                  cudaMemcpyHostToDevice, g.copy_stream));
+                    NC_CUDA_CHECK(cudaMemcpyAsync(g.d_cold_wt[buf], g.h_cold_wt[buf],
+                                                  (size_t)c_toks * sizeof(float),
+                                                  cudaMemcpyHostToDevice, g.copy_stream));
+                    NC_CUDA_CHECK(cudaEventRecord(g.ev_cold_copy[buf], g.copy_stream));
+                    if (st) stream_stats.h2d_copy_ms += nc_mono_ms() - t;
+                }
+                NC_CUDA_CHECK(cudaStreamWaitEvent(g.stream, g.ev_cold_copy[buf], 0));
+                int g0 = 0;
+                while (g0 < c_grps) {
+                    const int t0 = g.h_cold_groups[buf][g0].tok_offset;
+                    int g1 = g0, rows = 0;
+                    while (g1 < c_grps && (g1 - g0) < grp_cap &&
+                           rows + g.h_cold_groups[buf][g1].count <= row_cap) {
+                        rows += g.h_cold_groups[buf][g1].count;
+                        ++g1;
+                    }
+                    if (g1 == g0) {
+                        err = "super-chunk streamed expert group exceeds the " + std::to_string(row_cap) +
+                              "-row expert batch";
+                        return false;
+                    }
+                    launch_superchunk_experts(g, m, cfg, g.h_cold_groups[buf], g.h_cold_tok[buf],
+                                              g.h_cold_wt[buf], g0, g1, t0, S, cold_grp.use_tc, lat_q_done);
+                    g0 = g1;
+                }
+                NC_CUDA_CHECK(cudaEventRecord(g.ev_cold_compute[buf], g.stream));
+                cbase += n_exp;
+            }
+        }
+
+        // CPU pool: one run per sub-chunk window, because the pool's buffers are chunk-sized. Each window's rows
+        // are copied back and added at their own offset in the S-wide accumulator. Known gap: the pool no longer
+        // overlaps the GPU experts here, since each window runs synchronously before its add.
+        for (size_t wi = 0; wi < plan.cpu_windows.size(); ++wi) {
+            const auto& wgrps = plan.cpu_windows[wi];
+            if (wgrps.empty()) continue;
+            const int c0 = (int)wi * sub;
+            const int cw = std::min(sub, S - c0);
+            const int cslot = g.cpu_ring_cur;
+            g.cpu_ring_cur = (cslot + 1) % GpuCtx::CPU_OUT_RING;
+            if (g.cpu_ring_busy[cslot]) {
+                double t = st ? nc_mono_ms() : 0.0;
+                NC_CUDA_CHECK(cudaEventSynchronize(g.cpu_ring_ev[cslot]));
+                if (st) stream_stats.gpu_sync_ms += nc_mono_ms() - t;
+                g.cpu_ring_busy[cslot] = false;
+            }
+            float* h_cpu = g.h_latent_cpu_ring[cslot];
+            std::memset(h_cpu, 0, (size_t)cw * L * sizeof(float));
+            double t = st ? nc_mono_ms() : 0.0;
+            cpu_pool->run_groups(wgrps.data(), (int)wgrps.size(),
+                                 g.h_latent_in + (size_t)c0 * L, h_cpu, cw, L, I, cfg.clamp_scale);
+            if (st) stream_stats.cpu_join_ms += nc_mono_ms() - t;
+            NC_CUDA_CHECK(cudaMemcpyAsync(g.d_latent_cpu_in, h_cpu, (size_t)cw * L * sizeof(float),
+                                          cudaMemcpyHostToDevice, g.stream));
+            NC_CUDA_CHECK(cudaEventRecord(g.cpu_ring_ev[cslot], g.stream));
+            g.cpu_ring_busy[cslot] = true;
+            nc_add_f32(g.d_latent_accum + (size_t)c0 * L, g.d_latent_cpu_in, (int64_t)cw * L, g.stream);
+        }
+
+        // Up_proj stays a per-sub-chunk call: same shape as the chunk-major path, same q8 gate, only the rows move.
+        for (int c0 = 0; c0 < S; c0 += sub) {
+            const int cw = std::min(sub, S - c0);
+            uint8_t* lat_q8 = (cw <= 6 && nc_qtype_is_kquant(m.up_proj.qtype)) ? g.d_act_q8 : nullptr;
+            nc_rmsnorm_f32_to_bf16(g.d_latent_accum + (size_t)c0 * L, m.latent_norm, g.d_latent_normed,
+                                   cw, L, cfg.norm_eps, g.stream, lat_q8);
+            nc_linear(g.cublas, g.d_latent_normed, m.up_proj, routed_out + (size_t)c0 * H, cw,
+                      g.d_fp8_deq, g.stream, lat_q8, g.d_act_q8, g.fp8_deq_elems);
+        }
+        return launch_moe_promotions(g, m, cfg, S, plan, stats, err);
+    }
+
     // Phase 3: run GPU routed experts, merge CPU cold experts, latent RMSNorm -> up_proj, async LRU promotion
+    //
+    // sc_rows > 0 is the layer-major visit: T is the sub-chunk width the up_proj still runs at, and the routed
+    // rows span the whole super-chunk (d_latent_accum, d_shared_out, d_routed_out are S-wide). The expert
+    // sections run in row batches that fit d_moe_inter, the CPU pool once per sub-chunk window, and the up_proj
+    // once per sub-chunk with its row offset.
     bool finish_moe_routed(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
                            __nv_bfloat16* routed_out, int T,
-                           NcStats& stats, MoeDispatchPlan& plan, std::string& err) {
+                           NcStats& stats, MoeDispatchPlan& plan, std::string& err,
+                           int sc_rows = 0) {
         const int L = cfg.expert_latent_dim;
         const int I = cfg.expert_hidden_dim;
         const bool st = stream_stats.enabled;
-
-        if (plan.n_gpu_tasks > 0) {
+        if (sc_rows > 0) {
+            if (!finish_moe_routed_superchunk(g, m, cfg, routed_out, T, sc_rows, stats, plan, err,
+                                              sc_row_cap, sc_cold_rows))
+                return false;
+        } else if (plan.n_gpu_tasks > 0) {
             const uint8_t* const* dp_w1 = plan.use_task_pkt ? g.d_task_pkt[plan.pkt_slot].w1_ptrs : g.d_w1_ptrs;
             const uint8_t* const* dp_s1 = plan.use_task_pkt ? g.d_task_pkt[plan.pkt_slot].s1_ptrs : g.d_s1_ptrs;
             const uint8_t* const* dp_w2 = plan.use_task_pkt ? g.d_task_pkt[plan.pkt_slot].w2_ptrs : g.d_w2_ptrs;
@@ -3478,7 +3897,9 @@ struct NcEngine::Impl {
         }
 
         // Stream cold host-RAM experts over PCIe into ping-pong GPU staging and run on WMMA TC (overlaps with Peer GPU!)
-        if (!plan.cold_pcie.empty()) {
+        // A layer-major visit stages and runs the same list itself, in row batches that fit d_moe_inter, so the
+        // chunk-major staging below is skipped for it (design 3.3).
+        if (sc_rows <= 0 && !plan.cold_pcie.empty()) {
             const bool mxfp4_tc_shape = (!m.is_kquant && (L & 31) == 0 && (I & 31) == 0);
             // The cap and use_tc are one decision: a 64-token group is only safe on the TC kernels, and the
             // non-TC grouped kernels hold 8 token ids and drop the rest.
@@ -3570,7 +3991,7 @@ struct NcEngine::Impl {
         }
 
         // PR #4: join Peer GPU output EXACTLY ONCE here after primary GPU experts launch (true 3-way GPU0 + GPU1 + CPU overlap!)
-        if (plan.n_peer_tasks > 0 && peer.active()) {
+        if (sc_rows <= 0 && plan.n_peer_tasks > 0 && peer.active()) {
             const int n_lat = T * L;
             const int oslot = plan.peer_out_slot;
             if (peer_direct_signal) {
@@ -3588,7 +4009,7 @@ struct NcEngine::Impl {
             peer.out_ring_busy[oslot] = true;
         }
 
-        if (!plan.cpu_groups.empty()) {
+        if (sc_rows <= 0 && !plan.cpu_groups.empty()) {
             float* h_cpu = g.h_latent_cpu_ring[plan.cpu_slot];
             if (plan.cpu_async_started) {
                 double t = st ? nc_mono_ms() : 0.0;
@@ -3609,11 +4030,18 @@ struct NcEngine::Impl {
             nc_add_f32(g.d_latent_accum, g.d_latent_cpu_in, (int64_t)T * L, g.stream);
         }
 
-        uint8_t* lat_q8 = (T <= 6 && nc_qtype_is_kquant(m.up_proj.qtype)) ? g.d_act_q8 : nullptr;
-        nc_rmsnorm_f32_to_bf16(g.d_latent_accum, m.latent_norm, g.d_latent_normed, T, L, cfg.norm_eps, g.stream, lat_q8);
-        nc_linear(g.cublas, g.d_latent_normed, m.up_proj, routed_out, T, g.d_fp8_deq, g.stream, lat_q8, g.d_act_q8, g.fp8_deq_elems);
+        if (sc_rows <= 0) {
+            uint8_t* lat_q8 = (T <= 6 && nc_qtype_is_kquant(m.up_proj.qtype)) ? g.d_act_q8 : nullptr;
+            nc_rmsnorm_f32_to_bf16(g.d_latent_accum, m.latent_norm, g.d_latent_normed, T, L, cfg.norm_eps, g.stream, lat_q8);
+            nc_linear(g.cublas, g.d_latent_normed, m.up_proj, routed_out, T, g.d_fp8_deq, g.stream, lat_q8, g.d_act_q8, g.fp8_deq_elems);
+        }
+        return launch_moe_promotions(g, m, cfg, T, plan, stats, err);
+    }
 
-        // Async non-blocking LRU promotion batch over pinned ring + g.copy_stream (zero g.stream compute stall!)
+    // Async non-blocking LRU promotion batch over pinned ring + g.copy_stream (zero g.stream compute stall!)
+    bool launch_moe_promotions(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg, int T,
+                               MoeDispatchPlan& plan, NcStats& stats, std::string& err) {
+        const bool st = stream_stats.enabled;
         if (!plan.promote_candidates.empty() && m.vram_slots > 0 && !m.promo_in_flight && m.promo_ev != nullptr) {
             double t_promo = st ? nc_mono_ms() : 0.0;
             const int max_b = (T >= 32) ? std::min<int>((int)plan.promote_candidates.size(), MoeLayerWeights::MAX_PROMO_BATCH) : 1;
@@ -5039,6 +5467,10 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         }
         const bool allow_1024 = (opts.peer_device >= 0 || n_gpus > 1 || sum_free_b >= (20ULL << 30));
         uint64_t need_b = 0;
+        // --superchunk: the S-wide carrier is allocated before the pool, so the auto chunk must be chosen as if
+        // that much model was larger, or the boot would plan a chunk it cannot then hold (design 4.3). The figure
+        // is computed from the same allocation table the carrier uses; S is 0 here when the flag is off.
+        model_bytes += nc_superchunk_bytes(opts.superchunk_tokens, cfg_, n_gpus);
         if (!dflash2_auto_max_chunk_estimate((uint64_t)sum_free_b, model_bytes, kv_est,
                                              draft_reserve, capture_taps, allow_1024, Tmax,
                                              need_b, err))
@@ -5067,6 +5499,84 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         }
     }
     opts_.max_chunk = Tmax;
+
+    // Also the width of every S*K routing/task array below, so it is resolved once here, above the block loop.
+    const int K = cfg_.num_experts_per_tok;
+    // --superchunk: S is fixed here, beside the resolved chunk, because the S-wide carrier below is allocated
+    // before the expert pool and its bytes therefore come out of the pool's budget (design 2.1, 4.3). Everything
+    // that cannot express a layer-major visit is refused by name rather than half-supported (design 7.1).
+    {
+        int S = opts.superchunk_tokens;
+        if (S > 0) {
+            if (S < Tmax || (S % Tmax) != 0) {
+                err = "--superchunk " + std::to_string(S) + " is not a multiple of the resolved chunk " +
+                      std::to_string(Tmax) + " (S must be >= chunk and a whole number of chunks; S == chunk is "
+                      "the identity arm)";
+                return false;
+            }
+            if (opts.elastic) {
+                err = "--superchunk cannot run with --elastic: the KV <-> expert borrowing has no room for the "
+                      "S-wide carrier";
+                return false;
+            }
+            if (opts.peer_device >= 0) {
+                err = "--superchunk cannot run with --peer-device/--peer-auto: the asymmetric peer expert tier "
+                      "has no layer-major form";
+                return false;
+            }
+            if (opts.load_mtp) {
+                err = "--superchunk cannot run with --mtp: MTP KV population is keyed on the chunk boundary";
+                return false;
+            }
+            if (opts.lookup_min_match > 0) {
+                err = "--superchunk cannot run with --lookup: the suffix drafter's tables are charged and used "
+                      "per chunk";
+                return false;
+            }
+            if (opts.dflash2_draft_probe) {
+                err = "--superchunk cannot run with --dflash2-draft-probe: the probe history is a 6-row bracket";
+                return false;
+            }
+            if (capture_taps || !opts.dflash2_dir.empty()) {
+                err = "--superchunk cannot run with --tensorfold-weights (tap capture): one forward must be one "
+                      "chunk while capture is on";
+                return false;
+            }
+            if (!opts.dump_taps_dir.empty()) {
+                err = "--superchunk cannot run with --dump-taps: the parity dump covers one chunk only";
+                return false;
+            }
+            // A K-quant MoE quantizes the latent over n_tokens into chunk*K-sized scratch (d_moe_lat_q8,
+            // d_moe_glat_q8, d_moe_inter_q8) when the grouped path runs with T > 6, so one expert's token list must
+            // stay within chunk*K. S == chunk never exceeds it; a wider S can, and would overrun. K-quant experts
+            // exist only in a GGUF, and the loader sets is_kquant from the expert tensor pair, so the pair is read
+            // here from the same tensors before any of them is loaded.
+            if (S > Tmax && impl_->is_gguf) {
+                for (int b = 0; b < n_blocks; ++b) {
+                    if (cfg_.blocks[(size_t)b].ffn != FfnKind::MOE) continue;
+                    const auto* tu = impl_->gguf.find("blk." + std::to_string(b) + ".ffn_up_exps.weight");
+                    const auto* td = impl_->gguf.find("blk." + std::to_string(b) + ".ffn_down_exps.weight");
+                    if (tu == nullptr || td == nullptr) continue;
+                    if (nc_qtype_is_kquant(tu->qtype) || nc_qtype_is_kquant(td->qtype)) {
+                        err = "--superchunk " + std::to_string(S) + " cannot run this K-quant model: the grouped "
+                              "expert kernels quantize the latent into chunk*K-sized scratch, so S must equal the "
+                              "chunk " + std::to_string(Tmax) + " (layer " + std::to_string(b) + ")";
+                        return false;
+                    }
+                }
+            }
+            if (S > Tmax * K) {
+                err = "--superchunk " + std::to_string(S) + " exceeds chunk*K = " + std::to_string(Tmax * K) +
+                      ": one expert's token list must fit the staged intermediate";
+                return false;
+            }
+        }
+        impl_->sc_tokens = S;
+        impl_->sc_row_cap = S > 0 ? Tmax * K : 0;
+        // The streamed-expert tables are chunk*K entries wide whether or not the cold stage is enabled; the
+        // executor bounds a streamed batch by the smaller of this and the stage's row budget.
+        impl_->sc_cold_rows = impl_->sc_row_cap;
+    }
     // Probe chunk gate, and only now: Tmax is the chunk the load settled on (an explicit --chunk or the 256..4096
     // the VRAM headroom picked), never the parsed 0. N + 1 rows (N draft slots plus the base row) must fit one probe
     // chunk. This is a refusal, not a clamp: drafting fewer slots than asked would hide a --chunk too small for the
@@ -5097,7 +5607,6 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
     const int R = cfg_.num_residuals;
     const int L = cfg_.expert_latent_dim;
     const int I = cfg_.expert_hidden_dim;
-    const int K = cfg_.num_experts_per_tok;
 
     {
         const uint64_t emb_stage_b = (uint64_t)Tmax * (uint64_t)H * sizeof(uint16_t);
@@ -5114,7 +5623,12 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         size_t fb0 = 0, tb = 0;
         cudaMemGetInfo(&fb0, &tb);
 
-        if (!(g.d_streams       = g.dev_alloc<float>((size_t)Tmax * R * H, err))) return false;
+        // Row width of the per-token scratch this load allocates: the resolved chunk, or the super-chunk when one
+        // is armed (design 3.5). Only the buffers a layer-major visit must hold for all S rows take it; every
+        // per-call scratch (d_moe_inter, the K-quant images, d_router_logits, the mixers, the GDP/DSA scratch)
+        // stays chunk-wide because those calls still run one sub-chunk at a time.
+        const size_t sT = (size_t)(impl_->sc_tokens > 0 ? impl_->sc_tokens : Tmax);
+        if (!(g.d_streams       = g.dev_alloc<float>(sT * R * H, err))) return false;
         if (!(g.d_emb_in        = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
         if (!(g.d_normed        = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
         // The capture ring exists once, on the head GPU (gpu_ids.back(), the card that runs the final
@@ -5123,12 +5637,12 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         if (capture_taps && gi == n_gpus - 1 &&
             !(g.d_dflash2_taps = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * (size_t)nc_dflash2_tap_count * (size_t)H, err)))
             return false;
-        if (!(g.d_shortcut      = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
+        if (!(g.d_shortcut      = g.dev_alloc<__nv_bfloat16>(sT * H, err))) return false;
         if (!(g.d_mixer_out     = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
         if (!(g.d_ffn_in        = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
         if (!(g.d_ffn_out       = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
-        if (!(g.d_shared_out    = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
-        if (!(g.d_routed_out    = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * H, err))) return false;
+        if (!(g.d_shared_out    = g.dev_alloc<__nv_bfloat16>(sT * H, err))) return false;
+        if (!(g.d_routed_out    = g.dev_alloc<__nv_bfloat16>(sT * H, err))) return false;
 
         const int gdp_fused_dim = cfg_.gdp_q_dim() + cfg_.gdp_k_dim() + cfg_.gdp_v_dim() + cfg_.gdp_o_dim()
                                 + cfg_.gdp_n_v_heads + cfg_.gdp_n_v_heads * cfg_.gdp_num_householder;
@@ -5168,22 +5682,23 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         if (!(g.d_dense_inter   = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * cfg_.hidden_dim, err))) return false;
         if (!(g.d_shared_inter  = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * I, err))) return false;
         if (!(g.d_router_logits = g.dev_alloc<float>((size_t)Tmax * cfg_.num_experts, err))) return false;
-        if (!(g.d_topk_ids      = g.dev_alloc<int32_t>((size_t)Tmax * K, err))) return false;
-        if (!(g.d_topk_wts      = g.dev_alloc<float>((size_t)Tmax * K, err))) return false;
-        if (!(g.d_latent_in     = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * L, err))) return false;
-        if (!(g.d_latent_in_f32 = g.dev_alloc<float>((size_t)Tmax * L, err))) return false;
-        if (!(g.d_latent_accum  = g.dev_alloc<float>((size_t)Tmax * L, err))) return false;
+        if (!(g.d_topk_ids      = g.dev_alloc<int32_t>(sT * K, err))) return false;
+        if (!(g.d_topk_wts      = g.dev_alloc<float>(sT * K, err))) return false;
+        if (!(g.d_latent_in     = g.dev_alloc<__nv_bfloat16>(sT * L, err))) return false;
+        if (!(g.d_latent_in_f32 = g.dev_alloc<float>(sT * L, err))) return false;
+        if (!(g.d_latent_accum  = g.dev_alloc<float>(sT * L, err))) return false;
         if (!(g.d_latent_cpu_in = g.dev_alloc<float>((size_t)Tmax * L, err))) return false;
         if (!(g.d_latent_normed = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * L, err))) return false;
         if (!(g.d_moe_inter     = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * K * I, err))) return false;
 
-        if (!(g.d_w1_ptrs  = g.dev_alloc<const uint8_t*>((size_t)Tmax * K, err))) return false;
-        if (!(g.d_s1_ptrs  = g.dev_alloc<const uint8_t*>((size_t)Tmax * K, err))) return false;
-        if (!(g.d_w2_ptrs  = g.dev_alloc<const uint8_t*>((size_t)Tmax * K, err))) return false;
-        if (!(g.d_s2_ptrs  = g.dev_alloc<const uint8_t*>((size_t)Tmax * K, err))) return false;
-        if (!(g.d_task_tok = g.dev_alloc<int32_t>((size_t)Tmax * K, err))) return false;
-        if (!(g.d_task_wt  = g.dev_alloc<float>((size_t)Tmax * K, err))) return false;
-        if (!(g.d_groups   = g.dev_alloc<GpuExpertGroup>((size_t)Tmax * K, err))) return false;
+        // S*K entries, not chunk*K: a layer-major visit routes S rows at once, about 0.43*S*K of them distinct.
+        if (!(g.d_w1_ptrs  = g.dev_alloc<const uint8_t*>(sT * K, err))) return false;
+        if (!(g.d_s1_ptrs  = g.dev_alloc<const uint8_t*>(sT * K, err))) return false;
+        if (!(g.d_w2_ptrs  = g.dev_alloc<const uint8_t*>(sT * K, err))) return false;
+        if (!(g.d_s2_ptrs  = g.dev_alloc<const uint8_t*>(sT * K, err))) return false;
+        if (!(g.d_task_tok = g.dev_alloc<int32_t>(sT * K, err))) return false;
+        if (!(g.d_task_wt  = g.dev_alloc<float>(sT * K, err))) return false;
+        if (!(g.d_groups   = g.dev_alloc<GpuExpertGroup>(sT * K, err))) return false;
         if (impl_->is_gguf) {
             const int max_act_k = std::max({2 * H, cfg_.hidden_dim, I, cfg_.n_heads * cfg_.head_dim, cfg_.gdp_o_dim()});
             g.act_q8_bytes = (size_t)6 * nc_act_img_col_bytes(max_act_k);
@@ -5197,27 +5712,45 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
                               + Impl::single_d2h_wts_bytes(GpuCtx::SINGLE_D2H_MAX_T, std::max(K, GpuTaskPacket::MAX_K))
                               + (size_t)GpuCtx::SINGLE_D2H_MAX_T * (size_t)L * sizeof(float);
         {
-            const uint64_t tk = (uint64_t)Tmax * (uint64_t)K;
+            // The S-wide rows are the ones a layer-major visit hands to the host at once; the CPU pool ring and
+            // d_latent_cpu_in stay chunk-wide because the pool is called one sub-chunk batch at a time (design 6.2).
+            const uint64_t stk = (uint64_t)sT * (uint64_t)K;
+            const uint64_t stl = (uint64_t)sT * (uint64_t)L;
             const uint64_t tl = (uint64_t)Tmax * (uint64_t)L;
             const uint64_t pinned_b =
-                tk * sizeof(int32_t) * 2 + tl * sizeof(float) * 2 + tk * sizeof(void*) * 4 +
-                tk * sizeof(int32_t) + tk * sizeof(float) + tk * sizeof(GpuExpertGroup) + (uint64_t)sd2h_cap +
+                stk * sizeof(int32_t) * 2 + stl * sizeof(float) + tl * sizeof(float) +
+                stk * sizeof(void*) * 4 + stk * sizeof(float) * 2 + stk * sizeof(GpuExpertGroup) + (uint64_t)sd2h_cap +
                 (uint64_t)GpuCtx::TASK_PKT_RING * sizeof(GpuTaskPacket) +
                 (uint64_t)GpuCtx::GROUP_PKT_RING * sizeof(GpuGroupPacket) +
                 (uint64_t)GpuCtx::CPU_OUT_RING * tl * sizeof(float);
-            if (!impl_->host_budget.charge(pinned_b, "the per-GPU pinned routing buffers", err)) return false;
+            // A layer-major visit also pins the one group batch it rebases per expert launch.
+            const uint64_t sc_grp_b = (impl_->sc_tokens > 0)
+                ? (uint64_t)std::min((size_t)GpuCtx::SC_GROUP_BATCH,
+                                     (size_t)Tmax * (size_t)K) * sizeof(GpuExpertGroup)
+                : 0u;
+            if (!impl_->host_budget.charge(pinned_b + sc_grp_b, "the per-GPU pinned routing buffers", err)) return false;
         }
-        NC_CUDA_CHECK(cudaMallocHost(&g.h_topk_ids, (size_t)Tmax * K * sizeof(int32_t)));
-        NC_CUDA_CHECK(cudaMallocHost(&g.h_topk_wts, (size_t)Tmax * K * sizeof(float)));
-        NC_CUDA_CHECK(cudaMallocHost(&g.h_latent_in, (size_t)Tmax * L * sizeof(float)));
+        NC_CUDA_CHECK(cudaMallocHost(&g.h_topk_ids, (size_t)sT * K * sizeof(int32_t)));
+        NC_CUDA_CHECK(cudaMallocHost(&g.h_topk_wts, (size_t)sT * K * sizeof(float)));
+        NC_CUDA_CHECK(cudaMallocHost(&g.h_latent_in, (size_t)sT * L * sizeof(float)));
         NC_CUDA_CHECK(cudaMallocHost(&g.h_latent_cpu, (size_t)Tmax * L * sizeof(float)));
-        NC_CUDA_CHECK(cudaMallocHost(&g.h_w1_ptrs, (size_t)Tmax * K * sizeof(void*)));
-        NC_CUDA_CHECK(cudaMallocHost(&g.h_s1_ptrs, (size_t)Tmax * K * sizeof(void*)));
-        NC_CUDA_CHECK(cudaMallocHost(&g.h_w2_ptrs, (size_t)Tmax * K * sizeof(void*)));
-        NC_CUDA_CHECK(cudaMallocHost(&g.h_s2_ptrs, (size_t)Tmax * K * sizeof(void*)));
-        NC_CUDA_CHECK(cudaMallocHost(&g.h_task_tok, (size_t)Tmax * K * sizeof(int32_t)));
-        NC_CUDA_CHECK(cudaMallocHost(&g.h_task_wt, (size_t)Tmax * K * sizeof(float)));
-        NC_CUDA_CHECK(cudaMallocHost(&g.h_groups, (size_t)Tmax * K * sizeof(GpuExpertGroup)));
+        NC_CUDA_CHECK(cudaMallocHost(&g.h_w1_ptrs, (size_t)sT * K * sizeof(void*)));
+        NC_CUDA_CHECK(cudaMallocHost(&g.h_s1_ptrs, (size_t)sT * K * sizeof(void*)));
+        NC_CUDA_CHECK(cudaMallocHost(&g.h_w2_ptrs, (size_t)sT * K * sizeof(void*)));
+        NC_CUDA_CHECK(cudaMallocHost(&g.h_s2_ptrs, (size_t)sT * K * sizeof(void*)));
+        NC_CUDA_CHECK(cudaMallocHost(&g.h_task_tok, (size_t)sT * K * sizeof(int32_t)));
+        NC_CUDA_CHECK(cudaMallocHost(&g.h_task_wt, (size_t)sT * K * sizeof(float)));
+        NC_CUDA_CHECK(cudaMallocHost(&g.h_groups, (size_t)sT * K * sizeof(GpuExpertGroup)));
+        if (impl_->sc_tokens > 0) {
+            // One batch of rebased groups plus its S-local task ids and weights; sized by the chunk*K rows
+            // d_moe_inter can hold, because a batch never runs more groups than that (design 3.3).
+            const size_t sc_grp = std::min((size_t)GpuCtx::SC_GROUP_BATCH, (size_t)Tmax * (size_t)K);
+            NC_CUDA_CHECK(cudaMallocHost(&g.h_sc_groups, sc_grp * sizeof(GpuExpertGroup)));
+            if (!(g.d_sc_groups = g.dev_alloc<GpuExpertGroup>(sc_grp, err))) return false;
+            // The pinned batch is single-buffered, so the copy that reads it has to be watched before it is
+            // rewritten: created here, used only by launch_superchunk_experts.
+            NC_CUDA_CHECK(cudaEventCreateWithFlags(&g.ev_sc_groups, cudaEventDisableTiming));
+        }
         if (!(g.d_router_d2h = g.dev_alloc<uint8_t>(sd2h_cap, err))) return false;
         NC_CUDA_CHECK(cudaMallocHost(&g.h_router_d2h, sd2h_cap));
         if (!(g.d_task_pkt = g.dev_alloc<GpuTaskPacket>(GpuCtx::TASK_PKT_RING, err))) return false;
@@ -5235,6 +5768,27 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         size_t fb1 = 0;
         cudaMemGetInfo(&fb1, &tb);
         placement_.kv_state_gib[(size_t)gi] += (double)(fb0 - fb1) / (1024.0 * 1024.0 * 1024.0);
+        if (impl_->sc_tokens > 0) {
+            // Free VRAM with the carrier already taken out: the pool split and the dense-cache keep_b below both
+            // read cudaMemGetInfo again, so nothing is subtracted there a second time. This is where a carrier
+            // that does not fit is refused (design 7.1), before any expert is placed.
+            const size_t sc_reserve_b = (size_t)(opts.vram_reserve_gib * 1024.0 * 1024.0 * 1024.0);
+            if (fb1 <= sc_reserve_b) {
+                err = "--superchunk " + std::to_string(impl_->sc_tokens) + " does not fit on GPU " +
+                      std::to_string(g.dev_id) + ": " + std::to_string(fb1 >> 20) +
+                      " MiB free after the carrier, the reserve alone is " + std::to_string(sc_reserve_b >> 20) +
+                      " MiB";
+                return false;
+            }
+            if (!opts.quiet) {
+                const double sc_mib = (double)(sT * nc_superchunk_row_bytes(cfg_)) / 1048576.0;
+                std::fprintf(stderr,
+                             "[nc] super-chunk: S=%d sub=%d (%d sub-chunks), carrier %.0f B/token = %.1f MiB on "
+                             "GPU %d, %.1f MiB free after it\n",
+                             impl_->sc_tokens, Tmax, impl_->sc_tokens / Tmax, (double)nc_superchunk_row_bytes(cfg_),
+                             sc_mib, g.dev_id, (double)fb1 / 1048576.0);
+            }
+        }
     }
     // Cross-device ring writes need a stream on the head card that only they use (copy_stream carries the
     // non-blocking MoE LRU promotions). Created only when the capture really spans two cards, so a
@@ -6512,6 +7066,33 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
         }
     } forward_failure{impl_->dflash2_session.get(), impl_->tap_capture, err, mutated, false};
 
+    // --superchunk request gate: the carrier and its routing set are already sized for S at load, so this only
+    // decides whether THIS request can use them. Anything it cannot express falls through to the chunk-major
+    // loop below, unchanged, and says why once per distinct reason instead of once per call (design 7.1).
+    if (impl_->sc_tokens > 0 && T > 1) {
+        std::string sc_why;
+        if (token_ids == nullptr) {
+            sc_why = "the request is an embedding segment, which must not span a super-chunk";
+        } else if (T < impl_->sc_tokens) {
+            sc_why = "the prompt has " + std::to_string(T) + " tokens, fewer than one super-chunk (" +
+                     std::to_string(impl_->sc_tokens) + ")";
+        } else if (!opts_.dump_taps_dir.empty()) {
+            sc_why = "a tap dump covers one chunk only";
+        }
+        if (sc_why.empty()) {
+            // A super-chunk writes KV rows exactly as a chunk does, so a failure inside it is a partial write and
+            // must be recorded the same way (capture is refused with the flag today; this keeps the guard honest).
+            mutated = true;
+            bool sc_ok = forward_superchunk(token_ids, T, need_full_logits, out_last_logits, out_greedy_id, err);
+            forward_failure.ok = sc_ok;
+            return sc_ok;
+        }
+        if (!opts_.quiet && impl_->sc_reason != sc_why) {
+            impl_->sc_reason = sc_why;
+            std::fprintf(stderr, "[nc] super-chunk: falling back to the chunk-major loop: %s\n", sc_why.c_str());
+        }
+    }
+
     // STRATA_NC_STREAM_STATS: accumulators span one request (reset_stats() at its start) and one line is
     // printed per prefill chunk. A decode call (T == 1) ends the request window and stays silent.
     const bool stream_stats_on = impl_->stream_stats.enabled && T > 1;
@@ -6808,6 +7389,263 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
         impl_->print_stream_stats(T, nc_mono_ms() - stream_stats_t0, stats_);
     }
     forward_failure.ok = true;
+    return true;
+}
+
+
+// --superchunk: the layer-major pass. One super-chunk of up to S rows walks the trunk once: every block reads
+// its attention/mixer input and writes the residual per sub-chunk, and its routed experts run once for all S
+// rows instead of once per sub-chunk (design 2.3). The sub-chunk is still exactly opts_.max_chunk wide, so the
+// attention, indexer, mixer and expert kernel shapes are the ones the chunk-major path already runs; only the
+// row offsets and the position base are new.
+bool NcEngine::forward_superchunk(const int* token_ids, int T, bool need_full_logits,
+                                  std::vector<float>* out_last_logits, int* out_greedy_id, std::string& err) {
+    const int S = impl_->sc_tokens;
+    const int sub = opts_.max_chunk;
+    const int H = cfg_.dim;
+    const int R = cfg_.num_residuals;
+    const int n_gpus = (int)impl_->gpus.size();
+    const bool stream_stats_on = impl_->stream_stats.enabled && T > 1;
+    double stream_stats_t0 = 0.0;
+    if (stream_stats_on) {
+        if (!impl_->stream_stats.active) impl_->stream_stats.begin(stats_);
+        stream_stats_t0 = nc_mono_ms();
+    }
+
+    // From the first KV append on, a failure leaves rows nothing finished writing: it poisons at the base of
+    // the open super-chunk, exactly as a failed chunk poisons at its own start (design 3.1, 7.4).
+    int base_pos = cur_pos_;
+    auto sc_fail = [&](const std::string& e) {
+        impl_->forward_poisoned = true;
+        impl_->forward_poison_pos = base_pos;
+        err = e;
+        if (err.find(" at position ") == std::string::npos)
+            err += " (at position " + std::to_string(base_pos) + ")";
+        return false;
+    };
+
+    int done = 0;
+    while (done < T) {
+        const int S_cur = std::min(S, T - done);
+        base_pos = cur_pos_;
+        if (!impl_->ensure_kv_mapped(base_pos + S_cur, cfg_, opts_, stats_, err)) return sc_fail(err);
+        impl_->prefix_kv.on_trunk_write(base_pos, token_ids + done, S_cur, impl_->checkpoints);
+
+        auto& g0 = impl_->gpus[0];
+        NC_CUDA_CHECK(cudaSetDevice(g0.dev_id));
+
+        // Embeddings stay a sub-chunk call: d_emb_in is chunk-wide and only the stream rows move. The pinned
+        // stage stays chunk-wide too (design 3.5), so every piece waits for g0.stream to finish reading it before
+        // the host overwrites it: an async H2D out of a host buffer is not ordered by the CPU, and the previous
+        // visit may still have one in flight.
+        for (int c0 = 0; c0 < S_cur; c0 += sub) {
+            const int cw = std::min(sub, S_cur - c0);
+            NC_CUDA_CHECK(cudaStreamSynchronize(g0.stream));
+            if (!impl_->stage_token_embeddings(token_ids + done + c0, cw, H, cfg_.vocab_size,
+                                               impl_->h_emb_stage))
+                return sc_fail("failed to stage target token embeddings");
+            NC_CUDA_CHECK(cudaMemcpyAsync(g0.d_emb_in, impl_->h_emb_stage,
+                                          (size_t)cw * H * 2, cudaMemcpyHostToDevice, g0.stream));
+            {
+                const cudaError_t stale = cudaGetLastError();
+                if (stale != cudaSuccess && std::getenv("NC_STALE_ERR_TRACE") != nullptr)
+                    std::fprintf(stderr, "[nc] stale runtime error before first launch: %s\n",
+                                 cudaGetErrorString(stale));
+            }
+            nc_embed_to_wide_streams(g0.d_emb_in, g0.d_streams + (size_t)c0 * R * H, cw, H, R, g0.stream);
+            const cudaError_t ke = cudaGetLastError();
+            if (ke == cudaErrorNoKernelImageForDevice) {
+                return sc_fail("No CUDA kernel image compiled for GPU " + std::to_string(g0.dev_id) + " (" +
+                               g0.dev_name + ", sm_" + std::to_string(g0.sm_version) + ")");
+            } else if (ke != cudaSuccess) {
+                return sc_fail(std::string("CUDA launch error: ") + cudaGetErrorString(ke));
+            }
+        }
+
+        for (int gi = 0; gi < n_gpus; ++gi) {
+            auto& g = impl_->gpus[(size_t)gi];
+            NC_CUDA_CHECK(cudaSetDevice(g.dev_id));
+
+            if (gi > 0) {
+                // The bridge is chunk-wide, so the rows go across in sub-chunk pieces (design 2.3).
+                auto& gprev = impl_->gpus[(size_t)(gi - 1)];
+                for (int c0 = 0; c0 < S_cur; c0 += sub) {
+                    const int cw = std::min(sub, S_cur - c0);
+                    const size_t sbytes = (size_t)cw * R * H * sizeof(float);
+                    if (impl_->p2p_pair[(size_t)gi]) {
+                        NC_CUDA_CHECK(cudaSetDevice(gprev.dev_id));
+                        NC_CUDA_CHECK(cudaStreamSynchronize(gprev.stream));
+                        NC_CUDA_CHECK(cudaSetDevice(g.dev_id));
+                        NC_CUDA_CHECK(cudaMemcpyPeerAsync(g.d_streams + (size_t)c0 * R * H, g.dev_id,
+                                                          gprev.d_streams + (size_t)c0 * R * H, gprev.dev_id,
+                                                          sbytes, g.stream));
+                    } else {
+                        // The host bridge is chunk-wide (design 3.5), so the stream that READS it has to be drained
+                        // before the host overwrites it, not after: the blocking D2H below is the write, and
+                        // g.stream is the reader (gprev.stream only orders the source rows). Each stream is drained
+                        // with its own device current.
+                        NC_CUDA_CHECK(cudaSetDevice(g.dev_id));
+                        NC_CUDA_CHECK(cudaStreamSynchronize(g.stream));
+                        NC_CUDA_CHECK(cudaSetDevice(gprev.dev_id));
+                        NC_CUDA_CHECK(cudaStreamSynchronize(gprev.stream));
+                        NC_CUDA_CHECK(cudaMemcpy(impl_->h_streams_bridge, gprev.d_streams + (size_t)c0 * R * H,
+                                                 sbytes, cudaMemcpyDeviceToHost));
+                        NC_CUDA_CHECK(cudaSetDevice(g.dev_id));
+                        NC_CUDA_CHECK(cudaMemcpyAsync(g.d_streams + (size_t)c0 * R * H, impl_->h_streams_bridge,
+                                                      sbytes, cudaMemcpyHostToDevice, g.stream));
+                    }
+                }
+            }
+
+            const int b0 = placement_.block_start[(size_t)gi];
+            const int b1 = placement_.block_end[(size_t)gi];
+            for (int b = b0; b < b1; ++b) {
+                auto& bw = impl_->blocks[(size_t)b];
+                const auto& spec = bw.spec;
+                Impl::MoeDispatchPlan moe_plan;
+                const bool pb = cfg_.is_gguf;
+                const bool moe = (spec.ffn == FfnKind::MOE);
+
+                // Pass A: attention, mixer, residual write and the shared/dense FFN, one sub-chunk at a time and
+                // at exactly today's width, with pos_start = base + c0 so each sub-chunk appends its own KV
+                // positions instead of overwriting row 0 (design 3.1).
+                for (int c0 = 0; c0 < S_cur; c0 += sub) {
+                    const int cw = std::min(sub, S_cur - c0);
+                    float* srow = g.d_streams + (size_t)c0 * R * H;
+                    const int pos = base_pos + c0;
+                    const bool dec_q8 = (cw <= 6 && impl_->is_gguf);
+                    if (moe) {
+                        // Same q8 gate as the chunk-major path: the router's two linears can reuse this sub-chunk's
+                        // activation image. The experts' own image is quantized once for the whole visit elsewhere.
+                        uint8_t* sc_q8 = (dec_q8 && (nc_qtype_is_kquant(bw.moe.gate.qtype) ||
+                                                     nc_qtype_is_kquant(bw.moe.down_proj.qtype)))
+                                         ? g.d_act_q8 : nullptr;
+                        nc_wide_read_rmsnorm(srow, bw.moe.d_shortcut_read_logit,
+                                             bw.moe.shortcut_pre_norm, g.d_shortcut + (size_t)c0 * H,
+                                             cw, H, R, cfg_.norm_eps, g.stream, pb, sc_q8);
+                        // The D2H copy, its event and the accumulator memset wait for the last sub-chunk, so a
+                        // layer-major visit stalls the host once rather than once per sub-chunk (design 3.2).
+                        impl_->queue_moe_router(g, bw.moe, cfg_, g.d_shortcut + (size_t)c0 * H, cw, sc_q8,
+                                                c0, true);
+                    }
+
+                    uint8_t* attn_q8 = dec_q8 ? g.d_act_q8 : nullptr;
+                    nc_wide_read_rmsnorm(srow, bw.attn_conn.d_read_logit,
+                                         bw.attn_norm, g.d_normed,
+                                         cw, H, R, cfg_.norm_eps, g.stream, pb, attn_q8);
+                    if (spec.mixer == MixerKind::GDP) {
+                        impl_->run_gdp_mixer(g, bw.gdp, impl_->gdp_states[(size_t)spec.gdp_idx],
+                                             cfg_, g.d_normed, g.d_mixer_out, cw, attn_q8);
+                    } else {
+                        impl_->run_dsa_mixer(g, bw.dsa, impl_->dsa_caches[(size_t)spec.dsa_idx],
+                                             cfg_, g.d_normed, g.d_mixer_out, pos, cw, attn_q8);
+                    }
+
+                    nc_wide_write(srow, g.d_mixer_out, nullptr,
+                                  bw.attn_conn.d_write_logit, bw.attn_conn.d_ret_logit,
+                                  cfg_.wide_max_forget, cw, H, R, g.stream, pb);
+
+                    if (spec.ffn == FfnKind::DENSE) {
+                        uint8_t* ffn_q8 = (dec_q8 && nc_qtype_is_kquant(bw.dense.w1.qtype)) ? g.d_act_q8 : nullptr;
+                        nc_wide_read_rmsnorm(srow, bw.ffn_conn.d_read_logit,
+                                             bw.ffn_norm, g.d_ffn_in,
+                                             cw, H, R, cfg_.norm_eps, g.stream, pb, ffn_q8);
+                        nc_linear(g.cublas, g.d_ffn_in, bw.dense.w1, g.d_dense_inter, cw, g.d_fp8_deq,
+                                  g.stream, ffn_q8, g.d_act_q8, g.fp8_deq_elems);
+                        uint8_t* dinter_q8 = (dec_q8 && nc_qtype_is_kquant(bw.dense.w2.qtype)) ? g.d_act_q8 : nullptr;
+                        nc_clamped_relu2_inplace(g.d_dense_inter, (int64_t)cw * cfg_.hidden_dim, cfg_.clamp_scale,
+                                                 g.stream, dinter_q8, cfg_.hidden_dim);
+                        nc_linear(g.cublas, g.d_dense_inter, bw.dense.w2, g.d_ffn_out, cw, g.d_fp8_deq,
+                                  g.stream, dinter_q8, g.d_act_q8, g.fp8_deq_elems);
+                        nc_wide_write(srow, g.d_ffn_out, nullptr,
+                                      bw.ffn_conn.d_write_logit, bw.ffn_conn.d_ret_logit,
+                                      cfg_.wide_max_forget, cw, H, R, g.stream, pb);
+                    } else if (moe) {
+                        uint8_t* ffn_q8 = (dec_q8 && nc_qtype_is_kquant(bw.moe.shared_w1.qtype)) ? g.d_act_q8 : nullptr;
+                        nc_wide_read_rmsnorm(srow, bw.ffn_conn.d_read_logit,
+                                             bw.ffn_norm, g.d_ffn_in,
+                                             cw, H, R, cfg_.norm_eps, g.stream, pb, ffn_q8);
+                        impl_->queue_moe_shared(g, bw.moe, cfg_, g.d_ffn_in,
+                                                g.d_shared_out + (size_t)c0 * H, cw, ffn_q8);
+                    }
+                }
+
+                if (!moe) continue;
+                impl_->commit_moe_router_superchunk(g, cfg_, S_cur);
+                // Pass B/C: one routing copy and one expert visit for all S_cur rows, then the up_proj per
+                // sub-chunk at today's width. sync_and_dispatch_moe is told the batch's row offset in the
+                // routing set (0: the first sub-chunk window here) and its window width (sub).
+                if (!impl_->sync_and_dispatch_moe(g, bw.moe, cfg_, S_cur, false, opts_.promote_thresh,
+                                                  stats_, moe_plan, err, S_cur, 0, sub) ||
+                    !impl_->finish_moe_routed(g, bw.moe, cfg_, g.d_routed_out, sub,
+                                              stats_, moe_plan, err, S_cur)) {
+                    return sc_fail(err);
+                }
+                for (int c0 = 0; c0 < S_cur; c0 += sub) {
+                    const int cw = std::min(sub, S_cur - c0);
+                    nc_wide_write(g.d_streams + (size_t)c0 * R * H,
+                                  g.d_routed_out + (size_t)c0 * H, g.d_shared_out + (size_t)c0 * H,
+                                  bw.ffn_conn.d_write_logit, bw.ffn_conn.d_ret_logit,
+                                  cfg_.wide_max_forget, cw, H, R, g.stream, pb);
+                }
+            }
+        }
+
+        // The final norm runs on the last sub-chunk's rows only: the head reads row S_cur-1 of the last card.
+        auto& gl = impl_->gpus[(size_t)(n_gpus - 1)];
+        NC_CUDA_CHECK(cudaSetDevice(gl.dev_id));
+        const int last_c0 = ((S_cur - 1) / sub) * sub;
+        const int last_cw = S_cur - last_c0;
+        // The head's activation image is decided BEFORE the norm, exactly as the chunk-major path does it: at one
+        // row the K-quant output linear reuses the image this very norm writes, so passing nullptr here would hand
+        // it whatever an earlier tensor left in d_act_q8 (design 4.4 parity).
+        const bool head_last = (done + S_cur == T);
+        uint8_t* head_q8 = (last_cw == 1 && head_last && nc_qtype_is_kquant(gl.output_w.qtype)) ? gl.d_act_q8 : nullptr;
+        nc_wide_read_rmsnorm(gl.d_streams + (size_t)last_c0 * R * H, gl.d_readout_logit,
+                             gl.d_final_norm_w, gl.d_final_h,
+                             last_cw, H, R, cfg_.norm_eps, gl.stream, cfg_.is_gguf, head_q8);
+
+        cur_pos_ += S_cur;
+        done += S_cur;
+        for (int ci = 0; ci < S_cur; ++ci) active_tokens_.push_back(token_ids[done - S_cur + ci]);
+
+        const __nv_bfloat16* last_h = gl.d_final_h + (size_t)(last_cw - 1) * H;
+        NC_CUDA_CHECK(cudaMemcpyAsync(gl.d_saved_last_h, last_h, (size_t)H * 2,
+                                      cudaMemcpyDeviceToDevice, gl.stream));
+
+        if (head_last) {
+            if (need_full_logits || out_greedy_id != nullptr) {
+                nc_linear_f32(gl.cublas, last_h, gl.output_w, gl.d_logits, 1, gl.d_fp8_deq, gl.stream,
+                              head_q8, gl.d_act_q8, gl.fp8_deq_elems);
+            }
+            if (need_full_logits && out_last_logits) {
+                out_last_logits->resize((size_t)cfg_.vocab_size);
+                NC_CUDA_CHECK(cudaMemcpyAsync(out_last_logits->data(), gl.d_logits,
+                                              (size_t)cfg_.vocab_size * sizeof(float),
+                                              cudaMemcpyDeviceToHost, gl.stream));
+                NC_CUDA_CHECK(cudaStreamSynchronize(gl.stream));
+                if (out_greedy_id) {
+                    int best = 0;
+                    float bv = (*out_last_logits)[0];
+                    for (int i = 1; i < cfg_.vocab_size; ++i) {
+                        if ((*out_last_logits)[(size_t)i] > bv) { bv = (*out_last_logits)[(size_t)i]; best = i; }
+                    }
+                    *out_greedy_id = best;
+                }
+            } else if (out_greedy_id) {
+                nc_argmax_f32(gl.d_logits, cfg_.vocab_size, gl.d_argmax_id, gl.d_argmax_val, gl.stream);
+                NC_CUDA_CHECK(cudaMemcpyAsync(out_greedy_id, gl.d_argmax_id, sizeof(int32_t),
+                                              cudaMemcpyDeviceToHost, gl.stream));
+                NC_CUDA_CHECK(cudaStreamSynchronize(gl.stream));
+            } else if (!impl_->defer_final_sync) {
+                NC_CUDA_CHECK(cudaStreamSynchronize(gl.stream));
+            }
+        }
+    }
+    if (stream_stats_on) {
+        impl_->stream_stats.tokens += (uint64_t)T;
+        impl_->print_stream_stats(T, nc_mono_ms() - stream_stats_t0, stats_);
+    }
     return true;
 }
 

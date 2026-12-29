@@ -38,6 +38,10 @@ struct NcEngineOpts {
     int split_block = -1;               // -1 = auto balanced split across gpu_ids
     int max_ctx = 8192;                 // max KV context length
     int max_chunk = 0;                  // max prefill chunk size (0 = auto: 256..4096 based on VRAM headroom)
+    // --superchunk N (or NC_SUPERCHUNK): layer-major super-chunk prefill. 0 = off (default, byte-identical to the
+    // chunk-major loop). N > 0 must be a multiple of the resolved chunk and at least it; N == chunk is the identity
+    // arm. S fixes the width of the S-wide carrier allocated before the expert pool, so it is a load option.
+    int superchunk_tokens = 0;
     double vram_reserve_gib = 0.375;    // safety VRAM headroom per GPU (384 MiB)
     double vram_experts_cap_gib = -1.0; // <0 = use all remaining VRAM after dense+KV+scratch
     double host_experts_cap_gib = -1.0; // --host-experts-gb: GiB cap on the summed host expert arena, <0 = no cap
@@ -465,6 +469,10 @@ private:
                             std::vector<float>* out_last_logits,
                             int* out_greedy_id,
                             std::string& err);
+    // --superchunk: the layer-major pass over one super-chunk of S rows (S fixed at load). token_ids only: the
+    // caller's gate refuses an embedding segment. Every early return after the KV rows are marked poisons at base.
+    bool forward_superchunk(const int* token_ids, int T, bool need_full_logits,
+                            std::vector<float>* out_last_logits, int* out_greedy_id, std::string& err);
 
     struct Impl;
     std::unique_ptr<Impl> impl_;
