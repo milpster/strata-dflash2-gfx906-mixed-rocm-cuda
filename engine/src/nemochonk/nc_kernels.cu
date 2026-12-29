@@ -1,6 +1,7 @@
 // engine/src/nemochonk/nc_kernels.cu - Multi-SM (sm_75..sm_120) roofline CUDA kernels for Mistral 5 NemoChonk.
 #include "nc_kernels.cuh"
 #include "nc_arch_policy.cuh"
+#include "nc_rocblas_tuning.hpp"
 #include "strata/kernels/dp4a.hpp"
 #include "nc_pdl.cuh"
 
@@ -1068,15 +1069,17 @@ void nc_bf16_linear(cublasHandle_t handle,
     const float alpha = 1.0f, beta = 0.0f;
     const NcDeviceCaps caps = current_device_caps();
     if (caps.bf16_tc) {
-        cublasGemmEx(handle,
-                     CUBLAS_OP_T, CUBLAS_OP_N,
-                     N, M, K,
-                     &alpha,
-                     W, CUDA_R_16BF, K,
-                     A, CUDA_R_16BF, K,
-                     &beta,
-                     C, CUDA_R_16BF, N,
-                     CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP);
+        if (!nc_tuning::launch(nc_tuning::DType::bf16, W, A, C, M, N, K, K, K, N, stream)) {
+            cublasGemmEx(handle,
+                         CUBLAS_OP_T, CUBLAS_OP_N,
+                         N, M, K,
+                         &alpha,
+                         W, CUDA_R_16BF, K,
+                         A, CUDA_R_16BF, K,
+                         &beta,
+                         C, CUDA_R_16BF, N,
+                         CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP);
+        }
     } else if (sm75_scratch != nullptr && caps.fp32_prefill) {
         float* w_f32 = reinterpret_cast<float*>(sm75_scratch);
         float* a_f32 = w_f32 + (int64_t)N * K;
@@ -1084,15 +1087,17 @@ void nc_bf16_linear(cublasHandle_t handle,
         int64_t nw = (int64_t)N * K, na = (int64_t)M * K, nc = (int64_t)M * N;
         k_bf16_to_f32_cvt<<<(int)((nw + 255) / 256), 256, 0, stream>>>(W, w_f32, nw);
         k_bf16_to_f32_cvt<<<(int)((na + 255) / 256), 256, 0, stream>>>(A, a_f32, na);
-        nc_check_cublas(cublasGemmEx(handle,
-                     CUBLAS_OP_T, CUBLAS_OP_N,
-                     N, M, K,
-                     &alpha,
-                     w_f32, CUDA_R_32F, K,
-                     a_f32, CUDA_R_32F, K,
-                     &beta,
-                     c_f32, CUDA_R_32F, N,
-                     CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT), "nc_bf16_linear f32");
+        if (!nc_tuning::launch(nc_tuning::DType::f32, w_f32, a_f32, c_f32, M, N, K, K, K, N, stream)) {
+            nc_check_cublas(cublasGemmEx(handle,
+                         CUBLAS_OP_T, CUBLAS_OP_N,
+                         N, M, K,
+                         &alpha,
+                         w_f32, CUDA_R_32F, K,
+                         a_f32, CUDA_R_32F, K,
+                         &beta,
+                         c_f32, CUDA_R_32F, N,
+                         CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT), "nc_bf16_linear f32");
+        }
         k_f32_to_bf16_cvt<<<(int)((nc + 255) / 256), 256, 0, stream>>>(c_f32, C, nc);
     } else if (sm75_scratch != nullptr) {
         // Turing sm_75: FP16 Tensor Cores with FP32 accumulation (avoids CUBLAS_STATUS_ARCH_MISMATCH on BF16)
@@ -1102,15 +1107,17 @@ void nc_bf16_linear(cublasHandle_t handle,
         int64_t nw = (int64_t)N * K, na = (int64_t)M * K, nc = (int64_t)M * N;
         k_bf16_to_f16<<<(int)((nw + 255) / 256), 256, 0, stream>>>(W, w_f16, nw);
         k_bf16_to_f16<<<(int)((na + 255) / 256), 256, 0, stream>>>(A, a_f16, na);
-        cublasGemmEx(handle,
-                     CUBLAS_OP_T, CUBLAS_OP_N,
-                     N, M, K,
-                     &alpha,
-                     w_f16, CUDA_R_16F, K,
-                     a_f16, CUDA_R_16F, K,
-                     &beta,
-                     c_f16, CUDA_R_16F, N,
-                     CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP);
+        if (!nc_tuning::launch(nc_tuning::DType::f16, w_f16, a_f16, c_f16, M, N, K, K, K, N, stream)) {
+            cublasGemmEx(handle,
+                         CUBLAS_OP_T, CUBLAS_OP_N,
+                         N, M, K,
+                         &alpha,
+                         w_f16, CUDA_R_16F, K,
+                         a_f16, CUDA_R_16F, K,
+                         &beta,
+                         c_f16, CUDA_R_16F, N,
+                         CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP);
+        }
         k_f16_to_bf16<<<(int)((nc + 255) / 256), 256, 0, stream>>>(c_f16, C, nc);
 #if !defined(STRATA_USE_HIP)
     } else if (current_device_sm() >= 70 && (K & 31) == 0 && (reinterpret_cast<uintptr_t>(A) & 15) == 0 && (reinterpret_cast<uintptr_t>(W) & 15) == 0) {
@@ -1137,45 +1144,51 @@ void nc_bf16_linear_f32(cublasHandle_t handle,
     const float alpha = 1.0f, beta = 0.0f;
     const NcDeviceCaps caps = current_device_caps();
     if (caps.bf16_tc) {
-        cublasGemmEx(handle,
-                     CUBLAS_OP_T, CUBLAS_OP_N,
-                     N, M, K,
-                     &alpha,
-                     W, CUDA_R_16BF, K,
-                     A, CUDA_R_16BF, K,
-                     &beta,
-                     C, CUDA_R_32F, N,
-                     CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP);
+        if (!nc_tuning::launch(nc_tuning::DType::bf16_f32, W, A, C, M, N, K, K, K, N, stream)) {
+            cublasGemmEx(handle,
+                         CUBLAS_OP_T, CUBLAS_OP_N,
+                         N, M, K,
+                         &alpha,
+                         W, CUDA_R_16BF, K,
+                         A, CUDA_R_16BF, K,
+                         &beta,
+                         C, CUDA_R_32F, N,
+                         CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP);
+        }
     } else if (sm75_scratch != nullptr && caps.fp32_prefill) {
         float* w_f32 = reinterpret_cast<float*>(sm75_scratch);
         float* a_f32 = w_f32 + (int64_t)N * K;
         int64_t nw = (int64_t)N * K, na = (int64_t)M * K;
         k_bf16_to_f32_cvt<<<(int)((nw + 255) / 256), 256, 0, stream>>>(W, w_f32, nw);
         k_bf16_to_f32_cvt<<<(int)((na + 255) / 256), 256, 0, stream>>>(A, a_f32, na);
-        nc_check_cublas(cublasGemmEx(handle,
-                     CUBLAS_OP_T, CUBLAS_OP_N,
-                     N, M, K,
-                     &alpha,
-                     w_f32, CUDA_R_32F, K,
-                     a_f32, CUDA_R_32F, K,
-                     &beta,
-                     C, CUDA_R_32F, N,
-                     CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT), "nc_bf16_linear_f32 f32");
+        if (!nc_tuning::launch(nc_tuning::DType::f32, w_f32, a_f32, C, M, N, K, K, K, N, stream)) {
+            nc_check_cublas(cublasGemmEx(handle,
+                         CUBLAS_OP_T, CUBLAS_OP_N,
+                         N, M, K,
+                         &alpha,
+                         w_f32, CUDA_R_32F, K,
+                         a_f32, CUDA_R_32F, K,
+                         &beta,
+                         C, CUDA_R_32F, N,
+                         CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT), "nc_bf16_linear_f32 f32");
+        }
     } else if (sm75_scratch != nullptr) {
         __half* w_f16 = reinterpret_cast<__half*>(sm75_scratch);
         __half* a_f16 = w_f16 + (int64_t)N * K;
         int64_t nw = (int64_t)N * K, na = (int64_t)M * K;
         k_bf16_to_f16<<<(int)((nw + 255) / 256), 256, 0, stream>>>(W, w_f16, nw);
         k_bf16_to_f16<<<(int)((na + 255) / 256), 256, 0, stream>>>(A, a_f16, na);
-        cublasGemmEx(handle,
-                     CUBLAS_OP_T, CUBLAS_OP_N,
-                     N, M, K,
-                     &alpha,
-                     w_f16, CUDA_R_16F, K,
-                     a_f16, CUDA_R_16F, K,
-                     &beta,
-                     C, CUDA_R_32F, N,
-                     CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP);
+        if (!nc_tuning::launch(nc_tuning::DType::f16_f32, w_f16, a_f16, C, M, N, K, K, K, N, stream)) {
+            cublasGemmEx(handle,
+                         CUBLAS_OP_T, CUBLAS_OP_N,
+                         N, M, K,
+                         &alpha,
+                         w_f16, CUDA_R_16F, K,
+                         a_f16, CUDA_R_16F, K,
+                         &beta,
+                         C, CUDA_R_32F, N,
+                         CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP);
+        }
 #if !defined(STRATA_USE_HIP)
     } else if (current_device_sm() >= 70 && (K & 31) == 0 && (reinterpret_cast<uintptr_t>(A) & 15) == 0 && (reinterpret_cast<uintptr_t>(W) & 15) == 0) {
         launch_bf16_gemm_wmma<float>(A, W, C, M, N, K, stream);  // sp-pp-old
