@@ -121,9 +121,18 @@ W3 comparison numbers, which are named as W3.
     once moe_slot_next >= MOE_PAIRS (:961, 32). moe_slot_next is reset ONLY in gpu_free() (:1187), i.e. at
     teardown; print_stage_stats resets moe_pair_n (:3027) but not moe_slot_next. The 32 pairs of a card's
     event pool are therefore a ONE-SHOT BUDGET FOR THE WHOLE BOOT.
-    The warm-up leg spent it: 16 MoE layers per card per chunk, 3 chunks = 48 needed, 32 available. Chunk 2
-    printed 12 of 16 layers per card; chunk 3 and the 2-token TAIL printed none. 22 of 64 row slots were
-    silently dropped on the warm-up leg, 64 of 64 on the measured legs.
+    Placement from the load line: 40 blocks, 28 MoE, 4 Dense, 8 DSA, card 0 blocks 0..19 and card 1 blocks
+    20..39, i.e. 14 MoE layers per card per chunk (28 in total, not 16 per card).
+    The warm-up leg spent the budget exactly as those counts predict, counted from its own slice:
+      prefill call chunk_tokens=8229: 28 rows per card = 2 chunks x 14 layers (chunk 1 slots 0-13, chunk 2
+                                      slots 14-27, the same 14 layers printed twice)
+      TAIL call   chunk_tokens=2:     4 rows per card of the 14 that call needs, slots 28-31, then stop
+    So 42 layer-spans per card were needed and 32 printed: 10 dropped per card, 20 of the leg's 84 row slots
+    (64 of 84 printed). On the measured legs the warm-up has already spent every slot, so 0 of 42 rows per
+    card exist at all.
+    Card lists, from the same slice: card 0 (GPU 0) layers 3,4,5,7,8,9,10,12,13,14,15,17,18,19 (blocks 6, 11 and
+    16 are dense); card 1 (GPU 1) layers 20,22,23,24,25,27,28,29,30,32,33,34,36,37. Blocks 20 and 22 are GPU 1's
+    and never appear in a card-0 row.
     A stage share computed from these rows would be short by the un-attributed layers and would still read as
     a real number, which is why the gate's REJECT is the correct outcome.
     Not a harness defect: the harness fix (arithmetic gate over the engine slice) is what made the warm-up
@@ -143,14 +152,17 @@ W3 comparison numbers, which are named as W3.
 5. Q2, THE MoE EXPERT STAGE SHARE - NOT ANSWERED ON REAL DATA
 ================================================================================================
   Rule: Q2 = per card, sum([nc-moe] stage_ms) / that call's chunk_wall_ms, stage only, from the engine slice.
-  The only complete bucket set the window produced is the WARM-UP leg, and it is incomplete by 22 of 64 row
-  slots and is a warm-up by design, so it is not quoted as a Q2 number. The two measured legs carry no stage
-  rows at all. Q2 is therefore NOT ANSWERED, and no partial percentage is offered, because a stage share over
-  28 of 48 layer-spans per card would understate the share and look like a measurement.
-  For the record only, computed from the warm-up's 28-of-48 layer rows so it is visibly a partial, NOT a Q2:
+  The only bucket set the window produced with stage rows at all is the WARM-UP leg, and it is incomplete: 32
+  of the 42 layer-spans per card, i.e. 20 of its 84 row slots missing, and it is a warm-up by design, so it is
+  not quoted as a Q2 number. The two measured legs carry no stage rows at all. Q2 is therefore NOT ANSWERED,
+  and no partial percentage is offered, because a stage share over 28 of 42 layer-spans in the prefill call
+  would understate the share and look like a measurement.
+  For the record only, computed from the warm-up's 28-of-42 prefill layer rows so it is visibly a partial,
+  NOT a Q2:
     card 0 stage_ms 24192.049 / chunk wall 70349.782 = 34.39 percent of the chunk wall, over 28 of that call's
-    48 MoE layer-spans
-    card 1 stage_ms 36285.863 / chunk wall 70349.782 = 51.58 percent, same 28-of-48 coverage
+    42 MoE layer-spans (the prefill call's 2 chunks x 14 layers = 28 is complete; the 14-layer TAIL visit is
+    where the 10 per card were lost)
+    card 1 stage_ms 36285.863 / chunk wall 70349.782 = 51.58 percent, same 28-of-42 coverage
   The trunk side of the same buckets is complete (card 0 4691.814 ms, card 1 4657.794 ms, 2 chunks each) and
   is quoted as a trunk reading, not as Q2.
 

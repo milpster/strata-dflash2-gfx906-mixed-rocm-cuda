@@ -1,0 +1,13 @@
+[nc] Host expert budget: 16.15 GiB | host-only 3549/10024 resident (11.05 GiB) | vram copies 1640/4312 (5.10 GiB, promotion source) | arena 16.15 GiB total | streamed 6475 experts (20.16 GiB) | total 20.00 / 20.00 GiB
+budget_line=present total=20.00
+superchunk_gate=ok no [nc] super-chunk: line
+ring_gate=expect_off
+partials_residency=absent informational, only an F3 boot prints the per-card report
+boot=b1b_timer_l3 at=2026-12-30T13:37:08+01:00 expect_s=0 expect_budget=20.00 expect_ring=0
+[nc-http] model=NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL gpus=2 peer=-1 mtp=0 (depth=3) max_ctx=262144 vram_experts=4312/14336
+vram_experts=4312
+total_experts=14336
+max_ctx=262144
+mtp=false
+health_body={"status":"ok","arch":"nemochonk","model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","gpus":2,"peer_device":-1,"peer_direct":-1,"mtp":false,"mtp_depth":3,"max_ctx":262144,"vram_experts":4312,"total_experts":14336,"requests_served":0}
+check_boot_result=PASS

@@ -1,0 +1,9 @@
+TERM 980264
+pid 980264 gone, pid file removed
+stop: port 8010 free
+stop: card2 released (10 MiB used)
+stop: card3 released (10 MiB used)
+stop: qwen4 8009 health ok
+stop: qwen4 8009 answered 200 with 70 chars: The user asked me to reply with the single word "ready". I should just
+stop: probe window closed, everything restored
+stop_exit=0 at 2026-12-30T13:07:44+01:00

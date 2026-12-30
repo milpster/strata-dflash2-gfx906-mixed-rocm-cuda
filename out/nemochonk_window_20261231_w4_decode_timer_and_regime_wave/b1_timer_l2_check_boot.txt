@@ -3,7 +3,7 @@ budget_line=present total=20.00
 superchunk_gate=ok no [nc] super-chunk: line
 ring_gate=expect_off
 partials_residency=absent informational, only an F3 boot prints the per-card report
-boot=b1_timer_l2 at=2026-12-30T13:00:10+01:00 expect_s=0 expect_budget=20.00 expect_ring=0
+boot=b1_timer_l2 at=2026-12-30T13:30:32+01:00 expect_s=0 expect_budget=20.00 expect_ring=0
 [nc-http] model=NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL gpus=2 peer=-1 mtp=0 (depth=3) max_ctx=262144 vram_experts=4312/14336
 vram_experts=4312
 total_experts=14336

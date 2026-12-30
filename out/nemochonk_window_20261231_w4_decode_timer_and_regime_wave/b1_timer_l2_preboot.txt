@@ -1,8 +1,8 @@
-leg=b1_timer_l2_boot_start=2026-12-30T12:59:18+01:00
-bin=/mnt/srcds/land-nemochonk/merge/out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk
-bin_sha256=1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4
-bin_commit=3cb0a03ea413cd43e80bb789529a6132e214692b
-memavailable_before_mib=32082
+leg=b1_timer_l2_boot_start=2026-12-30T13:29:37+01:00
+bin=/mnt/srcds/land-nemochonk/merge/out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk
+bin_sha256=94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524
+bin_commit=d56e64fc7f49fd601d0bb673fccddeec42ac8084
+memavailable_before_mib=29513
 card2_before_mib=10
 card3_before_mib=10
 card2_kernel_lines_before=106

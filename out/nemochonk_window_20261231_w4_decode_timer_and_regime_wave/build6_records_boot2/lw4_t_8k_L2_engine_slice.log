@@ -1,0 +1,65 @@
+[nc-wy] kind=WY card=0 layer=0 rows=8192 wy_ms=38.261
+[nc-wy] kind=WY card=0 layer=1 rows=8192 wy_ms=38.039
+[nc-wy] kind=WY card=0 layer=2 rows=8192 wy_ms=38.464
+[nc-dsa] kind=DSA card=0 layer=3 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=31.529 mqa_ms=146.088
+[nc-wy] kind=WY card=0 layer=4 rows=8192 wy_ms=37.994
+[nc-wy] kind=WY card=0 layer=5 rows=8192 wy_ms=38.625
+[nc-wy] kind=WY card=0 layer=6 rows=8192 wy_ms=37.872
+[nc-dsa] kind=DSA card=0 layer=7 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.492 mqa_ms=146.250
+[nc-wy] kind=WY card=0 layer=8 rows=8192 wy_ms=38.656
+[nc-wy] kind=WY card=0 layer=9 rows=8192 wy_ms=38.191
+[nc-wy] kind=WY card=0 layer=10 rows=8192 wy_ms=37.951
+[nc-wy] kind=WY card=0 layer=11 rows=8192 wy_ms=37.871
+[nc-dsa] kind=DSA card=0 layer=12 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.033 mqa_ms=146.432
+[nc-wy] kind=WY card=0 layer=13 rows=8192 wy_ms=38.022
+[nc-wy] kind=WY card=0 layer=14 rows=8192 wy_ms=38.378
+[nc-wy] kind=WY card=0 layer=15 rows=8192 wy_ms=45.988
+[nc-wy] kind=WY card=0 layer=16 rows=8192 wy_ms=38.152
+[nc-dsa] kind=DSA card=0 layer=17 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=50.677 mqa_ms=145.895
+[nc-wy] kind=WY card=0 layer=18 rows=8192 wy_ms=37.955
+[nc-wy] kind=WY card=0 layer=19 rows=8192 wy_ms=37.972
+[nc-trunk] kind=TRUNK card=0 drain_ms=0.001 trunk_ms=4370.552 blocks=20 top5=17:316.448;12:298.172;7:297.759;3:296.986;1:262.200
+[nc-wy] kind=WY card=1 layer=20 rows=8192 wy_ms=37.485
+[nc-wy] kind=WY card=1 layer=21 rows=8192 wy_ms=37.536
+[nc-dsa] kind=DSA card=1 layer=22 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=114.327 mqa_ms=142.183
+[nc-wy] kind=WY card=1 layer=23 rows=8192 wy_ms=37.297
+[nc-wy] kind=WY card=1 layer=24 rows=8192 wy_ms=37.666
+[nc-wy] kind=WY card=1 layer=25 rows=8192 wy_ms=37.139
+[nc-wy] kind=WY card=1 layer=26 rows=8192 wy_ms=37.516
+[nc-dsa] kind=DSA card=1 layer=27 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=115.728 mqa_ms=141.893
+[nc-wy] kind=WY card=1 layer=28 rows=8192 wy_ms=37.641
+[nc-wy] kind=WY card=1 layer=29 rows=8192 wy_ms=37.327
+[nc-wy] kind=WY card=1 layer=30 rows=8192 wy_ms=37.583
+[nc-wy] kind=WY card=1 layer=31 rows=8192 wy_ms=37.341
+[nc-dsa] kind=DSA card=1 layer=32 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=115.153 mqa_ms=142.401
+[nc-wy] kind=WY card=1 layer=33 rows=8192 wy_ms=37.810
+[nc-wy] kind=WY card=1 layer=34 rows=8192 wy_ms=37.331
+[nc-wy] kind=WY card=1 layer=35 rows=8192 wy_ms=37.140
+[nc-dsa] kind=DSA card=1 layer=36 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=115.212 mqa_ms=142.125
+[nc-wy] kind=WY card=1 layer=37 rows=8192 wy_ms=37.246
+[nc-wy] kind=WY card=1 layer=38 rows=8192 wy_ms=37.143
+[nc-wy] kind=WY card=1 layer=39 rows=8192 wy_ms=37.553
+[nc-trunk] kind=TRUNK card=1 drain_ms=568.495 trunk_ms=5650.857 blocks=20 top5=32:399.168;27:398.922;36:397.504;22:396.957;33:300.867
+[nc-dsa] kind=DSA card=0 layer=3 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.345 mqa_ms=1.743
+[nc-dsa] kind=DSA card=0 layer=7 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.345 mqa_ms=1.728
+[nc-dsa] kind=DSA card=0 layer=12 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.373 mqa_ms=1.722
+[nc-dsa] kind=DSA card=0 layer=17 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.342 mqa_ms=1.724
+[nc-trunk] kind=TRUNK card=0 drain_ms=0.003 trunk_ms=121.666 blocks=20 top5=9:8.213;14:8.005;15:7.967;10:7.630;8:7.496
+[nc-dsa] kind=DSA card=1 layer=22 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.340 mqa_ms=1.730
+[nc-dsa] kind=DSA card=1 layer=27 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.374 mqa_ms=1.724
+[nc-dsa] kind=DSA card=1 layer=32 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.360 mqa_ms=1.725
+[nc-dsa] kind=DSA card=1 layer=36 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.363 mqa_ms=1.724
+[nc-trunk] kind=TRUNK card=1 drain_ms=0.001 trunk_ms=137.994 blocks=20 top5=30:12.685;28:12.570;21:10.860;33:8.616;24:8.523
+[nc-stream] chunk_tokens=8229 req_tokens=8229 chunk_wall_ms=70162.636 batches=549 streamed_experts=5460 cold_experts=5353 read_bytes=18249154560 rchar_delta=18249154812 active_read_ms=20281.402 wall_ms=70162.666 volume_MiB_per_token=2.1149 wall_equiv_MiBps=248.05 active_MiBps=858.11 read_share_pct=28.91 router_sync_ms=4573.584 cold_read_ms=20026.214 h2d_copy_ms=50.405 gpu_sync_ms=24220.848 cpu_join_ms=20264.010 promo_ms=260.683 promo_read_ms=255.188 read_pipe_on=0 ring_depth=0 ring_readers=0 ring_direct=0 ring_repack=0 read_wait_ms=0.000 reader_read_ms=0.000 reader_repack_ms=0.000 read_inflight_max=0 short_reads=0 pread_fallbacks=0
+[nc-dsa] kind=DSA card=0 layer=3 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.147 mqa_ms=0.122
+[nc-dsa] kind=DSA card=0 layer=7 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.139 mqa_ms=0.123
+[nc-dsa] kind=DSA card=0 layer=12 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.135 mqa_ms=0.123
+[nc-dsa] kind=DSA card=0 layer=17 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.141 mqa_ms=0.122
+[nc-trunk] kind=TRUNK card=0 drain_ms=0.001 trunk_ms=10.580 blocks=20 top5=14:0.759;7:0.744;0:0.720;8:0.713;3:0.699
+[nc-dsa] kind=DSA card=1 layer=22 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.101 mqa_ms=0.107
+[nc-dsa] kind=DSA card=1 layer=27 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.125 mqa_ms=0.107
+[nc-dsa] kind=DSA card=1 layer=32 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.115 mqa_ms=0.107
+[nc-dsa] kind=DSA card=1 layer=36 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.131 mqa_ms=0.107
+[nc-trunk] kind=TRUNK card=1 drain_ms=0.000 trunk_ms=8.203 blocks=20 top5=20:0.663;36:0.643;27:0.642;32:0.627;22:0.622
+[nc-stream] chunk_tokens=2 req_tokens=8231 chunk_wall_ms=967.871 batches=568 streamed_experts=5593 cold_experts=5468 read_bytes=18693685248 rchar_delta=18693685752 active_read_ms=20740.270 wall_ms=71161.133 volume_MiB_per_token=2.1659 wall_equiv_MiBps=250.53 active_MiBps=859.57 read_share_pct=29.15 router_sync_ms=4989.251 cold_read_ms=20455.092 h2d_copy_ms=52.105 gpu_sync_ms=24220.876 cpu_join_ms=20294.124 promo_ms=291.658 promo_read_ms=285.178 read_pipe_on=0 ring_depth=0 ring_readers=0 ring_direct=0 ring_repack=0 read_wait_ms=0.000 reader_read_ms=0.000 reader_repack_ms=0.000 read_inflight_max=0 short_reads=0 pread_fallbacks=0
+[nc-http] #2 SSE pp=8231 (115.7 tok/s) tg=16 (6.10 tok/s) hit=84.9% mtp=0.0% finish=length

@@ -1,13 +1,13 @@
 PREBOOT TEMPLATE, W4 window 20261231_w4_decode_timer_and_regime_wave
-BINARY IDENTITY: the one binary this window boots is build 6, sha
-1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4, 4,744,096 B, HEAD 3cb0a03ea4.
+BINARY IDENTITY: the one binary this window boots is build 7, sha
+94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524, 4,744,096 B, HEAD d56e64fc7f.
 One file per boot, written by run_boot.sh as <boot>_preboot.txt. This file is the template only.
 Every field below is produced from the live environment at boot time; nothing here is copied by hand.
 
 boot_tag=
 bin=
-bin_sha256=<sha256sum of the exact path booted; build 6 is 1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4>
-bin_commit=<recorded HEAD at build time, NC_BIN_COMMIT; W4 records 3cb0a03ea413cd43e80bb789529a6132e214692b>
+bin_sha256=<sha256sum of the exact path booted; build 7 is 94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524>
+bin_commit=<recorded HEAD at build time, NC_BIN_COMMIT; W4 records d56e64fc7f49fd601d0bb673fccddeec42ac8084>
 memavailable_before_mib=<launcher refuses under NC_MEMAVAIL_MIN_MIB=16384>
 card2_before_mib=<10 expected at rest; above 1024 the launcher refuses>
 card3_before_mib=<10 expected at rest>

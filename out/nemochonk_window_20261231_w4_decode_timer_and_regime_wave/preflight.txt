@@ -1,6 +1,6 @@
 prod_health_curl_exit=0
 prod_health_body={"status": "ok", "max_context": 262144, "model": "qwen4-35b-a3b-gsq-rco-q4_k_s", "family": "qwen4", "images": false, "api_key": false, "image_generation": false, "loaded": true, "service": "strata"}
 prod_completion_curl_exit=0
-http=200 wall_s=1.609852
+http=200 wall_s=1.623621
 prod_completion_model=qwen4-35b-a3b-gsq-rco-q4_k_s
 prod_completion_content=ready

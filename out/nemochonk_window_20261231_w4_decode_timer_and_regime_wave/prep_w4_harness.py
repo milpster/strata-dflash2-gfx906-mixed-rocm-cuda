@@ -7,7 +7,7 @@ DST = os.path.join(WD, 'out/nemochonk_window_20261231_w4_decode_timer_and_regime
 W3EV = '/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave'
 W4EV = '/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave'
 W3BIN = 'out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk'
-W4BIN = 'out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk'
+W4BIN = 'out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk'
 
 IDENTICAL = [
     'run_boot_checked.sh', 'run_gpu_sampler.py',

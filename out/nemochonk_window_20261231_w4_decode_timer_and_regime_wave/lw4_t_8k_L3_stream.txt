@@ -1,0 +1,38 @@
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":"Robert"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" Bo"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":"ulter"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" is"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" an"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" English"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" actor"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" known"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" for"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" his"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" roles"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" in"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" film"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":","},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":" television"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{"content":","},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-nc-1798634317-2","object":"chat.completion.chunk","created":1798634317,"model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","choices":[{"index":0,"delta":{},"finish_reason":"length"}],"usage":{"prompt_tokens":8231,"completion_tokens":16,"total_tokens":8247,"prompt_tokens_details":{"cached_tokens":0}},"timings":{"cache_n":0,"prompt_n":8231,"prompt_ms":71378.5,"prompt_per_second":115.315,"predicted_n":15,"predicted_ms":2401.11,"predicted_per_second":6.2471,"vram_hit_pct":85.119,"mtp_accept_pct":0}}
+
+data: [DONE]
+

@@ -1,0 +1,10 @@
+leg=lw4_t_8k_L3_warm req=/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/leg_lw4_t_8k_L3_warm.json engine_pid=2217261 boot=b1b_timer_l3
+client_start=2026-12-30T13:37:16+01:00 rchar0=32001262218 read_bytes0=35043385344 log_off0=1330
+http=200 ttfb_s=72.388190 wall_s=76.125976
+curl_exit=0
+wall_precise_s=76.141
+rchar1=53188330876 read_bytes1=59300818944
+rchar_delta_b=21187068658 read_bytes_delta_b=24257433600 wchar_delta_b=18079
+memavail_before_mib=13665 memavail_after_mib=11862
+log_off1=19401
+client_done=2026-12-30T13:38:32+01:00

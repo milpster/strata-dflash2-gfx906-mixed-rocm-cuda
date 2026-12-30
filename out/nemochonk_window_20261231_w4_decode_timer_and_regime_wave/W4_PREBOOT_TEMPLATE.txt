@@ -46,7 +46,7 @@ REFUSALS THAT ARE RESULTS, NOT ERRORS (record the text and the MiB, then wait or
   "refusing, MemAvailable <n> MiB is below <gate> MiB"     the box is not ready. Wait; do not lower it.
   "refusing, a strata/glimmer process holds /dev/kfd"      another lane holds the cards. Stop and report.
   "refusing, Qwen4 prod on 127.0.0.1:8009 is not healthy"   do not boot. The prod lane owns that decision.
-  "refusing: $W4 hashes <sha>, the pinned build 6 is <sha>"  boot_w4.sh: the binary is not the pinned one.
-  "segfault at 10 ip ... in NcEngine::load"                 the W3 level-2 load fault. On build 6 it means the fix
+  "refusing: $W4 hashes <sha>, the pinned build 7 is <sha>"  boot_w4.sh: the binary is not the pinned one.
+  "segfault at 10 ip ... in NcEngine::load"                 the W3 level-2 load fault. On build 7 it means the fix
                                                          did not reach the binary: the window STOPS, no later boot
                                                          carries level 2, and the wm trio is void with it.

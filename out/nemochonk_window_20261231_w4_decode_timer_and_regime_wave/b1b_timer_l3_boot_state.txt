@@ -1,0 +1,20 @@
+boot=b1b_timer_l3 state_at=2026-12-30T13:37:13+01:00
+ld_library_path=/opt/rocm/lib:/usr/local/cuda/lib64:/opt/rocm/lib:/usr/local/cuda/lib64:/opt/rocm/lib:/usr/local/cuda/lib64:
+hsa_override_gfx_version=9.0.6
+hip_visible_devices=unset
+cuda_visible_devices=
+strata_pcie_cold_prefill=unset
+nc_cpuset=unset
+nc_gpu_ids=unset
+nc_cpu_threads=unset
+engine_pid=2217261
+kfd_holders=2
+port_8010_listeners=1
+qwen4_8009_health_header=http=200
+qwen4_8009_health_body={"status": "ok", "max_context": 262144, "model": "qwen4-35b-a3b-gsq-rco-q4_k_s", "family": "qwen4", "images": false, "api_key": false, "image_generation": false, "loaded": true, "service": "strata"}
+borg_unit=inactive
+n/a
+game_unit=inactive
+n/a
+memavailable_mib=13573
+swap_used_mib=7294

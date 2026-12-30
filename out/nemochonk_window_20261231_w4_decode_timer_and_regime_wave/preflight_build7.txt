@@ -1,0 +1,17 @@
+prod_health_curl_exit=0
+prod_health_body={"status": "ok", "max_context": 262144, "model": "qwen4-35b-a3b-gsq-rco-q4_k_s", "family": "qwen4", "images": false, "api_key": false, "image_generation": false, "loaded": true, "service": "strata"}
+prod_completion_curl_exit=0
+http=200 wall_s=1.623621
+prod_completion_model=qwen4-35b-a3b-gsq-rco-q4_k_s
+prod_completion_content=ready
+prod_probe=PASS
+lock_now=owner=gfx906-w4 owner_session=ses_d393e4011ffeQVk23mveFAYOKL owner_agent=fixer-w4-gpu-window-owner window_id=20261231-nemochonk_w4_decode_timer_and_regime_wave created=2026-12-30T13:29:00+01:00 window_end=2026-12-30T18:29:00+01:00 purpose=decode timer and regime wave: level-2/3 timer proof, build 6 reference, 120k depth confirmation, decode instrument at V=6/4/2, wider-MXFP4 step 1, operator regime binary_sha256=94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524 binary_path=/mnt/srcds/land-nemochonk/merge/out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk binary_commit=d56e64fc7f49fd601d0bb673fccddeec42ac8084 engine_tree_digest=clean at the pinned commit port=8010 not_doing=no tracked code edit of this lane, no commit, no stop or restart of 8009, no 8101, no gfx906 outside 8010 
+lock_state=HELD by another window: STOP
+bin_sha256=94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524
+bin_commit=d56e64fc7f49fd601d0bb673fccddeec42ac8084 (NC_BIN_COMMIT)
+engine_tree_digest=clean at the pinned commit (NC_TREE_DIGEST)
+head_now=d56e64fc7f49fd601d0bb673fccddeec42ac8084 (informational: docs and harness commits move HEAD past the build commit)
+bin_commit_tree=d56e64fc7f49fd601d0bb673fccddeec42ac8084
+engine_status_porcelain_lines=0 (0 expected: B3)
+engine_paths_diff_vs_bin_commit=0 (0 expected: the booted binary must match the engine tree)
+preflight_result=FAIL

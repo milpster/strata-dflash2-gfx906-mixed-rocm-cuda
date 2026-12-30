@@ -2,7 +2,10 @@ W4 FAILURE, engine defect found in-window on boot 2 (b1_timer_l2), 2026-12-30 13
 
 WHAT HAPPENED
   The level-2 timer loads and runs. On the warm-up leg (lw4_t_8k_warm) it printed both stage row kinds:
-  64 [nc-moe] rows and 6 [nc-trunk] rows over 2 calls, 2 cards, 3 chunks. The arithmetic gate PASSED on it.
+  64 [nc-moe] rows (32 per card of the 42 per card that call set needs) and 6 [nc-trunk] rows, over 2 calls
+  (a 2-chunk prefill and a 2-token TAIL), 2 cards. The arithmetic gate PASSED on it: every row it printed sat
+  under its call's wall, and a layer that was never printed is invisible to a per-call budget check. The gate
+  first sees the defect on the next leg, where the same 32 slots are already gone.
   On both MEASURED legs after it (lw4_t_8k_L2, lw4_t_16k_L2) the [nc-trunk] rows are present and every
   [nc-moe] row is GONE: 6 and 8 trunk rows, 0 moe rows.
   check_leg.sh post therefore REJECTs, correctly:
@@ -27,17 +30,18 @@ THE DEFECT, read from the tree and proven by the warm-up leg's own rows
   prefill needs 2 x 14 = 28 slots per card and its 2-token TAIL call 14 more, 42 against a budget of 32.
   That is what the log shows: 14 card-0 rows for chunk 1, 14 for chunk 2 (slots 0-27), then only 4 card-0 and 4
   card-1 TAIL rows (slots 28-31) and stop. A 16k prefill is 3 chunks and needs 42 slots before the TAIL at all.
-  What that does to the read-out, exactly, and why the gate is right to reject it. The warm-up leg's own row
-  sequence, per card, is 14 rows for chunk 1 (layers 3..19), 14 for chunk 2 (the same layers again), then only 4
-  rows for the 2-token TAIL call (layers 3,4,5,7 on card 0 and 20,22,23,24 on card 1), then nothing:
-    card 0 slot 0-13   chunk 1, 14 MoE layers, complete
-    card 0 slot 14-27  chunk 2, 14 MoE layers, complete
-    card 0 slot 28-31  TAIL call, 4 of that call's 14 MoE layers, then slots exhausted
-    card 0 slot 32+    0 rows: the TAIL's other 10 layers are silently absent
-  So 8 of the warm-up leg's 42 needed slots per card were never timed (38 of 84 rows in total across both
-  cards), and on the two MEASURED legs, whose warm prefill comes after the warm-up already spent all 32 slots,
-  0 of 42 rows exist at all. A stage share computed from these rows would be short by the un-attributed layers
-  and would still read as a real number.
+  What that does to the read-out, exactly, and why the gate is right to reject it. Counted from the leg's own
+  slice (lw4_t_8k_warm_engine_slice.log, 64 [nc-moe] rows over 2 calls and 2 cards, i.e. 32 rows per card):
+    card 0 (GPU 0, blocks 0..19, 14 MoE layers 3,4,5,7,8,9,10,12,13,14,15,17,18,19; blocks 6, 11, 16 are dense)
+    card 1 (GPU 1, blocks 20..39, 14 MoE layers 20,22,23,24,25,27,28,29,30,32,33,34,36,37)
+    prefill call  chunk_tokens=8229 req_tokens=8229  28 rows per card = 2 chunks x 14 MoE layers
+                  (chunk 1 = slots 0-13, chunk 2 = slots 14-27, the same 14 layers printed twice)
+    TAIL call     chunk_tokens=2 req_tokens=8231      4 rows per card of the 14 that call needs
+                  slots 28-31 = 4 of 14, so the TAIL's other 10 layers are silently absent
+  Per card that is 14 + 14 + 14 = 42 layer-spans needed and 32 printed: 10 dropped per card, 20 of 84 row
+  slots across both cards, 64 of 84 printed. On the two MEASURED legs, whose prefill comes after the warm-up
+  already spent all 32 slots, 0 of 42 rows exist per card. A stage share computed from these rows would be
+  short by the un-attributed layers and would still read as a real number.
   This is a failed read that does not announce itself, and it is exactly the class of thing this gate was written
   to catch (plan 2.3 #2: "a failed read must not pass vacuously").
 
@@ -56,7 +60,8 @@ CONSEQUENCE FOR THE WINDOW'S QUESTIONS
       ATTRIBUTION is NOT MEASURED: it works for the first 32 MoE layer-spans of a boot and then silently drops.
       The level-3 path is NOT booted (see above).
   Q2  NOT ANSWERED on real data. The per-card stage share needs every MoE layer of the call. The warm-up leg is
-      incomplete by 22 of 64 row slots and is a warm-up by design, so it is not quoted as a number.
+      incomplete by 20 of its 84 row slots (32 of 42 layer-spans per card) and is a warm-up by design, so it
+      is not quoted as a number.
 
 WHAT THE FIX IS, named so it is not improvised inside the window (NOT EDITED HERE)
   Reset moe_slot_next alongside moe_pair_n in print_stage_stats (:3027), or make the pool a per-chunk cursor.

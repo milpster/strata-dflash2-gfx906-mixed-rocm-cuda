@@ -1,6 +1,6 @@
 owner=none
 window_id=none
-released=2026-12-30T13:08:02+01:00
+released=2026-12-30T13:29:00+01:00
 previous_owner=gfx906-w4
 previous_window_id=20261231-nemochonk_w4_decode_timer_and_regime_wave
-reason=window closed early 2026-12-30 13:08 after 2 boots. Boot 1 b0w4_ref COMPLETE and PASS: 4 legs, 8k_a 113.860 / 16k_a 117.084 / 8k_b 113.456 / 8k_c 114.760 tok/s, all leg gates PASS, spread 8k_b vs 8k_c 1.15 percent, prefill 1.3-1.9 percent below the W3 position-paired bands (recorded as a deviation, not a gate). Boot 2 b1_timer_l2: level-2 LOAD FIX PROVEN (no W3 segfault, 3 requests served), but the [nc-moe] stage timer has a one-shot 32-slot-per-card event budget (nc_engine.cu:1015 moe_stage_begin vs MOE_PAIRS 32, reset only in gpu_free :1187) so it prints a complete read-out only for the first 32 MoE layer-spans of a boot and silently drops every later row: warm-up 64 rows, both measured legs 0 rows, both REJECT by the arithmetic gate. Engine defect, deterministic, so boot 2 is not retried and boot 3 is not run (same code path); boots 4-11 not started. Q2 NOT ANSWERED. 8k_L2 115.667 and 16k_L2 116.369 tok/s recorded and not quoted. Engine stopped via run_stop.sh, 8010 free, cards released 10 MiB, card2 kernel lines 106 unchanged, 0 resets, prod 8009 PASS before and after with a real completion. Evidence: FAILURE_level2_moe_stage_slot_budget.txt, W4_PREFLIGHT_OPEN.txt, W4_WINDOW_REPORT.txt
+reason=re-claiming for build 7 (94a3300e, commit d56e64fc7f): the previous claim recorded the build 7 commit as pending

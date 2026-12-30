@@ -1,5 +1,5 @@
 leg=lw4_t_8k_warm stream_lines=2 dsa_lines=24 wy_lines=32 probe_lines=0 stage_lines=0 superchunk_lines=0
 expected_tail_lines=0 real_fallthrough_lines=0
-leg=lw4_t_8k_warm log_off0=1329 log_off1=16647 stream=2 decode=0 dsa=24 wy=32 probe=0 stage=0 trunk=6 moe=64 superchunk=0 scratch_undersized=0
+leg=lw4_t_8k_warm log_off0=1330 log_off1=19395 stream=2 decode=0 dsa=24 wy=32 probe=0 stage=0 trunk=6 moe=84 superchunk=0 scratch_undersized=0
 position_rule ptok=8231 prefill_rows=1 tail_rows=1 decode_rows=0
 expected_tail_lines=0 real_fallthrough_lines=0

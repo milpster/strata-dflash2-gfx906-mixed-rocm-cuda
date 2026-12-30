@@ -1,0 +1,96 @@
+leg=lw4_t_8k_L2 prefill_call chunk_tokens=8229 chunk_wall_ms=70787.774
+  card 0 per_layer_stage_ms (summed over chunks, 14 layers, total 25054.089, share 35.39% of wall)
+    block  3 stage_ms= 2541.963  per_chunk_avg= 635.491  share_of_wall=3.59%  share_of_card_stage=10.15%
+    block  4 stage_ms= 2869.001  per_chunk_avg= 717.250  share_of_wall=4.05%  share_of_card_stage=11.45%
+    block  5 stage_ms= 2458.854  per_chunk_avg= 614.714  share_of_wall=3.47%  share_of_card_stage=9.81%
+    block  7 stage_ms= 1925.381  per_chunk_avg= 481.345  share_of_wall=2.72%  share_of_card_stage=7.68%
+    block  8 stage_ms= 2295.530  per_chunk_avg= 573.882  share_of_wall=3.24%  share_of_card_stage=9.16%
+    block  9 stage_ms= 1820.473  per_chunk_avg= 455.118  share_of_wall=2.57%  share_of_card_stage=7.27%
+    block 10 stage_ms= 1105.998  per_chunk_avg= 276.499  share_of_wall=1.56%  share_of_card_stage=4.41%
+    block 12 stage_ms=  938.928  per_chunk_avg= 234.732  share_of_wall=1.33%  share_of_card_stage=3.75%
+    block 13 stage_ms= 1950.076  per_chunk_avg= 487.519  share_of_wall=2.75%  share_of_card_stage=7.78%
+    block 14 stage_ms=  730.838  per_chunk_avg= 182.709  share_of_wall=1.03%  share_of_card_stage=2.92%
+    block 15 stage_ms= 1484.223  per_chunk_avg= 371.056  share_of_wall=2.10%  share_of_card_stage=5.92%
+    block 17 stage_ms= 1598.051  per_chunk_avg= 399.513  share_of_wall=2.26%  share_of_card_stage=6.38%
+    block 18 stage_ms= 1622.891  per_chunk_avg= 405.723  share_of_wall=2.29%  share_of_card_stage=6.48%
+    block 19 stage_ms= 1711.882  per_chunk_avg= 427.971  share_of_wall=2.42%  share_of_card_stage=6.83%
+  card 1 per_layer_stage_ms (summed over chunks, 14 layers, total 34925.702, share 49.34% of wall)
+    block 20 stage_ms= 2466.496  per_chunk_avg= 616.624  share_of_wall=3.48%  share_of_card_stage=7.06%
+    block 22 stage_ms= 1954.147  per_chunk_avg= 488.537  share_of_wall=2.76%  share_of_card_stage=5.60%
+    block 23 stage_ms= 2477.870  per_chunk_avg= 619.467  share_of_wall=3.50%  share_of_card_stage=7.09%
+    block 24 stage_ms= 2233.386  per_chunk_avg= 558.346  share_of_wall=3.16%  share_of_card_stage=6.39%
+    block 25 stage_ms= 2460.283  per_chunk_avg= 615.071  share_of_wall=3.48%  share_of_card_stage=7.04%
+    block 27 stage_ms= 2623.071  per_chunk_avg= 655.768  share_of_wall=3.71%  share_of_card_stage=7.51%
+    block 28 stage_ms= 2621.718  per_chunk_avg= 655.429  share_of_wall=3.70%  share_of_card_stage=7.51%
+    block 29 stage_ms= 2239.929  per_chunk_avg= 559.982  share_of_wall=3.16%  share_of_card_stage=6.41%
+    block 30 stage_ms= 2583.247  per_chunk_avg= 645.812  share_of_wall=3.65%  share_of_card_stage=7.40%
+    block 32 stage_ms= 2525.678  per_chunk_avg= 631.420  share_of_wall=3.57%  share_of_card_stage=7.23%
+    block 33 stage_ms= 2564.121  per_chunk_avg= 641.030  share_of_wall=3.62%  share_of_card_stage=7.34%
+    block 34 stage_ms= 2694.235  per_chunk_avg= 673.559  share_of_wall=3.81%  share_of_card_stage=7.71%
+    block 36 stage_ms= 2678.816  per_chunk_avg= 669.704  share_of_wall=3.78%  share_of_card_stage=7.67%
+    block 37 stage_ms= 2802.705  per_chunk_avg= 700.676  share_of_wall=3.96%  share_of_card_stage=8.02%
+
+leg=lw4_t_16k_L2 prefill_call chunk_tokens=16421 chunk_wall_ms=142604.483
+  card 0 per_layer_stage_ms (summed over chunks, 14 layers, total 54543.298, share 38.25% of wall)
+    block  3 stage_ms= 4844.874  per_chunk_avg= 807.479  share_of_wall=3.40%  share_of_card_stage=8.88%
+    block  4 stage_ms= 5753.060  per_chunk_avg= 958.843  share_of_wall=4.03%  share_of_card_stage=10.55%
+    block  5 stage_ms= 5678.216  per_chunk_avg= 946.369  share_of_wall=3.98%  share_of_card_stage=10.41%
+    block  7 stage_ms= 4655.839  per_chunk_avg= 775.973  share_of_wall=3.26%  share_of_card_stage=8.54%
+    block  8 stage_ms= 5541.441  per_chunk_avg= 923.574  share_of_wall=3.89%  share_of_card_stage=10.16%
+    block  9 stage_ms= 4176.066  per_chunk_avg= 696.011  share_of_wall=2.93%  share_of_card_stage=7.66%
+    block 10 stage_ms= 2909.279  per_chunk_avg= 484.880  share_of_wall=2.04%  share_of_card_stage=5.33%
+    block 12 stage_ms= 2357.827  per_chunk_avg= 392.971  share_of_wall=1.65%  share_of_card_stage=4.32%
+    block 13 stage_ms= 3943.133  per_chunk_avg= 657.189  share_of_wall=2.77%  share_of_card_stage=7.23%
+    block 14 stage_ms= 2671.572  per_chunk_avg= 445.262  share_of_wall=1.87%  share_of_card_stage=4.90%
+    block 15 stage_ms= 2838.619  per_chunk_avg= 473.103  share_of_wall=1.99%  share_of_card_stage=5.20%
+    block 17 stage_ms= 2940.755  per_chunk_avg= 490.126  share_of_wall=2.06%  share_of_card_stage=5.39%
+    block 18 stage_ms= 3088.779  per_chunk_avg= 514.797  share_of_wall=2.17%  share_of_card_stage=5.66%
+    block 19 stage_ms= 3143.838  per_chunk_avg= 523.973  share_of_wall=2.20%  share_of_card_stage=5.76%
+  card 1 per_layer_stage_ms (summed over chunks, 14 layers, total 66155.139, share 46.39% of wall)
+    block 20 stage_ms= 4643.147  per_chunk_avg= 773.858  share_of_wall=3.26%  share_of_card_stage=7.02%
+    block 22 stage_ms= 3838.087  per_chunk_avg= 639.681  share_of_wall=2.69%  share_of_card_stage=5.80%
+    block 23 stage_ms= 4706.665  per_chunk_avg= 784.444  share_of_wall=3.30%  share_of_card_stage=7.11%
+    block 24 stage_ms= 4418.282  per_chunk_avg= 736.380  share_of_wall=3.10%  share_of_card_stage=6.68%
+    block 25 stage_ms= 4539.936  per_chunk_avg= 756.656  share_of_wall=3.18%  share_of_card_stage=6.86%
+    block 27 stage_ms= 4842.690  per_chunk_avg= 807.115  share_of_wall=3.40%  share_of_card_stage=7.32%
+    block 28 stage_ms= 4961.652  per_chunk_avg= 826.942  share_of_wall=3.48%  share_of_card_stage=7.50%
+    block 29 stage_ms= 4237.830  per_chunk_avg= 706.305  share_of_wall=2.97%  share_of_card_stage=6.41%
+    block 30 stage_ms= 4815.844  per_chunk_avg= 802.641  share_of_wall=3.38%  share_of_card_stage=7.28%
+    block 32 stage_ms= 4780.431  per_chunk_avg= 796.738  share_of_wall=3.35%  share_of_card_stage=7.23%
+    block 33 stage_ms= 4893.332  per_chunk_avg= 815.555  share_of_wall=3.43%  share_of_card_stage=7.40%
+    block 34 stage_ms= 5144.468  per_chunk_avg= 857.411  share_of_wall=3.61%  share_of_card_stage=7.78%
+    block 36 stage_ms= 5029.128  per_chunk_avg= 838.188  share_of_wall=3.53%  share_of_card_stage=7.60%
+    block 37 stage_ms= 5303.647  per_chunk_avg= 883.941  share_of_wall=3.72%  share_of_card_stage=8.02%
+
+leg=lw4_t_8k_L3 prefill_call chunk_tokens=8229 chunk_wall_ms=70352.580
+  card 0 per_layer_stage_ms (summed over chunks, 14 layers, total 25151.588, share 35.75% of wall)
+    block  3 stage_ms= 2415.076  per_chunk_avg= 603.769  share_of_wall=3.43%  share_of_card_stage=9.60%
+    block  4 stage_ms= 2667.625  per_chunk_avg= 666.906  share_of_wall=3.79%  share_of_card_stage=10.61%
+    block  5 stage_ms= 2543.541  per_chunk_avg= 635.885  share_of_wall=3.62%  share_of_card_stage=10.11%
+    block  7 stage_ms= 2236.215  per_chunk_avg= 559.054  share_of_wall=3.18%  share_of_card_stage=8.89%
+    block  8 stage_ms= 2743.885  per_chunk_avg= 685.971  share_of_wall=3.90%  share_of_card_stage=10.91%
+    block  9 stage_ms= 1935.834  per_chunk_avg= 483.959  share_of_wall=2.75%  share_of_card_stage=7.70%
+    block 10 stage_ms=  868.102  per_chunk_avg= 217.026  share_of_wall=1.23%  share_of_card_stage=3.45%
+    block 12 stage_ms=  892.551  per_chunk_avg= 223.138  share_of_wall=1.27%  share_of_card_stage=3.55%
+    block 13 stage_ms= 1572.767  per_chunk_avg= 393.192  share_of_wall=2.24%  share_of_card_stage=6.25%
+    block 14 stage_ms=  725.181  per_chunk_avg= 181.295  share_of_wall=1.03%  share_of_card_stage=2.88%
+    block 15 stage_ms= 1448.959  per_chunk_avg= 362.240  share_of_wall=2.06%  share_of_card_stage=5.76%
+    block 17 stage_ms= 1763.427  per_chunk_avg= 440.857  share_of_wall=2.51%  share_of_card_stage=7.01%
+    block 18 stage_ms= 1623.264  per_chunk_avg= 405.816  share_of_wall=2.31%  share_of_card_stage=6.45%
+    block 19 stage_ms= 1715.161  per_chunk_avg= 428.790  share_of_wall=2.44%  share_of_card_stage=6.82%
+  card 1 per_layer_stage_ms (summed over chunks, 14 layers, total 34409.778, share 48.91% of wall)
+    block 20 stage_ms= 2452.180  per_chunk_avg= 613.045  share_of_wall=3.49%  share_of_card_stage=7.13%
+    block 22 stage_ms= 1919.424  per_chunk_avg= 479.856  share_of_wall=2.73%  share_of_card_stage=5.58%
+    block 23 stage_ms= 2460.484  per_chunk_avg= 615.121  share_of_wall=3.50%  share_of_card_stage=7.15%
+    block 24 stage_ms= 2207.103  per_chunk_avg= 551.776  share_of_wall=3.14%  share_of_card_stage=6.41%
+    block 25 stage_ms= 2427.515  per_chunk_avg= 606.879  share_of_wall=3.45%  share_of_card_stage=7.05%
+    block 27 stage_ms= 2580.169  per_chunk_avg= 645.042  share_of_wall=3.67%  share_of_card_stage=7.50%
+    block 28 stage_ms= 2611.722  per_chunk_avg= 652.930  share_of_wall=3.71%  share_of_card_stage=7.59%
+    block 29 stage_ms= 2228.990  per_chunk_avg= 557.247  share_of_wall=3.17%  share_of_card_stage=6.48%
+    block 30 stage_ms= 2528.791  per_chunk_avg= 632.198  share_of_wall=3.59%  share_of_card_stage=7.35%
+    block 32 stage_ms= 2468.013  per_chunk_avg= 617.003  share_of_wall=3.51%  share_of_card_stage=7.17%
+    block 33 stage_ms= 2540.525  per_chunk_avg= 635.131  share_of_wall=3.61%  share_of_card_stage=7.38%
+    block 34 stage_ms= 2658.888  per_chunk_avg= 664.722  share_of_wall=3.78%  share_of_card_stage=7.73%
+    block 36 stage_ms= 2648.567  per_chunk_avg= 662.142  share_of_wall=3.76%  share_of_card_stage=7.70%
+    block 37 stage_ms= 2677.407  per_chunk_avg= 669.352  share_of_wall=3.81%  share_of_card_stage=7.78%
+

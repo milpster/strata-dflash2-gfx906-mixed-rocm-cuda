@@ -1,0 +1,24 @@
+boot=b1b_timer_l3 at=2026-12-30T13:40:14+01:00
+engine_pid=2217261
+cgroup=/user.slice/user-1000.slice/user@1000.service/app.slice/run-p2217261-i69326044.scope
+memory.max=23622320128
+memory.min=23622320128
+memory.swap.max=0
+memory.peak=23622320128
+memory.swap.current=0
+memory.swap.peak=0
+memory.events:
+low 0
+high 0
+max 148260
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+memory.swap.events:
+high 0
+max 0
+fail 0
+VmHWM:	21093480 kB
+VmRSS:	20646536 kB
+VmSwap:	       0 kB

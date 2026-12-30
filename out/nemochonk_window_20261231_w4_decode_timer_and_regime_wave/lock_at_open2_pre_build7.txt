@@ -1,0 +1,13 @@
+owner=gfx906-w4
+owner_session=ses_d393e4011ffeQVk23mveFAYOKL
+owner_agent=fixer-w4-gpu-window-owner
+window_id=20261231-nemochonk_w4_decode_timer_and_regime_wave
+created=2026-12-30T13:11:31+01:00
+window_end=2026-12-30T18:11:31+01:00
+purpose=decode timer and regime wave: level-2/3 timer proof, build 6 reference, 120k depth confirmation, decode instrument at V=6/4/2, wider-MXFP4 step 1, operator regime
+binary_sha256=build7-pending (build 6 sha was 1a5aad72; lock_at_open2 records that the open was taken before build 7 existed)
+binary_path=/mnt/srcds/land-nemochonk/merge/out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk
+binary_commit=build7-pending-see-preflight
+engine_tree_digest=clean at the pinned commit
+port=8010
+not_doing=no tracked code edit of this lane, no commit, no stop or restart of 8009, no 8101, no gfx906 outside 8010

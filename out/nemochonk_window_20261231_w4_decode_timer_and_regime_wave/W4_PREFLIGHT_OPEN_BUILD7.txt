@@ -1,0 +1,61 @@
+W4 OPEN PREFLIGHT, SECOND WINDOW (build 7), plan section 4 adapted
+window 20261231-nemochonk_w4_decode_timer_and_regime_wave, owner gfx906-w4, port 8010 only
+recorded 2026-12-30T13:30+01:00, lock opened 2026-12-30T13:29:00+01:00
+
+WHY A SECOND WINDOW
+  The first window (12:42:22-13:08:02) proved the build 6 level-2 load path and found the [nc-moe] one-shot
+  32-slot per-card event budget (FAILURE_level2_moe_stage_slot_budget.txt). The fix was committed as d56e64fc7f
+  (+3 lines, moe_slot_next reset in print_stage_stats) and build 7 was built and gated. This window boots build 7
+  for the level-2/3 timer only. b0w4_ref is NOT re-run: its build 6 reference is complete and inside its bands
+  (per BUILD7_READY section 4 and the orchestrator's instruction).
+
+B1 SIGNATURE
+  path  out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk
+  sha256 94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524
+  bytes 4744096
+  proof copy sha_proof/strata-nemochonk_build7, sha256 94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524 (equal)
+  RESULT PASS
+
+B2 COMMIT
+  git rev-parse HEAD = d56e64fc7f49fd601d0bb673fccddeec42ac8084
+  lock binary_commit = d56e64fc7f49fd601d0bb673fccddeec42ac8084
+  head equals the build commit exactly
+  RESULT PASS
+
+B3 TREE STATE
+  git status --porcelain -- engine/ = 0 lines
+  git diff d56e64fc7f..HEAD -- engine/ = empty
+  recorded as: clean at the pinned commit
+  RESULT PASS
+
+B4 STRINGS (build 7)
+  16 of 16 required present: STREAM_STATS_DECODE 1, READ_PIPELINE 1, STREAM_STATS 5, F16_PROMPT_GEMM 4,
+  ATOMICS_PIN 1, DSA_ORDERED_TOPK 1, CPU_STATIC_TILES 1, MOE_PARTIALS 7, COLD_STAGE_DEPTH 2, DSA_TILE 1,
+  MXFP4_FIXED_TRIP 1, DSA_MQA_DB 1, DSA_MQA_IDX_LDS 1, --decode-verify 3, --decode-chunk 3, --nc-read-ring 5
+  3 of 3 absent: MXFP4_GROUP_TOKENS 0, STAGE_HOST_MISS 0, MXFP4_F32_ACT 0
+  RESULT PASS
+
+B5 LDD
+  libamdhip64.so.6 => /opt/rocm-6.1.0/lib, libhipblas.so.2 => /opt/rocm-6.1.0/lib,
+  librocblas.so.4 => /home/srcds/rocm-gfx906-xnack/lib, no "not found"
+  RESULT PASS
+
+PROD 8009
+  run_lock_w4.sh preflight: health curl exit 0 body model qwen4-35b-a3b-gsq-rco-q4_k_s loaded true,
+  one real completion http 200 wall 1.623621 s reply "ready"
+  RESULT PASS
+
+GAME / PORTS
+  steam unit inactive, 0 gamescope processes, 8010 0 listeners, 8101 0 listeners
+  RESULT PASS
+
+LOCK
+  lock_at_open2.txt records the build 7 claim: owner gfx906-w4, created 2026-12-30T13:29:00+01:00,
+  window_end 2026-12-30T18:29:00+01:00, binary_sha256 94a3300e..., binary_commit d56e64fc7f...
+  the intervening close/open pair was issued in one shell invocation (a re-claim, as BUILD7_READY section 3
+  requires, because the first claim recorded a build 7 commit that did not exist yet)
+
+ARCHIVE
+  The build 6 boot-2 records for b1_timer_l2 and the three lw4_t_* legs are preserved unchanged in
+  build6_records_boot2/ so this window's boots write fresh files under the same tags. 53 files moved, no file
+  deleted or edited.

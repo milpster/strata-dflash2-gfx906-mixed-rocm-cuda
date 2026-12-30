@@ -1,0 +1,48 @@
+leg=lw4_t_8k_L2 calls=2
+  call 1 chunk_tokens=8229 req_tokens=8229 chunk_wall_ms=70787.774
+    card 0 trunk_rows=2 trunk_ms=4508.253 stage_rows=28 stage_ms=25054.089 stage_share=35.39% trunk_share=6.37% sum_share=41.76% coverage=FULL
+      distinct_layers=14 [3,4,5,7,8,9,10,12,13,14,15,17,18,19]
+      top5=4:2850.323;3:2516.891;5:2439.170;8:2277.377;13:1933.004
+    card 1 trunk_rows=2 trunk_ms=5779.066 stage_rows=28 stage_ms=34925.702 stage_share=49.34% trunk_share=8.16% sum_share=57.50% coverage=FULL
+      distinct_layers=14 [20,22,23,24,25,27,28,29,30,32,33,34,36,37]
+      top5=34:2463.080;37:2450.535;36:2397.301;28:2363.794;27:2340.152
+  call 2 chunk_tokens=2 req_tokens=8231 chunk_wall_ms=982.498
+    card 0 trunk_rows=1 trunk_ms=10.339 stage_rows=14 stage_ms=135.712 stage_share=13.81% trunk_share=1.05% sum_share=14.87% coverage=FULL
+      distinct_layers=14 [3,4,5,7,8,9,10,12,13,14,15,17,18,19]
+      top5=18:34.550;19:29.134;15:28.334;17:9.728;5:5.007
+    card 1 trunk_rows=1 trunk_ms=8.311 stage_rows=14 stage_ms=818.717 stage_share=83.33% trunk_share=0.85% sum_share=84.18% coverage=FULL
+      distinct_layers=14 [20,22,23,24,25,27,28,29,30,32,33,34,36,37]
+      top5=37:84.267;30:76.276;27:72.928;36:69.599;34:66.149
+
+leg=lw4_t_16k_L2 calls=2
+  call 1 chunk_tokens=16421 req_tokens=16421 chunk_wall_ms=142604.483
+    card 0 trunk_rows=3 trunk_ms=9158.160 stage_rows=42 stage_ms=54543.298 stage_share=38.25% trunk_share=6.42% sum_share=44.67% coverage=FULL
+      distinct_layers=14 [3,4,5,7,8,9,10,12,13,14,15,17,18,19]
+      top5=5:3039.807;4:2929.112;8:2841.562;4:2797.073;7:2746.449
+    card 1 trunk_rows=3 trunk_ms=11740.478 stage_rows=42 stage_ms=66155.139 stage_share=46.39% trunk_share=8.23% sum_share=54.62% coverage=FULL
+      distinct_layers=14 [20,22,23,24,25,27,28,29,30,32,33,34,36,37]
+      top5=37:2495.166;34:2470.910;37:2425.824;34:2411.581;36:2399.938
+  call 2 chunk_tokens=2 req_tokens=16423 chunk_wall_ms=867.715
+    card 0 trunk_rows=1 trunk_ms=9.780 stage_rows=14 stage_ms=89.995 stage_share=10.37% trunk_share=1.13% sum_share=11.50% coverage=FULL
+      distinct_layers=14 [3,4,5,7,8,9,10,12,13,14,15,17,18,19]
+      top5=18:21.310;15:20.918;19:16.466;7:4.102;5:3.981
+    card 1 trunk_rows=1 trunk_ms=8.575 stage_rows=14 stage_ms=749.985 stage_share=86.43% trunk_share=0.99% sum_share=87.42% coverage=FULL
+      distinct_layers=14 [20,22,23,24,25,27,28,29,30,32,33,34,36,37]
+      top5=37:89.158;30:75.760;36:74.500;27:65.848;20:61.405
+
+leg=lw4_t_8k_L3 calls=2
+  call 1 chunk_tokens=8229 req_tokens=8229 chunk_wall_ms=70352.580
+    card 0 trunk_rows=2 trunk_ms=4497.032 stage_rows=28 stage_ms=25151.588 stage_share=35.75% trunk_share=6.39% sum_share=42.14% coverage=FULL
+      distinct_layers=14 [3,4,5,7,8,9,10,12,13,14,15,17,18,19]
+      top5=8:2725.194;4:2647.596;5:2524.849;3:2388.536;7:2223.585
+    card 1 trunk_rows=2 trunk_ms=5769.527 stage_rows=28 stage_ms=34409.778 stage_share=48.91% trunk_share=8.20% sum_share=57.11% coverage=FULL
+      distinct_layers=14 [20,22,23,24,25,27,28,29,30,32,33,34,36,37]
+      top5=34:2435.935;37:2384.926;36:2372.898;28:2345.790;27:2299.329
+  call 2 chunk_tokens=2 req_tokens=8231 chunk_wall_ms=996.293
+    card 0 trunk_rows=1 trunk_ms=11.016 stage_rows=14 stage_ms=118.094 stage_share=11.85% trunk_share=1.11% sum_share=12.96% coverage=FULL
+      distinct_layers=14 [3,4,5,7,8,9,10,12,13,14,15,17,18,19]
+      top5=15:27.951;19:27.679;18:27.352;17:5.609;5:4.280
+    card 1 trunk_rows=1 trunk_ms=8.227 stage_rows=14 stage_ms=849.341 stage_share=85.25% trunk_share=0.83% sum_share=86.08% coverage=FULL
+      distinct_layers=14 [20,22,23,24,25,27,28,29,30,32,33,34,36,37]
+      top5=37:90.092;36:79.093;30:78.345;33:74.634;34:71.536
+

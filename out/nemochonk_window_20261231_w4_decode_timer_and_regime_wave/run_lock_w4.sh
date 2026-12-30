@@ -4,7 +4,7 @@ cd /mnt/srcds/land-nemochonk/merge
 EV=${NC_EV:-/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave}
 LOCK=/mnt/srcds/Strata/run/gfx906-window-owner.lock
 WINDOW_ID=${NC_WINDOW_ID:-20261231-nemochonk_w4_decode_timer_and_regime_wave}
-BIN=${NC_BIN:-out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk}
+BIN=${NC_BIN:-out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk}
 BIN_COMMIT=${NC_BIN_COMMIT:-}
 TREE_DIGEST=${NC_TREE_DIGEST:-}
 MODE=${1:?mode: preflight | open | postflight | close}

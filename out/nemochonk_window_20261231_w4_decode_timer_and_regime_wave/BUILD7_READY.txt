@@ -1,0 +1,87 @@
+BUILD 7 READY, W4 window 20261231-nemochonk_w4_decode_timer_and_regime_wave
+Written 2026-12-30 by the CPU-only harness lane. No boot, no GPU, no lock write, no commit, no /tmp by this lane.
+
+1. THE BINARY
+  path        out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk
+  sha256      94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524  (4,744,096 B, verified by sha256sum)
+  commit      d56e64fc7f49fd601d0bb673fccddeec42ac8084  (parent 621559eb40)
+  engine diff vs parent  +3 lines in engine/src/nemochonk/nc_engine.cu, the moe_slot_next reset in
+                          print_stage_stats, i.e. the one-shot 32-slot MoE stage budget fix
+  engine/ status          clean, 0 uncommitted paths
+  build gates             out/window_binaries_20261231_wave4_build7/build_gates.txt  PASS
+                          out/window_binaries_20261231_wave4_build7/build_gates_ldd.txt
+                          out/window_binaries_20261231_wave4_build7/BUILD7_NOTES.txt
+  proof copy              out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/sha_proof/strata-nemochonk_build7
+                          sha256 of the proof copy equals the booted binary; selfcheck asserts it
+  build 6 is NOT deleted and NOT booted again: its files stay on disk untouched, and sha_proof/
+  strata-nemochonk_build6 is kept as the record of the binary that exposed the defect.
+
+2. HARNESS STATE, ALL POINTING AT BUILD 7
+  w4_env.sh            W4=build 7 path, W4_COMMIT=d56e64fc7f49fd601d0bb673fccddeec42ac8084,
+                       W4_SHA=94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524
+  boot_w4.sh           refuses any binary whose sha is not W4_SHA (unchanged logic, new value from w4_env.sh)
+  run_lock_w4.sh       binary default is the build 7 path; commit and tree digest still come from
+                       NC_BIN_COMMIT and NC_TREE_DIGEST
+  run_quality_slot.sh  binary default is the build 7 path
+  selfcheck_w4_gates.sh  asserts the build 7 sha, asserts the proof copy matches it, asserts the binary no longer
+                       hashes like build 6, and synthesizes preboots with bin_commit d56e64fc7f
+  run_boot.sh, check_boot.sh  need no change: run_boot.sh takes the sha from the file it boots and records
+                       NC_BIN_COMMIT, check_boot.sh compares the preboot sha to whatever NC_BIN resolves to now
+  W4_RUN_ORDER.txt     section 1 is build 7, with build 6 marked SUPERSEDED and why
+  PREBOOT_TEMPLATE_W4.txt, W4_PREBOOT_TEMPLATE.txt  name build 7 and its sha
+
+3. WHAT THE RUNNER MUST DO WITH THE LOCK
+  STATE CHECKED AT 13:29: /mnt/srcds/Strata/run/gfx906-window-owner.lock ALREADY carries build 7,
+  binary_sha256=94a3300e7049..., binary_commit=d56e64fc7f49fd601d0bb673fccddeec42ac8084,
+  engine_tree_digest=clean at the pinned commit, window_end 18:29. If that is still the lock when this is read,
+  DO NOT release and re-claim: the claim is correct and a release would only open a gap. Run preflight to
+  confirm, then go to section 4.
+  The instruction below is for the case where the lock still names build 6 (binary_commit 3cb0a03ea4): then it
+  must be RELEASED and RE-CLAIMED, not edited in place, because the lock records the commit it boots:
+
+    NC_BIN_COMMIT=d56e64fc7f49fd601d0bb673fccddeec42ac8084 \
+    NC_TREE_DIGEST='clean at the pinned commit' \
+      bash out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/run_lock_w4.sh close
+
+    NC_BIN_COMMIT=d56e64fc7f49fd601d0bb673fccddeec42ac8084 \
+    NC_TREE_DIGEST='clean at the pinned commit' \
+      bash out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/run_lock_w4.sh open 5
+
+  preflight (mode preflight) exits non-zero if engine/ differs from NC_BIN_COMMIT in any path, if engine/ has
+  uncommitted paths, if either variable is unset, or if the lock is held. It is read-only; run it before either
+  form of this section. After a re-claim, lock_at_open2.txt and the preflight output are the record of it.
+  Verified here: run_lock_w4.sh preflight logic against this tree - engine/ has 0 uncommitted paths and
+  git diff --name-only d56e64fc7f -- engine/ is empty, so the preflight gates would pass for this commit.
+
+4. THEN, IN THIS ORDER
+  b1_timer_l2 and b1b_timer_l3 are the boots that matter first: they are the level-2/3 timer, and build 7 exists
+  only to make their stage rows complete. Run b1_timer_l2 warm-up, then lw4_t_8k_L2 and lw4_t_16k_L2; the
+  arithmetic gate must now PASS on the measured legs, not only on the warm-up. If it still REJECTs with
+  "[nc-trunk] rows and no [nc-moe] row", stop: the fix did not reach the binary. b0w4_ref data from build 6 is
+  already COMPLETE and its four legs PASSed; it is not re-run for the prefill anchors unless the operator asks.
+  Then dec0_v6, dec2_v2, dec4_v4, then the wm trio, then reg_w4, per W4_RUN_ORDER.txt sections 2, 2b and 3.
+
+5. CPU CHECKS RUN AFTER THE EDIT, WITH EXIT STATUS
+  bash -n w4_env.sh                         0
+  bash -n run_lock_w4.sh                    0
+  bash -n run_quality_slot.sh               0
+  bash -n selfcheck_w4_gates.sh             0
+  bash -n dryrun_gates.sh                   0
+  bash -n check_leg.sh                      0
+  bash -n boot_w4.sh                        0
+  python3 -m py_compile build_legs_table_w4.py prep_w4_harness.py   0
+  selfcheck_w4_gates.sh                     0   PASS, 17 positive and 13 negative cases, bin_sha256 and proof
+                                                sha asserted, distinct_from_build6=OK
+  dryrun_gates.sh                           0   21 assertions as expected, fixture_gate_rc=0
+  check_copy_fidelity_w4.sh                 0   copy_fidelity_rc=0
+  NOT RUN and not runnable without a boot: any post-leg gate against a build-7 engine log.
+
+6. WINDOW REPORT NUMBER CORRECTIONS MADE IN THE SAME PASS
+  FAILURE_level2_moe_stage_slot_budget.txt and W4_WINDOW_REPORT.txt sections 4 and 5 said 16 MoE layers per card
+  per chunk and 48 needed, and 22 of 64 row slots dropped. Corrected from the leg's own slice
+  (lw4_t_8k_warm_engine_slice.log): placement is 14 MoE layers per card per chunk, 28 total across both cards;
+  the prefill call printed 28 rows per card (2 chunks x 14, the same layers twice) and the 2-token TAIL call
+  printed 4 of the 14 it needs (slots 28-31). That is 42 layer-spans needed per card, 32 printed, 10 dropped per
+  card, 20 of the leg's 84 row slots (64 printed). The card-0 layer list is 3,4,5,7,8,9,10,12,13,14,15,17,18,19
+  and never contains blocks 20 or 22, which belong to GPU 1. The defect statement, the gate REJECT text and the
+  named fix are unchanged.

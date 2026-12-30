@@ -3,7 +3,6 @@ import os, re, sys
 
 EV = os.environ.get('NC_EV', '/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave')
 FIELD = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)=(-?[0-9.]+)')
-PLACE = re.compile(r'card=(\d+) layer=(\d+)')
 
 def kv(text):
     return dict(FIELD.findall(text))
@@ -22,7 +21,7 @@ def load(tag):
             pending = []
     return calls
 
-def report(tag):
+def report(tag, expect_per_card):
     calls = load(tag)
     print('leg=%s calls=%d' % (tag, len(calls)))
     for ci, c in enumerate(calls, 1):
@@ -41,17 +40,18 @@ def report(tag):
             t = sum(trunk.get(card, []))
             s = sum(stage.get(card, []))
             n = len(stage.get(card, []))
-            print('    card %s trunk_rows=%d trunk_ms=%.3f stage_rows=%d stage_ms=%.3f stage_share=%.2f%% trunk_share=%.2f%% sum_share=%.2f%%' % (
+            cover = 'FULL' if n >= expect_per_card else 'SHORT %d of %d' % (n, expect_per_card)
+            print('    card %s trunk_rows=%d trunk_ms=%.3f stage_rows=%d stage_ms=%.3f stage_share=%.2f%% trunk_share=%.2f%% sum_share=%.2f%% coverage=%s' % (
                 card, len(trunk.get(card, [])), t, n, s,
                 100.0 * s / c['wall'] if c['wall'] else -1,
                 100.0 * t / c['wall'] if c['wall'] else -1,
-                100.0 * (s + t) / c['wall'] if c['wall'] else -1))
+                100.0 * (s + t) / c['wall'] if c['wall'] else -1, cover))
             if layers.get(card):
-                ids = [l for l, _ in layers[card]]
-                top = sorted(layers[card], key=lambda x: -x[1])[:5]
-                print('      layers=%s' % ','.join(str(i) for i in ids))
-                print('      top5=%s' % ';'.join('%d:%.3f' % (l, m) for l, m in top))
+                ids = sorted(set(l for l, _ in layers[card]))
+                print('      distinct_layers=%d [%s]' % (len(ids), ','.join(str(i) for i in ids)))
+                print('      top5=%s' % ';'.join('%d:%.3f' % (l, m) for l, m in sorted(layers[card], key=lambda x: -x[1])[:5]))
 
+expect = int(os.environ.get('NC_EXPECT_MOE', '14'))
 for tag in sys.argv[1:]:
-    report(tag)
+    report(tag, expect)
     print()

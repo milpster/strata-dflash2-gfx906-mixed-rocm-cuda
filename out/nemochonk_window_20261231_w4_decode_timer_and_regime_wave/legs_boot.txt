@@ -5,3 +5,5 @@ lw4_ref_8k_c b0w4_ref
 lw4_t_8k_warm b1_timer_l2
 lw4_t_8k_L2 b1_timer_l2
 lw4_t_16k_L2 b1_timer_l2
+lw4_t_8k_L3_warm b1b_timer_l3
+lw4_t_8k_L3 b1b_timer_l3

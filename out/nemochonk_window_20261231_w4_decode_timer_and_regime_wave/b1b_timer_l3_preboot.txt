@@ -1,0 +1,28 @@
+leg=b1b_timer_l3_boot_start=2026-12-30T13:36:15+01:00
+bin=/mnt/srcds/land-nemochonk/merge/out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk
+bin_sha256=94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524
+bin_commit=d56e64fc7f49fd601d0bb673fccddeec42ac8084
+memavailable_before_mib=31036
+card2_before_mib=10
+card3_before_mib=10
+card2_kernel_lines_before=106
+gpu_reset_begin_before=0
+queues_reset_before=0
+nc_ctx=262144 nc_chunk=unset nc_promote=3
+nc_vram_reserve_gb=1.0 nc_host_total_gb=20
+nc_extra_args=--host-experts-gb 22 --chunk 8192 nc_memory=22/22/0
+nc_superchunk=0 nc_probe=0 nc_memavail_min_mib=16384
+nc_abort_floor_mib=2048 nc_vram_headroom_min_mib=512
+strata_nc_stream_stats=3 strata_nc_moe_probe=unset
+strata_nc_stream_stats_decode=unset
+strata_nc_mxfp4_fixed_trip=unset
+strata_nc_dsa_probe=unset
+strata_nc_read_pipeline=unset strata_nc_read_ring=unset
+strata_nc_read_threads=unset strata_nc_read_direct=unset
+strata_nc_read_repack=unset
+strata_nc_f16_prompt_gemm=unset
+strata_nc_atomics_pin=unset
+strata_nc_dsa_ordered_topk=unset
+strata_nc_cpu_static_tiles=unset
+strata_nc_moe_partials=unset
+strata_nc_rocblas_tuning=unset strata_nc_rocblas_verbose=unset

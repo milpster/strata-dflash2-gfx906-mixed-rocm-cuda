@@ -6,9 +6,14 @@ engine slice, with trunk_sum over all [nc-trunk] rows in the bucket). Nothing he
 lock, no port contact by this lane.
 
 1. THE ONE BINARY
-  build 6  out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk
-           sha256 1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4, 4,744,096 B, commit 3cb0a03ea4
+  build 7  out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk
+           sha256 94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524, 4,744,096 B,
+           commit d56e64fc7f49fd601d0bb673fccddeec42ac8084 (parent 621559eb40; engine diff +3 lines in
+           nc_engine.cu, the moe_slot_next reset in print_stage_stats)
   Every leg in this window runs it. boot_w4.sh refuses any other sha. No patch inside the window.
+  SUPERSEDED: build 6 (sha 1a5aad72..., commit 3cb0a03ea4) booted b0w4_ref and b1_timer_l2 and is where the
+  one-shot 32-slot MoE stage budget was found; its files stay on disk untouched, nothing boots it again.
+  build 7 exists only to fix that defect; the level-2/3 legs of this window run build 7.
 
 2. THE ELEVEN BOOTS, IN ORDER, WITH THE FLAGS THAT DIFFER FROM w4_env.sh
   w4_env.sh is the class-20 baseline: NC_CTX=262144 NC_HOST_TOTAL_GB=20 NC_MEMORY_MAX_GB=22

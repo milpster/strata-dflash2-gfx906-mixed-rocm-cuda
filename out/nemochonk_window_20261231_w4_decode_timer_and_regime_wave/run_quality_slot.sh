@@ -2,7 +2,7 @@
 set -uo pipefail
 cd /mnt/srcds/land-nemochonk/merge
 EV=${NC_EV:-/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave}
-BIN=${NC_BIN:-out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk}
+BIN=${NC_BIN:-out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk}
 WORK=${NC_QGATE_WORK:-out/qgate_w4}
 TOOL=tools/nemochonk_rounding_quality_gate.py
 MODE=${1:?mode: selftest | qs1 | qs2}

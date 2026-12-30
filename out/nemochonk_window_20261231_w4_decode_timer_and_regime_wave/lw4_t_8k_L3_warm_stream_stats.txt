@@ -1,0 +1,212 @@
+leg=lw4_t_8k_L3_warm log_off0=1330 log_off1=19401 stream_lines=2 decode_lines=0 dsa_lines=24 wy_lines=32 probe_lines=0 stage_lines=0 trunk_lines=6 moe_lines=84 superchunk_lines=0
+log_off0_source=result_kv_regex (the naive partition split loses this key: it shares the client_start line)
+row_classification=POSITION ptok=8233 prefill_rule=first row, chunk_tokens > 6, req_tokens == ptok-2; tail_rule=chunk_tokens == 2, req_tokens == ptok; every other row is DECODE
+kind=PREFILL chunk_tokens=8231 req_tokens=8231 chunk_wall_ms=71094.217 batches=570 streamed_experts=5657 cold_experts=5515 read_bytes=18907594752 rchar_delta=18907595002 active_read_ms=21451.093 wall_ms=71094.257 volume_MiB_per_token=2.1907 wall_equiv_MiBps=253.63 active_MiBps=840.60 read_share_pct=30.17 router_sync_ms=4623.130 cold_read_ms=21204.458 h2d_copy_ms=51.519 gpu_sync_ms=24228.860 cpu_join_ms=19904.701 promo_ms=253.308 promo_read_ms=246.635
+verbatim=[nc-stream] chunk_tokens=8231 req_tokens=8231 chunk_wall_ms=71094.217 batches=570 streamed_experts=5657 cold_experts=5515 read_bytes=18907594752 rchar_delta=18907595002 active_read_ms=21451.093 wall_ms=71094.257 volume_MiB_per_token=2.1907 wall_equiv_MiBps=253.63 active_MiBps=840.60 read_share_pct=30.17 router_sync_ms=4623.130 cold_read_ms=21204.458 h2d_copy_ms=51.519 gpu_sync_ms=24228.860 cpu_join_ms=19904.701 promo_ms=253.308 promo_read_ms=246.635 read_pipe_on=0 ring_depth=0 ring_readers=0 ring_direct=0 ring_repack=0 read_wait_ms=0.000 reader_read_ms=0.000 reader_repack_ms=0.000 read_inflight_max=0 short_reads=0 pread_fallbacks=0
+kind=TAIL chunk_tokens=2 req_tokens=8233 chunk_wall_ms=1213.209 batches=590 streamed_experts=5822 cold_experts=5663 read_bytes=19459080192 rchar_delta=19459080694 active_read_ms=22052.074 wall_ms=72342.102 volume_MiB_per_token=2.2541 wall_equiv_MiBps=256.53 active_MiBps=841.54 read_share_pct=30.48 router_sync_ms=5146.027 cold_read_ms=21778.831 h2d_copy_ms=53.292 gpu_sync_ms=24228.888 cpu_join_ms=19929.027 promo_ms=280.774 promo_read_ms=273.243
+verbatim=[nc-stream] chunk_tokens=2 req_tokens=8233 chunk_wall_ms=1213.209 batches=590 streamed_experts=5822 cold_experts=5663 read_bytes=19459080192 rchar_delta=19459080694 active_read_ms=22052.074 wall_ms=72342.102 volume_MiB_per_token=2.2541 wall_equiv_MiBps=256.53 active_MiBps=841.54 read_share_pct=30.48 router_sync_ms=5146.027 cold_read_ms=21778.831 h2d_copy_ms=53.292 gpu_sync_ms=24228.888 cpu_join_ms=19929.027 promo_ms=280.774 promo_read_ms=273.243 read_pipe_on=0 ring_depth=0 ring_readers=0 ring_direct=0 ring_repack=0 read_wait_ms=0.000 reader_read_ms=0.000 reader_repack_ms=0.000 read_inflight_max=0 short_reads=0 pread_fallbacks=0
+kind_flagged=PREFILL chunk_tokens=8231 req_tokens=8231 not_a_decode_step
+kind_flagged=TAIL chunk_tokens=2 req_tokens=8233 not_a_decode_step
+dsa kind=DSA card=0 layer=3 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=31.547 mqa_ms=146.609
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=3 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=31.547 mqa_ms=146.609
+dsa kind=DSA card=0 layer=7 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.534 mqa_ms=146.238
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=7 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.534 mqa_ms=146.238
+dsa kind=DSA card=0 layer=12 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.098 mqa_ms=146.259
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=12 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.098 mqa_ms=146.259
+dsa kind=DSA card=0 layer=17 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.027 mqa_ms=146.532
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=17 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.027 mqa_ms=146.532
+dsa kind=DSA card=1 layer=22 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=31.700 mqa_ms=142.162
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=22 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=31.700 mqa_ms=142.162
+dsa kind=DSA card=1 layer=27 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.770 mqa_ms=142.169
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=27 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.770 mqa_ms=142.169
+dsa kind=DSA card=1 layer=32 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=31.939 mqa_ms=142.597
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=32 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=31.939 mqa_ms=142.597
+dsa kind=DSA card=1 layer=36 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.524 mqa_ms=142.312
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=36 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.524 mqa_ms=142.312
+dsa kind=DSA card=0 layer=3 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.357 mqa_ms=1.742
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=3 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.357 mqa_ms=1.742
+dsa kind=DSA card=0 layer=7 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.366 mqa_ms=1.725
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=7 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.366 mqa_ms=1.725
+dsa kind=DSA card=0 layer=12 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.364 mqa_ms=1.722
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=12 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.364 mqa_ms=1.722
+dsa kind=DSA card=0 layer=17 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.380 mqa_ms=1.719
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=17 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.380 mqa_ms=1.719
+dsa kind=DSA card=1 layer=22 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.365 mqa_ms=1.724
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=22 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.365 mqa_ms=1.724
+dsa kind=DSA card=1 layer=27 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.374 mqa_ms=1.720
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=27 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.374 mqa_ms=1.720
+dsa kind=DSA card=1 layer=32 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.360 mqa_ms=1.727
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=32 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.360 mqa_ms=1.727
+dsa kind=DSA card=1 layer=36 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.370 mqa_ms=1.724
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=36 rows=39 mi=8231 mk=2048 sparse=1 idx_ms=0.370 mqa_ms=1.724
+dsa kind=DSA card=0 layer=3 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.146 mqa_ms=0.125
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=3 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.146 mqa_ms=0.125
+dsa kind=DSA card=0 layer=7 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.144 mqa_ms=0.121
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=7 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.144 mqa_ms=0.121
+dsa kind=DSA card=0 layer=12 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.141 mqa_ms=0.123
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=12 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.141 mqa_ms=0.123
+dsa kind=DSA card=0 layer=17 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.141 mqa_ms=0.121
+dsa_verbatim=[nc-dsa] kind=DSA card=0 layer=17 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.141 mqa_ms=0.121
+dsa kind=DSA card=1 layer=22 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.111 mqa_ms=0.110
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=22 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.111 mqa_ms=0.110
+dsa kind=DSA card=1 layer=27 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.131 mqa_ms=0.108
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=27 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.131 mqa_ms=0.108
+dsa kind=DSA card=1 layer=32 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.133 mqa_ms=0.107
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=32 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.133 mqa_ms=0.107
+dsa kind=DSA card=1 layer=36 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.121 mqa_ms=0.108
+dsa_verbatim=[nc-dsa] kind=DSA card=1 layer=36 rows=2 mi=8233 mk=2048 sparse=1 idx_ms=0.121 mqa_ms=0.108
+wy kind=WY card=0 layer=0 rows=8192 wy_ms=38.041
+wy_verbatim=[nc-wy] kind=WY card=0 layer=0 rows=8192 wy_ms=38.041
+wy kind=WY card=0 layer=1 rows=8192 wy_ms=38.454
+wy_verbatim=[nc-wy] kind=WY card=0 layer=1 rows=8192 wy_ms=38.454
+wy kind=WY card=0 layer=2 rows=8192 wy_ms=38.831
+wy_verbatim=[nc-wy] kind=WY card=0 layer=2 rows=8192 wy_ms=38.831
+wy kind=WY card=0 layer=4 rows=8192 wy_ms=37.733
+wy_verbatim=[nc-wy] kind=WY card=0 layer=4 rows=8192 wy_ms=37.733
+wy kind=WY card=0 layer=5 rows=8192 wy_ms=38.496
+wy_verbatim=[nc-wy] kind=WY card=0 layer=5 rows=8192 wy_ms=38.496
+wy kind=WY card=0 layer=6 rows=8192 wy_ms=37.772
+wy_verbatim=[nc-wy] kind=WY card=0 layer=6 rows=8192 wy_ms=37.772
+wy kind=WY card=0 layer=8 rows=8192 wy_ms=37.614
+wy_verbatim=[nc-wy] kind=WY card=0 layer=8 rows=8192 wy_ms=37.614
+wy kind=WY card=0 layer=9 rows=8192 wy_ms=38.127
+wy_verbatim=[nc-wy] kind=WY card=0 layer=9 rows=8192 wy_ms=38.127
+wy kind=WY card=0 layer=10 rows=8192 wy_ms=37.605
+wy_verbatim=[nc-wy] kind=WY card=0 layer=10 rows=8192 wy_ms=37.605
+wy kind=WY card=0 layer=11 rows=8192 wy_ms=38.073
+wy_verbatim=[nc-wy] kind=WY card=0 layer=11 rows=8192 wy_ms=38.073
+wy kind=WY card=0 layer=13 rows=8192 wy_ms=38.613
+wy_verbatim=[nc-wy] kind=WY card=0 layer=13 rows=8192 wy_ms=38.613
+wy kind=WY card=0 layer=14 rows=8192 wy_ms=38.417
+wy_verbatim=[nc-wy] kind=WY card=0 layer=14 rows=8192 wy_ms=38.417
+wy kind=WY card=0 layer=15 rows=8192 wy_ms=38.471
+wy_verbatim=[nc-wy] kind=WY card=0 layer=15 rows=8192 wy_ms=38.471
+wy kind=WY card=0 layer=16 rows=8192 wy_ms=37.898
+wy_verbatim=[nc-wy] kind=WY card=0 layer=16 rows=8192 wy_ms=37.898
+wy kind=WY card=0 layer=18 rows=8192 wy_ms=38.490
+wy_verbatim=[nc-wy] kind=WY card=0 layer=18 rows=8192 wy_ms=38.490
+wy kind=WY card=0 layer=19 rows=8192 wy_ms=38.077
+wy_verbatim=[nc-wy] kind=WY card=0 layer=19 rows=8192 wy_ms=38.077
+wy kind=WY card=1 layer=20 rows=8192 wy_ms=37.239
+wy_verbatim=[nc-wy] kind=WY card=1 layer=20 rows=8192 wy_ms=37.239
+wy kind=WY card=1 layer=21 rows=8192 wy_ms=37.605
+wy_verbatim=[nc-wy] kind=WY card=1 layer=21 rows=8192 wy_ms=37.605
+wy kind=WY card=1 layer=23 rows=8192 wy_ms=37.362
+wy_verbatim=[nc-wy] kind=WY card=1 layer=23 rows=8192 wy_ms=37.362
+wy kind=WY card=1 layer=24 rows=8192 wy_ms=37.665
+wy_verbatim=[nc-wy] kind=WY card=1 layer=24 rows=8192 wy_ms=37.665
+wy kind=WY card=1 layer=25 rows=8192 wy_ms=37.789
+wy_verbatim=[nc-wy] kind=WY card=1 layer=25 rows=8192 wy_ms=37.789
+wy kind=WY card=1 layer=26 rows=8192 wy_ms=37.150
+wy_verbatim=[nc-wy] kind=WY card=1 layer=26 rows=8192 wy_ms=37.150
+wy kind=WY card=1 layer=28 rows=8192 wy_ms=37.190
+wy_verbatim=[nc-wy] kind=WY card=1 layer=28 rows=8192 wy_ms=37.190
+wy kind=WY card=1 layer=29 rows=8192 wy_ms=37.470
+wy_verbatim=[nc-wy] kind=WY card=1 layer=29 rows=8192 wy_ms=37.470
+wy kind=WY card=1 layer=30 rows=8192 wy_ms=37.526
+wy_verbatim=[nc-wy] kind=WY card=1 layer=30 rows=8192 wy_ms=37.526
+wy kind=WY card=1 layer=31 rows=8192 wy_ms=37.549
+wy_verbatim=[nc-wy] kind=WY card=1 layer=31 rows=8192 wy_ms=37.549
+wy kind=WY card=1 layer=33 rows=8192 wy_ms=37.013
+wy_verbatim=[nc-wy] kind=WY card=1 layer=33 rows=8192 wy_ms=37.013
+wy kind=WY card=1 layer=34 rows=8192 wy_ms=37.336
+wy_verbatim=[nc-wy] kind=WY card=1 layer=34 rows=8192 wy_ms=37.336
+wy kind=WY card=1 layer=35 rows=8192 wy_ms=37.562
+wy_verbatim=[nc-wy] kind=WY card=1 layer=35 rows=8192 wy_ms=37.562
+wy kind=WY card=1 layer=37 rows=8192 wy_ms=37.473
+wy_verbatim=[nc-wy] kind=WY card=1 layer=37 rows=8192 wy_ms=37.473
+wy kind=WY card=1 layer=38 rows=8192 wy_ms=38.640
+wy_verbatim=[nc-wy] kind=WY card=1 layer=38 rows=8192 wy_ms=38.640
+wy kind=WY card=1 layer=39 rows=8192 wy_ms=38.902
+wy_verbatim=[nc-wy] kind=WY card=1 layer=39 rows=8192 wy_ms=38.902
+trunk=[nc-trunk] kind=TRUNK card=0 drain_ms=0.002 trunk_ms=4619.352 blocks=20 top5=6:409.679;17:298.526;7:297.821;3:297.718;12:297.318
+trunk=[nc-trunk] kind=TRUNK card=1 drain_ms=593.429 trunk_ms=4563.210 blocks=20 top5=27:315.903;36:315.889;32:315.576;22:313.994;39:260.320
+trunk=[nc-trunk] kind=TRUNK card=0 drain_ms=0.001 trunk_ms=128.561 blocks=20 top5=8:8.329;14:8.303;10:8.290;9:8.230;4:8.226
+trunk=[nc-trunk] kind=TRUNK card=1 drain_ms=0.000 trunk_ms=99.945 blocks=20 top5=36:6.796;27:6.788;22:6.788;32:6.778;21:6.600
+trunk=[nc-trunk] kind=TRUNK card=0 drain_ms=0.001 trunk_ms=9.798 blocks=20 top5=0:1.167;3:0.721;7:0.712;12:0.707;17:0.707
+trunk=[nc-trunk] kind=TRUNK card=1 drain_ms=0.001 trunk_ms=8.524 blocks=20 top5=20:0.692;27:0.675;32:0.672;36:0.668;22:0.662
+moe=[nc-moe] kind=MOE card=0 layer=3 stage_ms=2368.383 kernel_ms=-1.000 host_gap_ms=-1.000 groups=5919 rows=46767 max_g=8 cold=0 peer=0 cpu_groups=4543
+moe=[nc-moe] kind=MOE card=0 layer=4 stage_ms=2761.715 kernel_ms=-1.000 host_gap_ms=-1.000 groups=5667 rows=44758 max_g=8 cold=0 peer=0 cpu_groups=4793
+moe=[nc-moe] kind=MOE card=0 layer=5 stage_ms=2716.920 kernel_ms=-1.000 host_gap_ms=-1.000 groups=5986 rows=47375 max_g=8 cold=0 peer=0 cpu_groups=4464
+moe=[nc-moe] kind=MOE card=0 layer=7 stage_ms=1863.386 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6832 rows=54091 max_g=8 cold=0 peer=0 cpu_groups=3634
+moe=[nc-moe] kind=MOE card=0 layer=8 stage_ms=2293.126 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6325 rows=49975 max_g=8 cold=0 peer=0 cpu_groups=4145
+moe=[nc-moe] kind=MOE card=0 layer=9 stage_ms=1700.150 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7154 rows=56650 max_g=8 cold=0 peer=0 cpu_groups=3312
+moe=[nc-moe] kind=MOE card=0 layer=10 stage_ms=1105.404 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8350 rows=66257 max_g=8 cold=0 peer=0 cpu_groups=2109
+moe=[nc-moe] kind=MOE card=0 layer=12 stage_ms=895.385 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8622 rows=68415 max_g=8 cold=0 peer=0 cpu_groups=1820
+moe=[nc-moe] kind=MOE card=0 layer=13 stage_ms=1350.351 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7910 rows=62671 max_g=8 cold=0 peer=0 cpu_groups=2560
+moe=[nc-moe] kind=MOE card=0 layer=14 stage_ms=704.698 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9090 rows=72186 max_g=8 cold=0 peer=0 cpu_groups=1363
+moe=[nc-moe] kind=MOE card=0 layer=15 stage_ms=1471.577 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9069 rows=71954 max_g=8 cold=185 peer=0 cpu_groups=680
+moe=[nc-moe] kind=MOE card=0 layer=17 stage_ms=1490.369 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9028 rows=71677 max_g=8 cold=221 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=0 layer=18 stage_ms=1493.302 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8397 rows=66625 max_g=8 cold=247 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=0 layer=19 stage_ms=1554.763 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8649 rows=68637 max_g=8 cold=257 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=20 stage_ms=2253.439 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6945 rows=55081 max_g=8 cold=261 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=22 stage_ms=1955.532 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9453 rows=75122 max_g=8 cold=198 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=23 stage_ms=2290.511 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8088 rows=64231 max_g=8 cold=271 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=24 stage_ms=2182.357 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9091 rows=72228 max_g=8 cold=243 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=25 stage_ms=2226.573 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7283 rows=57726 max_g=8 cold=264 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=27 stage_ms=2336.580 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6886 rows=54543 max_g=8 cold=295 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=28 stage_ms=2416.036 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7844 rows=62286 max_g=8 cold=298 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=29 stage_ms=2201.579 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9343 rows=74236 max_g=8 cold=245 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=30 stage_ms=2402.382 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8494 rows=67449 max_g=8 cold=290 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=32 stage_ms=2358.272 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8504 rows=67511 max_g=8 cold=281 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=33 stage_ms=2382.130 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8290 rows=65854 max_g=8 cold=290 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=34 stage_ms=2424.430 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8111 rows=64369 max_g=8 cold=302 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=36 stage_ms=2414.991 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7587 rows=60226 max_g=8 cold=294 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=37 stage_ms=2498.741 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7393 rows=58624 max_g=8 cold=312 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=0 layer=3 stage_ms=29.670 kernel_ms=-1.000 host_gap_ms=-1.000 groups=101 rows=229 max_g=8 cold=0 peer=0 cpu_groups=110
+moe=[nc-moe] kind=MOE card=0 layer=4 stage_ms=30.037 kernel_ms=-1.000 host_gap_ms=-1.000 groups=112 rows=246 max_g=7 cold=0 peer=0 cpu_groups=101
+moe=[nc-moe] kind=MOE card=0 layer=5 stage_ms=21.429 kernel_ms=-1.000 host_gap_ms=-1.000 groups=108 rows=242 max_g=8 cold=0 peer=0 cpu_groups=106
+moe=[nc-moe] kind=MOE card=0 layer=7 stage_ms=14.136 kernel_ms=-1.000 host_gap_ms=-1.000 groups=102 rows=283 max_g=8 cold=0 peer=0 cpu_groups=80
+moe=[nc-moe] kind=MOE card=0 layer=8 stage_ms=21.700 kernel_ms=-1.000 host_gap_ms=-1.000 groups=109 rows=237 max_g=8 cold=0 peer=0 cpu_groups=105
+moe=[nc-moe] kind=MOE card=0 layer=9 stage_ms=25.102 kernel_ms=-1.000 host_gap_ms=-1.000 groups=101 rows=263 max_g=8 cold=0 peer=0 cpu_groups=84
+moe=[nc-moe] kind=MOE card=0 layer=10 stage_ms=13.511 kernel_ms=-1.000 host_gap_ms=-1.000 groups=86 rows=297 max_g=8 cold=0 peer=0 cpu_groups=49
+moe=[nc-moe] kind=MOE card=0 layer=12 stage_ms=5.439 kernel_ms=-1.000 host_gap_ms=-1.000 groups=81 rows=318 max_g=8 cold=0 peer=0 cpu_groups=40
+moe=[nc-moe] kind=MOE card=0 layer=13 stage_ms=13.873 kernel_ms=-1.000 host_gap_ms=-1.000 groups=84 rows=257 max_g=8 cold=0 peer=0 cpu_groups=63
+moe=[nc-moe] kind=MOE card=0 layer=14 stage_ms=8.423 kernel_ms=-1.000 host_gap_ms=-1.000 groups=84 rows=309 max_g=8 cold=0 peer=0 cpu_groups=42
+moe=[nc-moe] kind=MOE card=0 layer=15 stage_ms=212.872 kernel_ms=-1.000 host_gap_ms=-1.000 groups=91 rows=338 max_g=8 cold=25 peer=0 cpu_groups=12
+moe=[nc-moe] kind=MOE card=0 layer=17 stage_ms=268.476 kernel_ms=-1.000 host_gap_ms=-1.000 groups=90 rows=347 max_g=8 cold=32 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=0 layer=18 stage_ms=160.898 kernel_ms=-1.000 host_gap_ms=-1.000 groups=89 rows=325 max_g=8 cold=36 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=0 layer=19 stage_ms=169.950 kernel_ms=-1.000 host_gap_ms=-1.000 groups=83 rows=316 max_g=8 cold=38 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=20 stage_ms=329.280 kernel_ms=-1.000 host_gap_ms=-1.000 groups=82 rows=258 max_g=8 cold=52 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=22 stage_ms=159.464 kernel_ms=-1.000 host_gap_ms=-1.000 groups=76 rows=345 max_g=8 cold=23 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=23 stage_ms=255.097 kernel_ms=-1.000 host_gap_ms=-1.000 groups=78 rows=309 max_g=8 cold=44 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=24 stage_ms=197.534 kernel_ms=-1.000 host_gap_ms=-1.000 groups=79 rows=296 max_g=8 cold=31 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=25 stage_ms=264.970 kernel_ms=-1.000 host_gap_ms=-1.000 groups=95 rows=292 max_g=8 cold=47 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=27 stage_ms=372.604 kernel_ms=-1.000 host_gap_ms=-1.000 groups=83 rows=257 max_g=8 cold=55 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=28 stage_ms=307.972 kernel_ms=-1.000 host_gap_ms=-1.000 groups=90 rows=305 max_g=8 cold=48 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=29 stage_ms=223.021 kernel_ms=-1.000 host_gap_ms=-1.000 groups=67 rows=324 max_g=8 cold=29 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=30 stage_ms=342.292 kernel_ms=-1.000 host_gap_ms=-1.000 groups=64 rows=285 max_g=8 cold=50 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=32 stage_ms=300.996 kernel_ms=-1.000 host_gap_ms=-1.000 groups=76 rows=294 max_g=8 cold=45 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=33 stage_ms=320.227 kernel_ms=-1.000 host_gap_ms=-1.000 groups=77 rows=270 max_g=8 cold=47 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=34 stage_ms=273.337 kernel_ms=-1.000 host_gap_ms=-1.000 groups=76 rows=300 max_g=8 cold=41 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=36 stage_ms=330.706 kernel_ms=-1.000 host_gap_ms=-1.000 groups=78 rows=274 max_g=8 cold=56 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=37 stage_ms=365.840 kernel_ms=-1.000 host_gap_ms=-1.000 groups=77 rows=247 max_g=8 cold=62 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=0 layer=3 stage_ms=2.293 kernel_ms=-1.000 host_gap_ms=-1.000 groups=4 rows=7 max_g=0 cold=0 peer=0 cpu_groups=10
+moe=[nc-moe] kind=MOE card=0 layer=4 stage_ms=2.592 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6 rows=8 max_g=0 cold=0 peer=0 cpu_groups=11
+moe=[nc-moe] kind=MOE card=0 layer=5 stage_ms=3.606 kernel_ms=-1.000 host_gap_ms=-1.000 groups=2 rows=2 max_g=0 cold=0 peer=0 cpu_groups=16
+moe=[nc-moe] kind=MOE card=0 layer=7 stage_ms=2.311 kernel_ms=-1.000 host_gap_ms=-1.000 groups=3 rows=5 max_g=0 cold=0 peer=0 cpu_groups=12
+moe=[nc-moe] kind=MOE card=0 layer=8 stage_ms=2.282 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7 rows=8 max_g=0 cold=0 peer=0 cpu_groups=9
+moe=[nc-moe] kind=MOE card=0 layer=9 stage_ms=3.281 kernel_ms=-1.000 host_gap_ms=-1.000 groups=2 rows=2 max_g=0 cold=0 peer=0 cpu_groups=14
+moe=[nc-moe] kind=MOE card=0 layer=10 stage_ms=2.498 kernel_ms=-1.000 host_gap_ms=-1.000 groups=5 rows=6 max_g=0 cold=0 peer=0 cpu_groups=10
+moe=[nc-moe] kind=MOE card=0 layer=12 stage_ms=2.291 kernel_ms=-1.000 host_gap_ms=-1.000 groups=3 rows=6 max_g=0 cold=0 peer=0 cpu_groups=11
+moe=[nc-moe] kind=MOE card=0 layer=13 stage_ms=3.073 kernel_ms=-1.000 host_gap_ms=-1.000 groups=4 rows=4 max_g=0 cold=0 peer=0 cpu_groups=14
+moe=[nc-moe] kind=MOE card=0 layer=14 stage_ms=2.049 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6 rows=7 max_g=0 cold=0 peer=0 cpu_groups=10
+moe=[nc-moe] kind=MOE card=0 layer=15 stage_ms=29.425 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7 rows=10 max_g=0 cold=5 peer=0 cpu_groups=3
+moe=[nc-moe] kind=MOE card=0 layer=17 stage_ms=21.642 kernel_ms=-1.000 host_gap_ms=-1.000 groups=11 rows=14 max_g=0 cold=4 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=0 layer=18 stage_ms=44.295 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8 rows=9 max_g=0 cold=8 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=0 layer=19 stage_ms=42.427 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7 rows=9 max_g=0 cold=8 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=20 stage_ms=87.404 kernel_ms=-1.000 host_gap_ms=-1.000 groups=3 rows=6 max_g=0 cold=10 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=22 stage_ms=37.565 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9 rows=15 max_g=0 cold=4 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=23 stage_ms=71.385 kernel_ms=-1.000 host_gap_ms=-1.000 groups=5 rows=8 max_g=0 cold=8 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=24 stage_ms=71.004 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6 rows=9 max_g=0 cold=8 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=25 stage_ms=83.258 kernel_ms=-1.000 host_gap_ms=-1.000 groups=3 rows=6 max_g=0 cold=9 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=27 stage_ms=91.250 kernel_ms=-1.000 host_gap_ms=-1.000 groups=1 rows=1 max_g=0 cold=11 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=28 stage_ms=71.604 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6 rows=9 max_g=0 cold=8 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=29 stage_ms=65.670 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7 rows=12 max_g=0 cold=7 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=30 stage_ms=86.105 kernel_ms=-1.000 host_gap_ms=-1.000 groups=2 rows=4 max_g=0 cold=10 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=32 stage_ms=68.268 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7 rows=10 max_g=0 cold=8 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=33 stage_ms=70.633 kernel_ms=-1.000 host_gap_ms=-1.000 groups=4 rows=6 max_g=0 cold=10 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=34 stage_ms=60.890 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8 rows=9 max_g=0 cold=8 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=36 stage_ms=76.693 kernel_ms=-1.000 host_gap_ms=-1.000 groups=4 rows=5 max_g=0 cold=10 peer=0 cpu_groups=0
+moe=[nc-moe] kind=MOE card=1 layer=37 stage_ms=79.201 kernel_ms=-1.000 host_gap_ms=-1.000 groups=3 rows=3 max_g=0 cold=12 peer=0 cpu_groups=0
+http=[nc-http] #1 SSE pp=8233 (113.8 tok/s) tg=16 (4.05 tok/s) hit=80.0% mtp=0.0% finish=length

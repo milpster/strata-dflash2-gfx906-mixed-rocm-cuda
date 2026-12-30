@@ -1,6 +1,6 @@
-boot=b1_timer_l2 at=2026-12-30T13:07:40+01:00
-engine_pid=980264
-cgroup=/user.slice/user-1000.slice/user@1000.service/app.slice/run-p980264-i68088551.scope
+boot=b1_timer_l2 at=2026-12-30T13:36:08+01:00
+engine_pid=1976121
+cgroup=/user.slice/user-1000.slice/user@1000.service/app.slice/run-p1976121-i69069592.scope
 memory.max=23622320128
 memory.min=23622320128
 memory.swap.max=0
@@ -10,7 +10,7 @@ memory.swap.peak=0
 memory.events:
 low 0
 high 0
-max 180192
+max 264780
 oom 0
 oom_kill 0
 oom_group_kill 0
@@ -19,6 +19,6 @@ memory.swap.events:
 high 0
 max 0
 fail 0
-VmHWM:	21078556 kB
-VmRSS:	20629212 kB
+VmHWM:	21081096 kB
+VmRSS:	20638408 kB
 VmSwap:	       0 kB

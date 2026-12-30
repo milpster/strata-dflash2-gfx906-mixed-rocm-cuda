@@ -1,12 +1,12 @@
-created=2026-12-30T12:59:25+01:00
-memavailable_mib=32076
+created=2026-12-30T13:29:44+01:00
+memavailable_mib=29510
 memavailable_min_mib=16384
 radeon_used_mib= card2=10MiB card3=10MiB
 qwen4_port=8009
 qwen4_health=ok
 port=8010
-bin=/mnt/srcds/land-nemochonk/merge/out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk
-bin_sha256=1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4
+bin=/mnt/srcds/land-nemochonk/merge/out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk
+bin_sha256=94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524
 cpuset=0-2,4-7
 cpu_threads=7
 vram_reserve_gb=1.0
@@ -16,4 +16,4 @@ memory_min_gb=22
 memory_swap_max_gb=0
 host_total_gb=20
 probe=0 nprobe=5 chunk=512 ctx=262144 gpus=2 gpu_ids=0,1
-vram_headroom_postload= card2=total:16368MiB,used:15441MiB,headroom:927MiB card3=total:16368MiB,used:15400MiB,headroom:968MiB
+vram_headroom_postload= card2=total:16368MiB,used:15441MiB,headroom:927MiB card3=total:16368MiB,used:15401MiB,headroom:967MiB

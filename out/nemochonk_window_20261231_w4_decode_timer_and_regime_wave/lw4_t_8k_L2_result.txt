@@ -1,10 +1,10 @@
-leg=lw4_t_8k_L2 req=/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/leg_lw4_t_8k_L2.json engine_pid=980264 boot=b1_timer_l2
-client_start=2026-12-30T13:01:43+01:00 rchar0=53154906721 read_bytes0=59505065984 log_off0=16647
-http=200 ttfb_s=71.202898 wall_s=73.690249
+leg=lw4_t_8k_L2 req=/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/leg_lw4_t_8k_L2.json engine_pid=1976121 boot=b1_timer_l2
+client_start=2026-12-30T13:32:04+01:00 rchar0=53154910552 read_bytes0=58982838272 log_off0=19395
+http=200 ttfb_s=71.840605 wall_s=74.270283
 curl_exit=0
-wall_precise_s=73.534
-rchar1=72861320533 read_bytes1=81737867264
-rchar_delta_b=19706413812 read_bytes_delta_b=22232801280 wchar_delta_b=6121
-memavail_before_mib=12518 memavail_after_mib=11912
-log_off1=22768
-client_done=2026-12-30T13:02:56+01:00
+wall_precise_s=74.281
+rchar1=72861324364 read_bytes1=80699305984
+rchar_delta_b=19706413812 read_bytes_delta_b=21716467712 wchar_delta_b=18080
+memavail_before_mib=11070 memavail_after_mib=11040
+log_off1=37475
+client_done=2026-12-30T13:33:19+01:00

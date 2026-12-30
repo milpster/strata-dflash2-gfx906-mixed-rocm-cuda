@@ -3,7 +3,7 @@ set -uo pipefail
 cd /mnt/srcds/land-nemochonk/merge
 EV=${NC_EV:-/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave}
 PREFIX=zz_selfcheck_w4
-BIN=out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk
+BIN=out/window_binaries_20261231_wave4_build7/standalone_gfx906_build/strata-nemochonk
 RC=0
 say() { printf '%s\n' "$*"; }
 
@@ -34,14 +34,17 @@ say "request_files_checked=$N"
 say "--- pre-leg gate against synthesized preboots"
 BIN_SHA=$(sha256sum "$BIN" | cut -d' ' -f1)
 say "bin_sha256=$BIN_SHA"
-[ "$BIN_SHA" = "1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4" ] || { say "bin_sha256=MISMATCH not build 6"; RC=1; }
+[ "$BIN_SHA" = "94a3300e704904f9c5d9b5c3ea18cf7db50ce894cfe8ec12a7e81bc2396ef524" ] || { say "bin_sha256=MISMATCH not build 7"; RC=1; }
+PROOF_SHA=$(sha256sum "$EV/sha_proof/strata-nemochonk_build7" 2>/dev/null | cut -d' ' -f1)
+[ "$PROOF_SHA" = "$BIN_SHA" ] && say "proof_sha256=OK matches the booted binary" || { say "proof_sha256=MISMATCH proof copy is '$PROOF_SHA'"; RC=1; }
+[ "$(sha256sum "$BIN" | cut -d' ' -f1)" = "$(sha256sum "$EV/sha_proof/strata-nemochonk_build6" 2>/dev/null | cut -d' ' -f1)" ] && { say "bin_sha256=FAIL build 7 still hashes like build 6"; RC=1; } || say "distinct_from_build6=OK"
 mkpb() {
   local boot="$1" total="$2" ctx="$3" reserve="$4" extra="$5" level="$6" decode="$7" fixed="$8" pipe="$9" dsa="${10}"
   {
     echo "leg=${boot}_synthetic_boot_start=1970-01-01T00:00:00+00:00"
     echo "bin=/mnt/srcds/land-nemochonk/merge/$BIN"
     echo "bin_sha256=$BIN_SHA"
-    echo "bin_commit=3cb0a03ea413cd43e80bb789529a6132e214692b"
+    echo "bin_commit=d56e64fc7f49fd601d0bb673fccddeec42ac8084"
     echo "memavailable_before_mib=30000"
     echo "card2_before_mib=10"
     echo "card3_before_mib=10"

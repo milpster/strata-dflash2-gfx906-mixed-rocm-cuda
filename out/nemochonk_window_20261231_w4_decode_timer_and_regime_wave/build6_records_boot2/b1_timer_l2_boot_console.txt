@@ -1,0 +1,10 @@
+start: pid 980264, pidfile /mnt/srcds/land-nemochonk/merge/run/nemochonk-probe-8010.pid, log /mnt/srcds/land-nemochonk/merge/run/nemochonk-probe-8010.log, gate /mnt/srcds/land-nemochonk/merge/run/nemochonk-probe-8010.preflight.txt
+start: VRAM headroom post-load card2=total:16368MiB,used:15441MiB,headroom:927MiB card3=total:16368MiB,used:15400MiB,headroom:968MiB (min 512 MiB per card)
+start: memory scope MemoryMax=22G MemoryMin=22G MemorySwapMax=0G
+start: MemAvailable before boot 32076 MiB, radeons card2=10MiB card3=10MiB, qwen4 8009 healthy
+[nc-http] OpenAI-compatible HTTP+SSE server listening on http://127.0.0.1:8010/v1
+[nc] Loaded in 42.93s | CPU=7 thr (mxfp4=avx2-fma, sk=avx2) | FP8=0 KQ_lin=393 KQ_exp=0 SK=0 | P2P=1 | overlap=1 | promote=3 | MTP=0 | eprof=1 | kv=bf16 | chunk=8192
+{"status":"ok","arch":"nemochonk","model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","gpus":2,"peer_device":-1,"peer_direct":-1,"mtp":false,"mtp_depth":3,"max_ctx":262144,"vram_experts":4312,"total_experts":14336,"requests_served":0}
+boot_exit=0
+boot_wall_s=52
+boot_end=2026-12-30T13:00:10+01:00
