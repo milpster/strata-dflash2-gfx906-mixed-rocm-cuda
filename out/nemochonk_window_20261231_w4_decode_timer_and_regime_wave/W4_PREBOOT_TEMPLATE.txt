@@ -1,0 +1,52 @@
+W4 PREBOOT TEMPLATE, one per boot.
+This file is the TEMPLATE and the field inventory. The real files are written by run_boot.sh as
+<boot>_preboot.txt. Written by the W4 preparation lane 2026-12-30. Nothing here was run.
+
+HOW A BOOT'S IDENTITY IS ASSEMBLED, THREE FILES, NO OVERLAP
+  <boot>_preboot.txt             written by run_boot.sh: every env var the W4 arms use, plus the binary sha,
+                                 its commit, MemAvailable, both cards' VRAM, card2 kernel lines and the two reset
+                                 counters. W4 added two fields to this file (strata_nc_mxfp4_fixed_trip,
+                                 strata_nc_dsa_probe); nothing else changed.
+  <boot>_launcher_preflight.txt  written by preboot_extra_w3.sh from run/nemochonk-probe-8010.preflight.txt
+  <boot>_boot_state.txt          written by preboot_extra_w3.sh: LD_LIBRARY_PATH, HSA_OVERRIDE_GFX_VERSION, game
+                                 and borg state, Qwen4 health, port 8010 listeners, /dev/kfd holders, arm values
+A boot whose three files disagree about the binary sha or the host total is not booted into a leg: check_leg.sh
+refuses every leg on that boot.
+
+FIELDS check_leg.sh GATES ON IN W4 (the re-keyed want tables, plan 6.2)
+  six keys from the per-boot table: hosttotal, ring, pipe, f16, partials, det
+    boot tag      hosttotal  ring  pipe   f16    partials  det
+    b0w4_ref      20         0     unset  unset  unset     unset
+    b1_timer_l2   20         0     unset  unset  unset     unset
+    b1b_timer_l3  20         0     unset  unset  unset     unset
+    p120k_w4      22         6     1      unset  unset     unset
+    dec0_v6       20         0     unset  unset  unset     unset
+    dec2_v2       20         0     unset  unset  unset     unset
+    dec4_v4       20         0     unset  unset  unset     unset
+    wm_ctl        20         0     unset  unset  unset     unset
+    wm_ft         20         0     unset  unset  unset     unset
+    wm_ctl2       20         0     unset  unset  unset     unset
+    reg_w4        20         0     unset  unset  unset     unset
+  level key, BOOT-keyed (not leg-keyed): 2 on b1_timer_l2, wm_ctl, wm_ft, wm_ctl2; 3 on b1b_timer_l3;
+    1 on b0w4_ref, p120k_w4, dec0_v6, dec2_v2, dec4_v4, reg_w4; no default, so an unlisted boot REJECTs with
+    "no level expected for boot X" instead of passing as level 1.
+  chunk key: 1024 on dec0_*, dec2_*, dec4_*; 8192 on every other boot.
+  ctx key: 393216 on reg_w4; 262144 elsewhere.
+  reserve key: 1.0 on all 11 boots; the negative 0.375 case stays as the refusal it always was.
+  decode key: strata_nc_stream_stats_decode must read 1 on dec0_v6, dec2_v2, dec4_v4 and unset on the eight
+    other boots. This is a PREBOOT gate, so a missing flag is refused before a boot burns its 100 s.
+  fixedtrip key: strata_nc_mxfp4_fixed_trip must read 1 on wm_ft and unset on wm_ctl and wm_ctl2.
+  dsa_probe: must read unset on every boot.
+  lookup-max-t: 5 on dec0_v6, 1 on dec2_v2, 3 on dec4_v4, absent on every other boot; --lookup 3 required on
+    all three decode boots. V (tokens verified per pass) is --lookup-max-t + 1.
+
+REFUSALS THAT ARE RESULTS, NOT ERRORS (record the text and the MiB, then wait or move on)
+  "refusing, <card> holds <n> MiB used (limit <m> MiB)"    VRAM release lags a stop by seconds. Wait 20 s and boot
+                                                         again; never lower the limit.
+  "refusing, MemAvailable <n> MiB is below <gate> MiB"     the box is not ready. Wait; do not lower it.
+  "refusing, a strata/glimmer process holds /dev/kfd"      another lane holds the cards. Stop and report.
+  "refusing, Qwen4 prod on 127.0.0.1:8009 is not healthy"   do not boot. The prod lane owns that decision.
+  "refusing: $W4 hashes <sha>, the pinned build 6 is <sha>"  boot_w4.sh: the binary is not the pinned one.
+  "segfault at 10 ip ... in NcEngine::load"                 the W3 level-2 load fault. On build 6 it means the fix
+                                                         did not reach the binary: the window STOPS, no later boot
+                                                         carries level 2, and the wm trio is void with it.

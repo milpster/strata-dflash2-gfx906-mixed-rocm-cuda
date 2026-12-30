@@ -1,0 +1,2 @@
+BUILD_TARGET=strata-nemochonk BUILD_EXIT=0 WALL_S=40
+BUILD_INVOCATION: cmake --build out/window_binaries_20261231_wave4_build6/standalone_gfx906_build -j 6 --target strata-nemochonk -- -k 0 (taskset -c 0-7 nice -n 10)

@@ -1,0 +1,6 @@
+configure.sh: replaced 2 build 5 directory reference(s), 0 build 5 refs left, 2 build 6 ref(s)
+configure.sh: normalised back identical to build 5 script: yes
+build.sh: replaced 2 build 5 directory reference(s), 0 build 5 refs left, 2 build 6 ref(s)
+build.sh: normalised back identical to build 5 script: yes
+build_unit_test.sh: replaced 1 build 5 directory reference(s), 0 build 5 refs left, 1 build 6 ref(s)
+build_unit_test.sh: normalised back identical to build 5 script: yes

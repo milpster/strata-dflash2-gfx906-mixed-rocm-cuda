@@ -1,0 +1,117 @@
+W4 HARNESS RECORD, prepared 2026-12-30 by the CPU-only harness lane
+Window 20261231-nemochonk_w4_decode_timer_and_regime_wave. No boot, no GPU, no lock write, no commit, no port
+contact. Every item below is plan section 6.2 as written, plus the two Oracle corrections listed in section 9.
+
+1. WHAT WAS COPIED, AND THE ONE LINE THAT IS NOT W3 TEXT
+  The W4 directory is the W3 harness copied, not the W3 evidence record. Copied: the scripts, both templates, the
+  request generators, the run order and the W3 regression check. NOT copied: the W3 boot logs, boot consoles,
+  engine slices, per-leg results, summaries, gpu csv, requests, legs_table.csv, FINAL_REPORT, RESULT_* files,
+  FAILURE_* incident files, the W3 lock copies, and no build binary. The W3 directory stays the frozen record.
+  sha_proof/strata-nemochonk_build6 and W4_BUILD_NOTES.txt were already there and are untouched.
+  prep_copy_report_w4.txt lists every file. check_copy_fidelity_w4.sh proves the result: 9 files byte-identical,
+  11 files differ from their W3 original in exactly 2 lines, and validate_w3_scripts.sh byte-identical.
+  THE ONE DELIBERATE DEPARTURE, stated plainly: the 11 files plan 6.1 calls "reused unchanged" each carry the
+  evidence directory as a hardcoded NC_EV default. Left as W3 text they would write a W4 run's gate files, preboot
+  records, monitor logs and window state into the FROZEN W3 directory. So each of those 11 has exactly one line
+  changed, its NC_EV default, and nothing else (run_quality_slot.sh additionally re-points its binary default and
+  its qgate work directory, because a W3 binary path there would score W4 legs against build 4). Every other line
+  is the W3 text. This is the only place this harness leaves plan 6.2.
+
+2. w4_env.sh (plan 6.2 item 1)
+  Copy of w3_env.sh with W4=build 6 path, W4_COMMIT=3cb0a03ea4, W4_SHA=1a5aad72..., NC_EV=the W4 directory.
+  Additions beyond the plan's sentence, all recording-neutral: W4_SHA exported so boot_w4.sh can refuse another
+  binary; STRATA_NC_STREAM_STATS_DECODE, STRATA_NC_MXFP4_FIXED_TRIP and STRATA_NC_DSA_PROBE explicitly unset so a
+  shell that once exported them cannot leak them into a boot.
+
+3. run_boot.sh (plan 6.2 item 2)
+  Exactly two lines added to the preboot heredoc, both recording fields, no other line changed:
+    strata_nc_mxfp4_fixed_trip=<value or unset>
+    strata_nc_dsa_probe=<value or unset>
+
+4. check_leg.sh (plan 6.2 item 3, items (a), (b), (b2), (c), (d), (e))
+  The preboot want tables are re-keyed per boot, and the six keys are exactly the plan's table.
+  (a) tag-to-boot and tag-to-level tables: TAG_BOOTS() maps all 23 W4 leg and warm-up tags to their boot and
+      REJECTs a tag run under the wrong boot. BOOT_KNOWN() lists the 11 boot tags. The level key is BOOT-keyed
+      (case "$BOOT") with NO default: an unlisted boot REJECTs with "no level expected for boot X" instead of
+      passing as level 1. Wrong-boot clauses kept in shape: a ring armed on a non-ring boot still fails on
+      RING_ARGS, and a --lookup-max-t armed on a non-decode boot is now its own REJECT.
+  chunk key: dec0_*|dec2_*|dec4_* -> 1024, everything else 8192. The old dec_* key matched none of the three
+      W4 decode tags, which would have gated all three on chunk 8192.
+  pipe: 1 on p120k_w4, unset everywhere else. ring: 6 on p120k_w4, 0 elsewhere. hosttotal: 22 on p120k_w4, 20
+      elsewhere. f16/partials/det: unset on all 11, since no W4 boot arms them. ctx 393216 on reg_w4. reserve 1.0
+      on all 11, and the negative 0.375 case stays the refusal it always was.
+  (b) the dec* row clause is REPLACED, not patched: non-dec boots keep "exactly one PREFILL and one TAIL"; dec*
+      boots use the position rule and pass on exactly one PREFILL, exactly one TAIL and one or more DECODE rows.
+      Implemented in check_leg_decode_rows_w4.py, called from check_leg.sh post on dec* boots.
+  (c) the [nc-decode] gate: at least one line; every line carries g=, union_per_pass=, misses_per_pass_token=
+      and cold_wait_ms=; the pairing holds (stream rows == decode lines + 1; the TAIL line is the one at the
+      TAIL row's position; every other line's call_tokens equals its paired chunk_tokens); the pass count is
+      sanity-checked against completion_tokens and V; and k, V and k/V are printed for the report.
+  (b2) the arithmetic gate is SCOPED PER CALL AND PER CARD in check_leg_arithmetic_w4.py. Rows are bucketed by
+      the [nc-stream] row that follows them; trunk_sum is the SUM of trunk_ms over every [nc-trunk] row in that
+      bucket (one row per chunk); stage_sum is the sum of stage_ms over the bucket's [nc-moe] rows for that card;
+      each card's trunk_sum + stage_sum must not exceed the call's chunk_wall_ms. Cards are never summed together.
+      Nothing passes vacuously: any kind=DRAIN_FAIL row, any row missing trunk_ms or stage_ms, any negative ms,
+      a [nc-moe] card with no [nc-trunk] row, a [nc-trunk] card with no [nc-moe] row, or stage rows left at the
+      end of the leg with no [nc-stream] row after them are all REJECTs. The leg-total form is gone, not kept.
+  (d) the preboot decode-arm gate: strata_nc_stream_stats_decode must read 1 on dec0_v6, dec2_v2, dec4_v4 and
+      unset on the other eight boots. A preboot REJECT, so a missing flag never burns a boot.
+  (e) the preboot fixed_trip gate: 1 on wm_ft, unset on wm_ctl and wm_ctl2. Also refused on every other boot,
+      so a treatment flag cannot leak into a control.
+
+5. slice_leg_stats_w3.py (plan 6.2 item 4)
+  (a) DECODE kind by POSITION: PREFILL is the first row with chunk_tokens > 6 and req_tokens == ptok-2, TAIL is
+      the row with chunk_tokens == 2 and req_tokens == ptok, every later row is DECODE whatever its width. The
+      ptok anchor is the summary prompt_tokens.
+  (b) one extra verbatim pass writes every [nc-decode] line into the leg's _stream_stats.txt as decode_verbatim=,
+      each preceded by a decode_pair= line naming its paired [nc-stream] row's chunk_tokens, req_tokens and the
+      derived kind, so the TAIL's line is flagged and no downstream reader counts it as a decode step.
+  Nothing is re-derived: the [nc-stream] field list is unchanged, so W3 CSVs keep their 51 columns.
+  Proven on the frozen W3 logs: lw3_dec_8k_1024 reads prefill 1 / tail 1 / decode 204, lw3_dec_80k_512 reads
+  1 / 1 / 72, lw3_ref_8k_a and lw3_probe_120k read 1 / 1 / 0.
+
+6. build_legs_table_w4.py (plan 6.2 item 5)
+  The LEGS table is the 23 tags this window runs (15 measured, 8 warm-up); warm-up and attribution-only rows are
+  marked in leg_kind, and the regime's cycles are appended from regime/records.json when it exists.
+  Eight columns are APPENDED after all 51 W3 columns in the plan's order: nc_decode_rows, g, union_per_pass,
+  misses_pass_token, cold_wait_ms, decode_volume_mib_token, promos_per_token, nc_moe_stage_share_pct. Proven:
+  the header's first 51 names are identical to the W3 CSV's, and a synthetic decode slice fills the eight.
+  g and union_per_pass are summed from the raw logged quantities (union_experts, union_passes, misses,
+  miss_tokens), not an average of per-call ratios; decode_volume_mib_token and promos_per_token divide by emitted
+  tokens (call_tokens), which is the plan's per-emitted-token reading. The script still gates nothing.
+
+7. run_lock_w4.sh (plan 6.2 item 6)
+  binary_commit and engine_tree_digest now come from NC_BIN_COMMIT and NC_TREE_DIGEST; window id default changed;
+  owner/owner_agent renamed to gfx906-w4; prod probe and lock modes untouched. Preflight gained three read-only
+  lines (bin_commit, engine_tree_digest, HEAD and engine/ porcelain count) and open refuses when either variable
+  is unset, which is what makes B2/B3 executable at open.
+
+8. validate_w3_scripts.sh (plan 6.2 item 7) and the W4 structural check
+  Kept BYTE-IDENTICAL and named in W4_RUN_ORDER.txt as the W3 REGRESSION CHECK. Its PASS/FAIL lines describe W3;
+  no W4 leg is judged by it, and it must be run against the frozen W3 directory.
+  The W4 equivalent is selfcheck_w4_gates.sh: bash -n and py_compile over the W4 scripts, a request file for
+  each of the 23 tags, and the re-keyed check_leg.sh pre mode over all 11 boot tags with synthesized preboots,
+  positive and negative. Current result: PASS (17 positive, 13 negative, all as expected).
+
+9. THE TWO ORACLE CORRECTIONS APPLIED ON TOP OF PLAN REV 2
+  1 HIGH decode row classification. The plan's req_tokens == ptok / ptok+2 was off by 2. Corrected and
+    implemented: ptok is the summary prompt_tokens (8231 at 8k, 80038 at 80k, 120037 at 120k); PREFILL is the
+    first row with chunk_tokens > 6 and req_tokens == ptok-2 (8229 / 80036 / 120035); TAIL is the row with
+    chunk_tokens == 2 and req_tokens == ptok; every later row is DECODE. Pairing: stream rows == decode lines + 1
+    excluding the TAIL pair, and call_tokens == the paired chunk_tokens. Confirmed against the frozen W3 logs
+    before implementing.
+  2 MEDIUM level-2/3 arithmetic scope. Grouped by call AND card; trunk_sum is the sum of trunk_ms over every
+    [nc-trunk] row in the bucket (8k prefill 2 chunks, 16k prefill 3); stage_sum per card; each card compared to
+    that call's chunk_wall_ms; cards never summed; no kind=DRAIN_FAIL and no missing or negative trunk_ms/stage_ms
+    row may pass.
+
+10. CPU CHECKS RUN, AND WHAT THEY COVER
+  run_cpu_checks_w4.sh is the suite; all five members exit 0.
+  copy fidelity            9 byte-identical, 11 repointed in one line, 1 byte-identical W3 regression check
+  pre-gate self-check      17 positive and 13 negative synthesized-preboot cases across all 11 boot tags
+  gate fixtures            4 decode-gate and 10 arithmetic-gate cases, each PASS/FAIL as expected
+                           (including the two-chunk trunk_sum case, a DRAIN_FAIL row, a missing trunk_ms row,
+                           a missing stage_ms row, a negative stage_ms, and a card present in one list only)
+  slice on W3 logs         4 frozen W3 legs re-sliced, decode counts as in section 5
+  legs table               23 rows x 59 columns, first 51 names identical to the W3 CSV
+  NOT RUN, and not runnable without a boot: any post-leg gate against a real build-6 engine log, and the regime.

@@ -1,0 +1,124 @@
+build_gates BUILD6 at 2026-12-30T11:15:06+01:00
+bin=out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk
+--- G2.1 identity: a CLEAN COMMITTED tree, not a working tree
+G2.1_gate_note=the W3 gate (out/nemochonk_window_20261230_w3_prefill_measured_wave/run_build_gates.sh) rejected a
+G2.1_gate_note=  clean tree, because the W3 wave was uncommitted and the binary could only be pinned by an engine
+G2.1_gate_note=  tree digest. Build 6 runs on a committed tree, so the identity is the commit hash itself plus
+G2.1_gate_note=  the clean-tree check, which is the stronger and the intended form of the same gate.
+G2.1_head=3cb0a03ea413cd43e80bb789529a6132e214692b
+G2.1_head_expected=PASS (3cb0a03ea413cd43e80bb789529a6132e214692b)
+G2.1_head_subject=nemochonk decode: step 0 decode timer (STRATA_NC_STREAM_STATS_DECODE) with per-call g, cold_wait_ms, union counts
+G2.1_head_parent=cc68e541489aab371b612fbd5951726c9bd7ed27
+G2.1_engine_tracked_clean=yes
+G2.1_engine_clean_including_untracked=yes
+G2.1_engine_tree_vs_head= nothing in engine/ differs from the commit
+G2.1_repo_other_dirty_paths (not gated; outside engine/):
+--- G2.1b the fix this build exists for
+G2.1b_fix_touches_nc_engine_cu=1 expect_ge1
+G2.1b_fix_in_a_compiled_source=yes
+G2.1b_fix_subject=nemochonk decode: step 0 decode timer (STRATA_NC_STREAM_STATS_DECODE) with per-call g, cold_wait_ms, union counts
+G2.1b_fix_stat= engine/src/nemochonk/nc_engine.cu | 192 ++++++++++++++++++++-
+--- G2.2 the new switches in the SOURCE that was compiled
+G2.2_src_STRATA_NC_READ_PIPELINE=1
+G2.2_src_STRATA_NC_STREAM_STATS=14
+G2.2_src_STRATA_NC_F16_PROMPT_GEMM=7
+G2.2_src_STRATA_NC_ATOMICS_PIN=3
+G2.2_src_STRATA_NC_DSA_ORDERED_TOPK=3
+G2.2_src_STRATA_NC_CPU_STATIC_TILES=4
+G2.2_src_STRATA_NC_MOE_PARTIALS=27
+G2.2_src_STRATA_NC_COLD_STAGE_DEPTH=5
+G2.2_src_STRATA_NC_DSA_TILE=9
+G2.2_src_STRATA_NC_MXFP4_FIXED_TRIP=6
+G2.2_src_STRATA_NC_DSA_MQA_DB=6
+G2.2_src_STRATA_NC_DSA_MQA_IDX_LDS=4
+G2.2_src_STRATA_NC_STREAM_STATS_DECODE=4
+G2.2_src_--decode-verify=4
+G2.2_src_--decode-chunk=7
+G2.2_src_--nc-read-ring=20
+--- G2.3 sha256
+G2.3_sha256=1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4
+G2.3_size_bytes=4744096
+G2.3_nc_unit_test_sha256=06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6
+G2.3_nc_unit_test_size_bytes=2817712
+G2.3_build4_window_binary=9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4 expect_9f76a5a2
+G2.3_build5_window_binary=8395e04ea16186eb717262baac4cfbdd6d6d7a08382ef32ab7573591e1005a71 expect_8395e04e
+G2.3_note=the build directory path is embedded in the binary, so the same sources built into a different -B
+G2.3_note=  directory give a different sha256. Build 6 and build 5 therefore differ by sha and not only by source.
+--- G2.4 strings, one line per switch this build must carry
+G2.4_--decode-chunk=3 PRESENT
+G2.4_--decode-verify=3 PRESENT
+G2.4_--nc-read-ring=5 PRESENT
+G2.4_STRATA_NC_ATOMICS_PIN=1 PRESENT
+G2.4_STRATA_NC_COLD_STAGE_DEPTH=2 PRESENT
+G2.4_STRATA_NC_CPU_STATIC_TILES=1 PRESENT
+G2.4_STRATA_NC_DSA_MQA_DB=1 PRESENT
+G2.4_STRATA_NC_DSA_MQA_IDX_LDS=1 PRESENT
+G2.4_STRATA_NC_DSA_ORDERED_TOPK=1 PRESENT
+G2.4_STRATA_NC_DSA_TILE=1 PRESENT
+G2.4_STRATA_NC_F16_PROMPT_GEMM=4 PRESENT
+G2.4_STRATA_NC_MOE_PARTIALS=7 PRESENT
+G2.4_STRATA_NC_MXFP4_FIXED_TRIP=1 PRESENT
+G2.4_STRATA_NC_MXFP4_GROUP_TOKENS=0 ABSENT
+G2.4_STRATA_NC_READ_PIPELINE=1 PRESENT
+G2.4_STRATA_NC_STAGE_HOST_MISS=0 ABSENT
+G2.4_STRATA_NC_STREAM_STATS=5 PRESENT
+G2.4_STRATA_NC_STREAM_STATS_DECODE=1 PRESENT
+G2.4_summary=16 switches required present, 2 required absent
+G2.4_new_in_build6=STRATA_NC_STREAM_STATS_DECODE is the one line that separates build 6 from build 5; it is the
+G2.4_new_in_build6=  decode step 0 timer of commit 3cb0a03ea4 and was 0 occurrences in build 5.
+G2.4_absent_note=STRATA_NC_MXFP4_GROUP_TOKENS and STRATA_NC_STAGE_HOST_MISS are still absent at HEAD, so B3/Q3-width
+G2.4_absent_note=  and the GPU staging arm stay NOT MEASURED exactly as in W3 and build 5.
+--- G2.4b instrumentation tags and control strings
+G2.4b_tag_[nc-stream]=1
+G2.4b_tag_[nc-trunk]=2
+G2.4b_tag_[nc-moe]=1
+G2.4b_tag_[nc-dsa]=1
+G2.4b_tag_[nc-probe]=1
+G2.4b_tag_[nc-wy]=1
+G2.4b_tag_[nc-decode]=1
+G2.4b_tag_[nc-cpu]=0 ABSENT_expected
+G2.4b_tag_[nc-layer]=0 ABSENT_expected
+G2.4b_control_--superchunk=12
+G2.4b_control_NC_SUPERCHUNK=3
+G2.4b_control_--host-experts-gb=10
+G2.4b_control_--host-total-gb=9
+G2.4b_control_--dflash2-multi-gpu=5
+G2.4b_control_--chunk=12
+G2.4b_control_--vram-reserve-gb=2
+G2.4b_control_Host expert budget=1
+G2.4b_control_read pipeline: ring R==1
+G2.4b_control_--lookup-max-t=2
+--- G2.5/G2.6 ldd on the production library path
+	linux-vdso.so.1 (0x00007f34dd547000)
+	libamdhip64.so.6 => /opt/rocm-6.1.0/lib/libamdhip64.so.6 (0x00007f34dba00000)
+	libhipblas.so.2 => /opt/rocm-6.1.0/lib/libhipblas.so.2 (0x00007f34db92d000)
+	librocblas.so.4 => /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4 (0x00007f34d6c00000)
+	libstdc++.so.6 => /usr/lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007f34d6800000)
+	libm.so.6 => /usr/lib/x86_64-linux-gnu/libm.so.6 (0x00007f34d6ada000)
+	libgcc_s.so.1 => /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007f34dd4df000)
+	libc.so.6 => /usr/lib/x86_64-linux-gnu/libc.so.6 (0x00007f34d6400000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007f34dd54a000)
+	libamd_comgr.so.2 => /opt/rocm-6.1.0/lib/libamd_comgr.so.2 (0x00007f34cda00000)
+	libhsa-runtime64.so.1 => /opt/rocm-6.1.0/lib/libhsa-runtime64.so.1 (0x00007f34cd600000)
+	libnuma.so.1 => /usr/lib/x86_64-linux-gnu/libnuma.so.1 (0x00007f34dd4d1000)
+	librocsolver.so.0 => /opt/rocm-6.1.0/lib/librocsolver.so.0 (0x00007f347b000000)
+	libz.so.1 => /usr/lib/x86_64-linux-gnu/libz.so.1 (0x00007f34db90f000)
+	libtinfo.so.6 => /usr/lib/x86_64-linux-gnu/libtinfo.so.6 (0x00007f34db8da000)
+	libelf.so.1 => /usr/lib/x86_64-linux-gnu/libelf.so.1 (0x00007f34d6ab9000)
+	librocprofiler-register.so.0 => /opt/rocm-6.1.0/lib/librocprofiler-register.so.0 (0x00007f34d677e000)
+	libdrm.so.2 => /opt/amdgpu/lib/x86_64-linux-gnu/libdrm.so.2 (0x00007f34d6aa0000)
+	libdrm_amdgpu.so.1 => /opt/amdgpu/lib/x86_64-linux-gnu/libdrm_amdgpu.so.1 (0x00007f34d676f000)
+	librocsparse.so.1 => /opt/rocm-6.1.0/lib/librocsparse.so.1 (0x00007f3429c00000)
+	libzstd.so.1 => /usr/lib/x86_64-linux-gnu/libzstd.so.1 (0x00007f34d66ac000)
+G2.6=pass
+--- G2.7 nc_unit_test built, run state
+G2.7_nc_unit_test=built 06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6
+G2.7_nc_unit_test_run=NOT RUN in build 6 (builds and CPU checks only, no GPU execution)
+--- build 4 and build 5 window binaries untouched by this lane
+G2.8_build4_sha256=9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4 expect_9f76a5a2
+G2.8_build4_mtime=2026-12-30 01:51:21.133296143 +0100
+G2.8_build4_nc_unit_test_sha256=06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6
+G2.8_build5_sha256=8395e04ea16186eb717262baac4cfbdd6d6d7a08382ef32ab7573591e1005a71 expect_8395e04e
+G2.8_build5_mtime=2026-12-30 06:21:43.771197012 +0100
+G2.8_build5_nc_unit_test_sha256=06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6
+build_gates_result=PASS

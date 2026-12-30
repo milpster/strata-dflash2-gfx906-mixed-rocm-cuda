@@ -1,0 +1,45 @@
+PREBOOT TEMPLATE, W4 window 20261231_w4_decode_timer_and_regime_wave
+BINARY IDENTITY: the one binary this window boots is build 6, sha
+1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4, 4,744,096 B, HEAD 3cb0a03ea4.
+One file per boot, written by run_boot.sh as <boot>_preboot.txt. This file is the template only.
+Every field below is produced from the live environment at boot time; nothing here is copied by hand.
+
+boot_tag=
+bin=
+bin_sha256=<sha256sum of the exact path booted; build 6 is 1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4>
+bin_commit=<recorded HEAD at build time, NC_BIN_COMMIT; W4 records 3cb0a03ea413cd43e80bb789529a6132e214692b>
+memavailable_before_mib=<launcher refuses under NC_MEMAVAIL_MIN_MIB=16384>
+card2_before_mib=<10 expected at rest; above 1024 the launcher refuses>
+card3_before_mib=<10 expected at rest>
+card2_kernel_lines_before=<105 at open; any change DURING the window stops it, the baseline is this line>
+gpu_reset_begin_before=<0>
+queues_reset_before=<0>
+nc_ctx=<262144 for classes 20, 22 and 20k, 393216 for reg_w4 only>
+nc_chunk=<unused when NC_PROBE=0>
+nc_promote=3
+nc_vram_reserve_gb=1.0 on all 11 boots, including every DEC boot and REG
+nc_host_total_gb=<20 on classes 20, 20k and R; 22 on p120k_w4 only>
+nc_extra_args=<the whole flag string: --host-experts-gb 22 --chunk 8192; class 22 adds --nc-read-ring 6; class 20k is --chunk 1024 --lookup 3 --lookup-max-t N>
+nc_memory=<MemoryMax/MemoryMin/MemorySwapMax in GiB; 22/22/0 class 20, 26/22/0 class 22, 20k and R>
+nc_superchunk=0 on every W4 boot
+nc_probe=0
+nc_memavail_min_mib=16384
+nc_abort_floor_mib=2048
+nc_vram_headroom_min_mib=512
+strata_nc_stream_stats=<1 on b0w4_ref, p120k_w4, dec0_v6, dec2_v2, dec4_v4, reg_w4; 2 on b1_timer_l2, wm_ctl, wm_ft, wm_ctl2; 3 on b1b_timer_l3>
+strata_nc_moe_probe=<block index, unset on every W4 boot>
+strata_nc_stream_stats_decode=<1 on dec0_v6, dec2_v2, dec4_v4; unset on the other eight boots; gated by check_leg.sh pre>
+strata_nc_mxfp4_fixed_trip=<1 on wm_ft only, unset on wm_ctl and wm_ctl2; the exporting boot is the TREATMENT>
+strata_nc_dsa_probe=<unset on every W4 boot; it is a block index, not a switch, and DSA_PROBE=0 would probe block 0>
+strata_nc_read_pipeline=<1 on p120k_w4 only, unset elsewhere>
+strata_nc_read_ring=<unset: --nc-read-ring 6 in nc_extra_args is the flag the launcher passes>
+strata_nc_read_threads=<7 on p120k_w4, unset elsewhere>
+strata_nc_read_direct=<1 on p120k_w4>
+strata_nc_read_repack=<1 on p120k_w4>
+strata_nc_f16_prompt_gemm=<unset on every W4 boot>
+strata_nc_atomics_pin=<unset on every W4 boot>
+strata_nc_dsa_ordered_topk=<unset on every W4 boot>
+strata_nc_cpu_static_tiles=<unset on every W4 boot>
+strata_nc_moe_partials=<unset on every W4 boot>
+strata_nc_rocblas_tuning=<unset on every W4 boot>
+strata_nc_rocblas_verbose=<unset on every W4 boot>

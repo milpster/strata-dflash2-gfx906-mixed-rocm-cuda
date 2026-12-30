@@ -1,0 +1,44 @@
+prep copy report of the W3 harness into /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave
+W3 source: /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave
+W3 evidence records (engine logs, boot consoles, leg slices, gpu csv, requests, results, summaries,
+legs_table.csv, FINAL_REPORT, RESULT_*, FAILURE_* and the W3 lock copies) are NOT copied: the W3
+directory stays the frozen W3 record. No standalone build binary is copied either.
+sha_proof/ and W4_BUILD_NOTES.txt were already present and are kept untouched.
+
+copied byte-identical, no edit (plan 6.1):
+  run_boot_checked.sh
+  run_gpu_sampler.py
+  analyze_leg_w3.py
+  analyze_gpu_w3.py
+  preboot_kv_w3.py
+  build_prompt_span.py
+  compare_greedy.py
+  slice_stream_stats.py
+  nc_hhs_shape_pick_w3.py
+
+copied under the W3 name with ONE line changed: the evidence-path default (NC_EV) now names the W4
+directory, so a W4 run cannot write into the frozen W3 record. Every other line is the W3 text.
+This is the only deliberate departure from plan 6.1 calling these files unchanged.
+  check_boot.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  run_leg.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  run_leg_arm.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  run_stop.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  run_gate_monitor.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  run_scope_snapshot.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  run_state_snapshot.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  preboot_extra_w3.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  iso_l2_segfault.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  window_state_w3.sh : out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  run_engine_free_slot.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  run_quality_slot.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1; out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk x1; out/qgate_w3 x1
+
+copied under a W4 name, then edited per plan 6.2:
+  build_requests_w3.py -> build_requests_w4.py : evidence path already W4-relative
+  build_measured_wave_requests_w3.py -> build_measured_wave_requests_w4.py : evidence path already W4-relative
+  build_legs_table_w3.py -> build_legs_table_w4.py : evidence path already W4-relative
+  run_lock_w3.sh -> run_lock_w4.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  w3_env.sh -> w4_env.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  check_leg.sh -> check_leg.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  run_boot.sh -> run_boot.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1
+  slice_leg_stats_w3.py -> slice_leg_stats_w3.py : evidence path already W4-relative
+  validate_w3_scripts.sh -> validate_w3_scripts.sh : /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave x1

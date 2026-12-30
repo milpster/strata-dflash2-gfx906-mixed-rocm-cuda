@@ -11613,7 +11613,8 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
    22 2026-12-29 DESIGN AND DECISION STATE (post-W2, pre-W3)
       22.0 Where the branch stands
         branch nemochonk-merge, HEAD 84d8e9b0f7 when this section was written; CORRECTED 2026-12-30 08:30: HEAD is
-          99e36ccf78, three commits on and NOT pushed (23.1). refs/heads/main ea43a50df6 untouched; backup ref
+          99e36ccf78, three commits on and NOT pushed (23.1). STALE as of 2026-12-30 12:15: HEAD is now 3cb0a03ea4,
+          five commits on, and PUSHED to fork (24.1). refs/heads/main ea43a50df6 untouched; backup ref
           refs/backup/nemochonk-merge-pre-strip-20261229 = 0131576af5
         engine tree was 8c93e80d98 when this section was first written, with engine/ clean; SUPERSEDED
           2026-12-30: the working tree carried the W3 wave uncommitted, 16 engine/ porcelain paths, and the gate
@@ -11920,6 +11921,9 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         commit state, CORRECTED 2026-12-30 08:30 (the 07:00 lines saying 6687b6a081 and "timer fix uncommitted"
           are superseded): HEAD is 99e36ccf787e0ca3c64279373ccdf79b6f52108d on nemochonk-merge, three commits on
           from the W2 point and NOT pushed; refs/heads/main is still ea43a50df6, untouched
+          STALE 2026-12-30 12:15, see 24.1: HEAD is 3cb0a03ea4, five commits on from the W2 point, and the branch is
+          pushed to fork (fork/nemochonk-merge equals HEAD); main is still ea43a50df6 and no commit of this branch is
+          in it
           6687b6a081 02:25:48 wave 3 code plus journals; 32d3da2ef8 06:18:58 the timer fix; 99e36ccf78 08:11:30
           the quality-gate fix plus the W3 records
           99e36ccf78 = 41 files, 3768 insertions, 44 deletions: 16 modified tracked, 3 new journals
@@ -12057,7 +12061,9 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
           build 5 built and gated (23.7); the commit as 99e36ccf78 (23.1)
         open, in order
           operator decision on push and on merge to master (rule 11); nothing here pushes
+          ANSWERED 2026-12-30 12:15: push to fork only, done; merge to master not taken (24.1)
           decode TG plan rev 4 implementation (30 tok/s target)
+          DONE 2026-12-30: step 0 committed as 3cb0a03ea4 and in build 6; never booted (24.3)
           wider MXFP4 steps 2 and 3, both gated on B1 and Q2, which need a boot the fix makes possible
           gpu staging and cross-card work, each only on an operator decision
           the next window: prove the timer fix with B1/B1b level-2 and level-3 boots (nc_unit_test cannot, 23.7)
@@ -12070,3 +12076,90 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
           refs/heads/main ea43a50df6, the clean tracked tree, the 41-file stat, build 5's and build 4's shas and
           sizes, the identical nc_unit_test sha, 33/33 and 18/18 and 1 pytest re-run, and the *_fixed.json verdicts
         only brainfile.txt was written; no engine edit, no out/ edit, no build, no boot, no lock write, no commit
+
+   24 POST-W3 STATE, recorded 2026-12-30 12:15 (git, sha256 and file checks by me; supersedes the commit and push
+      lines of 22.0, 23.1 and 23.11; nothing above was deleted)
+      24.1 Branch, five commits, push (all verified by command)
+        branch nemochonk-merge, HEAD 3cb0a03ea413cd43e80bb789529a6132e214692b; five commits on the W2 point
+          84d8e9b0f7, in order: 6687b6a081 (wave 3 code plus journals), 32d3da2ef8 (timer fix), 99e36ccf78 (quality
+          gate fix plus W3 results, build 5 notes and journals, 41 files, 3768 insertions), cc68e54148 (this
+          brainfile only, plus 91 minus 45), 3cb0a03ea4 (decode step 0 timer, nc_engine.cu plus 184 minus 8 plus its
+          own journal, 141 lines)
+        PUSHED to fork: fork/nemochonk-merge equals 3cb0a03ea4 and sits 0 commits behind HEAD, fast-forward; the
+          remote reflog carries two pushes (cc68e54148 then 3cb0a03ea4). The operator answered the rule-11 question
+          as a push to fork only
+        main ea43a50df6c0813e0d7d6d71dba3720a82c6cea0 untouched and none of the five commits is in it. The merge
+          base with main is c4a7712112 and main carries 25 commits this branch lacks, so a merge to master would not
+          be a fast-forward; nothing went to origin and master was not touched
+      24.2 Build 6 (verified: sha256, size, gate file, strings, ldd)
+        out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk
+          sha256 1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4, 4744096 B, mtime 11:14
+        built from the CLEAN committed HEAD 3cb0a03ea4: G2.1 PASS with engine/ identical to the commit and clean
+          including untracked, the strong form the W3 working-tree digest gate could not reach
+        gates build_gates_result=PASS at 11:15:16: 16 required switches present, including
+          STRATA_NC_STREAM_STATS_DECODE (4 source sites, string present in the binary); 2 required absent
+          (MXFP4_GROUP_TOKENS, STAGE_HOST_MISS); the [nc-decode] string present once and [nc-cpu]/[nc-layer] absent;
+          ldd under the production path gives libamdhip64.so.6 and libhipblas.so.2 from /opt/rocm-6.1.0/lib and
+          librocblas.so.4 from /home/srcds/rocm-gfx906-xnack/lib
+        nc_unit_test sha256 06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6, deliberately equal
+          to builds 4 and 5 (nc_unit_test.cpp.o unchanged, zero undefined NcEngine references, so nc_engine.cu.o is
+          never pulled from the archive); NOT RUN in build 6, and it can exercise neither the timer fix nor the
+          decode timer
+        proof copy out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/sha_proof/strata-nemochonk_build6,
+          same sha; W4_BUILD_NOTES.txt written, 10095 B, sections 1 to 9
+        build 4 9f76a5a2 and build 5 8395e04e re-hashed by the gate as G2.8 and unchanged
+        NEVER BOOTED: the gfx906 owner lock reads owner=none since 06:05:49 and no boot of build 6 exists on disk
+      24.3 Decode TG plan rev 4 step 0, implemented and committed
+        one file, engine/src/nemochonk/nc_engine.cu plus 184 minus 8: STRATA_NC_STREAM_STATS_DECODE, per-call
+          fields, the [nc-decode] line, union counting, cold_wait_ms on both the chunk-major and the super-chunk
+          path, and g = (union_experts/union_passes)/(misses/miss_tokens)
+        the print condition is wider than decode only (T == 1 up to the legacy verify rows), so a 2 to 6 token
+          prefill call also prints one [nc-decode] line; the journal states this as deviation 1, and no W4 leg is
+          affected because the decode arms send T == 1 steps
+        compile check run/decodetimer_rev2_final_20261230.txt, exit 0, 490 warning lines (245 gfx906 plus 245 host),
+          the same count and the same single kind (-Wunused-result, nc_mmproj.hpp) as the untouched baseline
+          run/decodetimer_baseline_20261230.txt, also 490; no error line
+        Oracle record NOT FOUND on disk for rev 2: the journal records the Oracle refusal of rev 1 on three defects
+          (g at a verify pass, super-chunk cold_wait_ms, one unconditional clock read) and all three fixes, and the
+          plan rev 4 is labelled Oracle APPROVED, but no "rev 2 approved" line exists in any file I read. Treat that
+          approval as a parent statement until a record is filed; the code is committed either way and the window is
+          its proof
+        never booted. Step 1 (D2 width) landed before this lane and is untouched (plan section 2 says the files are
+          already landed); steps 2 to 4 need step 0 data
+      24.4 W4 window plan and evidence directory, state at 12:15
+        journal/nemochonk_w4_window_plan_draft_20261230.md is now 927 lines, mtime 12:13, and carries REVISION 4
+          written in place. CORRECTION to the earlier "rev 3, 907 lines": rev 4 is on disk and the file is
+          untracked. Two Oracle rounds are recorded as not approved (rev 2: 2 defects plus 2 low; rev 3: 1 low, the
+          per-chunk [nc-trunk] row count), so rev 4 waits for its own look
+        rev 4 substance: a (call, card) bucket holds one [nc-trunk] row per chunk, so trunk_sum is the sum over the
+          bucket's rows, every row must carry trunk_ms, and stage_sum plus trunk_sum must be at most that call's
+          chunk_wall_ms
+        window id 20261231-nemochonk_w4_decode_timer_and_regime_wave; evidence dir
+          out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/ is harness preparation only: 30 prepared
+          leg payload fixtures written at 12:12, the run, check and prep scripts, a _cpu_dryrun directory. NOTHING
+          IS MEASURED; the leg_lw4_*.json files are request payloads, never results
+        11 legs in order: b0w4_ref, b1_timer_l2, b1b_timer_l3, p120k_w4, dec0_v6, dec2_v2, dec4_v4, wm_ctl, wm_ft,
+          wm_ctl2 (wider MXFP4 step 1), reg_w4 last with the 110-minute cutoff; 218.2 min planned against 300
+          declared, 81.8 min of slack; Q2 (MoE expert stage share) is readable at about minute 35 of the window
+          from the b1_timer_l2 rows
+        the one open operator decision inside the plan: keep REG in W4 last, the plan's recommendation, or move it
+          to a separate 2 h regime-only window
+      24.5 Next, in order
+        open the gfx906 window when the Qwen4 3080 window ends. The gfx906 lock is free (owner=none since 06:05:49)
+          and prod :8009 serves a real python3 listener, so nothing in this repo blocks the open; the 3080 side is
+          not visible from this repo and was NOT verified
+        timer boots first (b1_timer_l2, b1b_timer_l3) to get Q2 and to prove the 32d3da2ef8 fix on build 6; then
+          dec0_v6, dec2_v2, dec4_v4 for the decode step 0 data, then the wm trio (wider MXFP4 step 1), then reg_w4
+        after the data: implement decode steps 2 to 4 and wider MXFP4 steps 2 and 3; gpu staging, cross-card work
+          and the read-once memo stay pending, each on an operator decision
+      24.6 What I verified and what I did not
+        verified by command: HEAD and the five commit subjects with their numstats, fork/nemochonk-merge equals HEAD
+          plus its two push reflog entries, main equals ea43a50df6 with merge base c4a7712112, build 6 sha256 and
+          4744096 B, build_gates_result=PASS with the 16 present and 2 absent switch lines, the nc-decode and nc-cpu
+          strings, the three ldd lines, nc_unit_test 06b81a7a, the 490 against 490 warning counts, the 927-line rev
+          4 plan with the trunk_sum fix text, the W4 evidence listing and its payload fixtures, and the owner lock
+          file
+        NOT verified: a rev 2 Oracle approval, because no record exists on disk; the Qwen4 3080 window end time;
+          any W4 boot, because none happened
+        only brainfile.txt was written; no engine edit, no out/ edit, no build, no boot, no GPU, no port contact, no
+          lock write, no commit

@@ -1,0 +1,131 @@
+W4 BUILD NOTES - BUILD 6 (W4 window binary, decode step 0 timer)
+Written 2026-12-30 by the build lane. CPU-only: no boot, no GPU, no engine start, no port 8010 or 8009 contact,
+no lock read or write, no commit, no push. Nothing in build 4 or build 5 was touched.
+
+1. IDENTITY
+  path           out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk
+  sha256         1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4
+  size_bytes     4744096
+  proof copy     out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/sha_proof/strata-nemochonk_build6
+                 same sha256, cmp byte-identical, 4744096 B (plan 1.3 B1)
+  commit (HEAD)  3cb0a03ea413cd43e80bb789529a6132e214692b
+                 subject: nemochonk decode: step 0 decode timer (STRATA_NC_STREAM_STATS_DECODE) with per-call g,
+                 cold_wait_ms, union counts
+                 parent: cc68e541489aab371b612fbd5951726c9bd7ed27
+  tree           clean at the pinned commit: git status --porcelain -- engine/ empty over the whole engine/ tree
+                 (tracked and untracked), so the digest is recorded as "clean at the pinned commit" and not as a
+                 16-entry digest (plan 1.3 B3). git status --porcelain -- engine/ at configure time and again in
+                 build_gates.txt: empty.
+  nc_unit_test   out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/nc_unit_test
+                 sha256 06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6, 2817712 B
+                 NOT RUN (no GPU in this lane; plan 6.4).
+
+2. DERIVATION FROM BUILD 5 (proven byte for byte, not asserted)
+  Source of the three scripts: out/window_binaries_20261230_wave3_build5/{configure.sh,build.sh,build_unit_test.sh}
+  Rewrite: out/window_binaries_20261231_wave4_build6/prep_script_rewrite_wave4_build6.py, which replaces the
+  directory string out/window_binaries_20261230_wave3_build5 with out/window_binaries_20261231_wave4_build6 and
+  nothing else. Record: prep_script_rewrite.txt.
+    configure.sh:       2 references replaced, 0 left, 2 build 6 references
+    build.sh:           2 references replaced, 0 left, 2 build 6 references
+    build_unit_test.sh: 1 reference replaced, 0 left, 1 build 6 reference
+  Proof (out/window_binaries_20261231_wave4_build6/normalise_check/normalise_check_wave4_build6.sh): normalising
+  the build 6 name back to the build 5 name reproduces the build 5 file sha256 exactly.
+    configure.sh       normalised 6a71c7fd5e78a8da95e0dd2c81530fe6542735f369660403e4ac039af0552a05 = build 5  MATCH
+    build.sh           normalised e755bab61e5de91521f7e1f754d4296661fa5ee32515b47a2c64f74884aa4ae2 = build 5  MATCH
+    build_unit_test.sh normalised d4acfca54534b1a7248e46ad2db1e5a0a5f6f6abce356f27910d6aa0f87ef0ec = build 5  MATCH
+  Build 6 script sha256:
+    configure.sh       ae611c4100c07a59f513aa2c1a98a1b77e62e70d096e161c8bec5af0b7f01f27
+    build.sh           6fde3ba5f9ea68d858edbaceb5398c13b6172665dc2d5f0609ee2f2bb1d1160d
+    build_unit_test.sh 0d36cbef7edbc6fc93f23f3d257179f5882aab7dd4cb57cac32105cf7a88ae55
+
+3. CONFIGURE
+  command: sh out/window_binaries_20261231_wave4_build6/configure.sh, i.e.
+    PATH=/opt/rocm-6.1.0/bin:$PATH taskset -c 0-7 nice -n 10 cmake -S engine/src/nemochonk
+    -B out/window_binaries_20261231_wave4_build6/standalone_gfx906_build -G Ninja -DNEMOCHONK_HIP=ON
+    -DSTRATA_HIP_GFX906=ON -DCMAKE_HIP_ARCHITECTURES=gfx906
+    -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++ -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0
+    -DCMAKE_HIP_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -isystem /opt/rocm-6.1.0/include"
+    -DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF
+  fresh empty build dir (0 entries before), exit 0, CFG_WALL_S=1, cmake 4.2.1
+  target line: "-- strata-nemochonk: HIP 6.1.40091 targets = gfx906"
+  Logs: configure.log, configure.status.
+
+4. BUILD
+  strata-nemochonk: sh out/window_binaries_20261231_wave4_build6/build.sh
+    cmake --build out/window_binaries_20261231_wave4_build6/standalone_gfx906_build -j 6
+    --target strata-nemochonk -- -k 0 (taskset -c 0-7 nice -n 10)
+    exit 0, BUILD_EXIT=0, WALL_S=40, 0 errors, 564 warnings (same three classes as build 5).
+    Logs: build.log, build.status.
+  nc_unit_test: sh out/window_binaries_20261231_wave4_build6/build_unit_test.sh
+    exit 0, BUILD_EXIT=0, WALL_S=6, 0 errors, 1780 warnings. Logs: build_unit_test.log,
+    build_unit_test.status. Not run.
+  nc_unit_test sha is identical to build 4 and build 5 (06b81a7a...) for the reason recorded in W3_BUILD_NOTES
+  section H: the unit test links no NcEngine code, so neither the timer fix nor the decode timer is reachable
+  through it. Its unchanged sha is expected, not a stale build. Neither new feature of this window is testable
+  by it (plan 6.4); both are proven only by a boot.
+
+5. GATE RUN
+  script  out/window_binaries_20261231_wave4_build6/run_build_gates_build6.sh
+          adapted from out/window_binaries_20261230_wave3_build5/run_build_gates_build5.sh: directory replaced,
+          EXPECT_HEAD=3cb0a03ea413cd43e80bb789529a6132e214692b, STRATA_NC_STREAM_STATS_DECODE moved to the
+          expected-PRESENT list (16 required present), clean-tree form kept, same ldd checks under
+          LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib, plus [nc-decode] and
+          --lookup-max-t added to the tag/control checks. Read-only: git, strings, sha256sum, ldd, stat.
+  exit 0, build_gates_result=PASS. Output: build_gates.txt (124 lines), build_gates_ldd.txt (21 lines).
+  G2.1  head expected PASS, engine/ clean tracked and untracked, nothing in engine/ differs from the commit.
+  G2.1b nc_engine.cu touched by HEAD (+192/-8 counted as 1 file), fix in a compiled source.
+  G2.2  STRATA_NC_STREAM_STATS_DECODE present in the compiled source (4 occurrences).
+  G2.3  binary sha and size above; build 4 = 9f76a5a2 (unchanged), build 5 = 8395e04e (unchanged).
+  G2.4  16 required PRESENT: STRATA_NC_READ_PIPELINE 1, STRATA_NC_STREAM_STATS 5, STRATA_NC_F16_PROMPT_GEMM 4,
+        STRATA_NC_ATOMICS_PIN 1, STRATA_NC_DSA_ORDERED_TOPK 1, STRATA_NC_CPU_STATIC_TILES 1,
+        STRATA_NC_MOE_PARTIALS 7, STRATA_NC_COLD_STAGE_DEPTH 2, STRATA_NC_DSA_TILE 1, STRATA_NC_MXFP4_FIXED_TRIP 1,
+        STRATA_NC_DSA_MQA_DB 1, STRATA_NC_DSA_MQA_IDX_LDS 1, --decode-verify 3, --decode-chunk 3,
+        --nc-read-ring 5, STRATA_NC_STREAM_STATS_DECODE 1.
+        2 required ABSENT: STRATA_NC_MXFP4_GROUP_TOKENS 0, STRATA_NC_STAGE_HOST_MISS 0.
+        STRATA_NC_STREAM_STATS_DECODE is the one line that separates build 6 from build 5 (build 5: 0).
+  G2.4b [nc-stream] 1, [nc-trunk] 2, [nc-moe] 1, [nc-dsa] 1, [nc-probe] 1, [nc-wy] 1, [nc-decode] 1;
+        [nc-cpu] 0 and [nc-layer] 0 absent as expected; all control strings present.
+  G2.6  pass (see section 6).
+  Source-string counts differ from build 5's gate text only because HEAD carries more code; every required switch
+  is present in source and in the binary.
+
+6. LDD ON THE PRODUCTION LIBRARY PATH (LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib)
+    libamdhip64.so.6  => /opt/rocm-6.1.0/lib/libamdhip64.so.6
+    libhipblas.so.2   => /opt/rocm-6.1.0/lib/libhipblas.so.2
+    librocblas.so.4   => /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4
+    no "not found" lines; G2.6=pass. Full output in build_gates_ldd.txt. Same library picture as build 4 and 5.
+
+7. PROOF THE NEW CODE IS IN THE BINARY (beyond the switch string)
+  nc_engine.cu.o sha256: build 5 5f63b1088d43fe34b446fcc9e4799f45ba5ba94d00bb72032b7bccc61391e616,
+                         build 6 28f45ba994b45738b451534a793a1a5a93f18e12c9cf61cae44b2108f7b4b041  DIFFER
+  NcEngine::load symbol size: build 5 0x1e998, build 6 0x1e998, IDENTICAL. The decode timer lands in the decode
+  path and not in load, so an unchanged load size is the expected reading and is recorded as such, not as a proof
+  of equality. The proof of inclusion is the source string (G2.2, 4 occurrences), the binary string (G2.4, 1
+  occurrence) and the differing nc_engine.cu.o sha.
+  Size note: build 6 is 4744096 B versus build 5's 4739792 B (+4304 B), consistent with the decode timer code and
+  NOT with the path-embedding difference alone (build 4 and build 5 share a size because their sources are one
+  small fix apart).
+
+8. BUILD 4 AND BUILD 5 UNTOUCHED
+  build 5 out/window_binaries_20261230_wave3_build5/standalone_gfx906_build/strata-nemochonk
+    sha256 8395e04ea16186eb717262baac4cfbdd6d6d7a08382ef32ab7573591e1005a71   UNCHANGED
+    mtime 2026-12-30 06:21:43 +0100   UNCHANGED
+  build 5 nc_unit_test sha256 06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6  UNCHANGED
+  build 4 out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk
+    sha256 9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4   UNCHANGED
+    mtime 2026-12-30 01:51:21 +0100   UNCHANGED
+  build 4 nc_unit_test sha256 06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6  UNCHANGED
+  Verified twice: once before the build started and once inside the gate run (G2.3, G2.8). No file under
+  out/window_binaries_20261230_wave3/ or out/window_binaries_20261230_wave3_build5/ was written by this lane.
+
+9. WHAT THIS LANE DID NOT DO
+  No boot, no engine start, no HTTP server on 8010, no contact with prod 8009, no GPU kernel execution, no
+  nc_unit_test run, no lock read or write, no process stopped, no commit, no stage, no push, no /tmp use.
+  Writes confined to out/window_binaries_20261231_wave4_build6/, the sha_proof copy under
+  out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/, and this file.
+
+10. WHAT THE WINDOW STILL NEEDS BEFORE ITS FIRST BOOT
+  No patch inside the window (plan 1.3). Build 6 is the binary every leg uses; if a boot faults, the window stops
+  and a new build is made. The remaining gate items at open are the lock file fields (binary_sha256 above,
+  binary_commit 3cb0a03ea4, engine_tree_digest "clean at the pinned commit") and the preflight prod 8009 probe,
+  both of which belong to the window owner and not to this lane.

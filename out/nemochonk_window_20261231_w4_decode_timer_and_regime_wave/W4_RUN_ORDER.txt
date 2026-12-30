@@ -1,0 +1,96 @@
+W4 RUN ORDER, window 20261231-nemochonk_w4_decode_timer_and_regime_wave
+Prepared 2026-12-30 by the CPU-only harness lane. Source: journal/nemochonk_w4_window_plan_draft_20261230.md
+rev 2 sections 2.1, 2.2, 2.3, 3.1, 3.2, 3.3, plus the two Oracle corrections applied in this harness
+(decode row classification ptok-2 / ptok; per-(call, card) arithmetic gate with trunk_sum over all [nc-trunk]
+rows in the bucket). Nothing here was run. No boot, no GPU, no lock, no port contact by this lane.
+
+1. THE ONE BINARY
+  build 6  out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk
+           sha256 1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4, 4,744,096 B, commit 3cb0a03ea4
+  Every leg in this window runs it. boot_w4.sh refuses any other sha. No patch inside the window.
+
+2. THE ELEVEN BOOTS, IN ORDER, WITH THE FLAGS THAT DIFFER FROM w4_env.sh
+  w4_env.sh is the class-20 baseline: NC_CTX=262144 NC_HOST_TOTAL_GB=20 NC_MEMORY_MAX_GB=22
+  NC_EXTRA_ARGS='--host-experts-gb 22 --chunk 8192' NC_VRAM_RESERVE_GB=1.0 STRATA_NC_STREAM_STATS=1,
+  and STRATA_NC_STREAM_STATS_DECODE, STRATA_NC_MXFP4_FIXED_TRIP, STRATA_NC_DSA_PROBE all unset.
+
+  #  boot tag      class  invocation (the overrides are the only difference from w4_env.sh)
+  1  b0w4_ref      20     bash $EV/boot_w4.sh b0w4_ref 0 20.00
+  2  b1_timer_l2   20     bash $EV/boot_w4.sh b1_timer_l2 0 20.00 STRATA_NC_STREAM_STATS=2
+  3  b1b_timer_l3  20     bash $EV/boot_w4.sh b1b_timer_l3 0 20.00 STRATA_NC_STREAM_STATS=3
+  4  p120k_w4      22     bash $EV/boot_w4.sh p120k_w4 1 22.00 --host-total=22 --memmax=26 \
+                          --extra-args='--host-experts-gb 22 --chunk 8192 --nc-read-ring 6' \
+                          STRATA_NC_READ_THREADS=7 STRATA_NC_READ_DIRECT=1 STRATA_NC_READ_REPACK=1 \
+                          STRATA_NC_READ_PIPELINE=1
+  5  dec0_v6       20k    bash $EV/boot_w4.sh dec0_v6 0 20.00 --memmax=26 \
+                          --extra-args='--host-experts-gb 22 --chunk 1024 --lookup 3 --lookup-max-t 5' \
+                          STRATA_NC_STREAM_STATS=1 STRATA_NC_STREAM_STATS_DECODE=1
+  6  dec2_v2       20k    same as 5 with --lookup-max-t 1
+  7  dec4_v4       20k    same as 5 with --lookup-max-t 3
+  8  wm_ctl        20     bash $EV/boot_w4.sh wm_ctl 0 20.00 STRATA_NC_STREAM_STATS=2
+  9  wm_ft         20     bash $EV/boot_w4.sh wm_ft 0 20.00 STRATA_NC_STREAM_STATS=2 STRATA_NC_MXFP4_FIXED_TRIP=1
+  10 wm_ctl2       20     bash $EV/boot_w4.sh wm_ctl2 0 20.00 STRATA_NC_STREAM_STATS=2
+  11 reg_w4        R      bash $EV/boot_w4.sh reg_w4 0 20.00 --ctx=393216 --memmax=26
+                          then tools/nemochonk_benchmark_regime.py, section 5 below. No reset between cycles.
+  class 20k is level 1 by design (plan 2.1, 2.3 #5): the decode timer reads the level-1 accumulator and a level-2
+  leg would pay a per-pass stage drain and become incomparable to W3's 17.8374 / 8.86942 tok/s.
+  STRATA_NC_DSA_PROBE is unset on every boot; boot 3 records it as unset because it is a block index, not a switch.
+
+3. THE LEGS PER BOOT, IN ORDER (15 measured, 8 warm-up)
+  1  b0w4_ref     lw4_ref_8k_a (FIRST request, quoted)  lw4_ref_16k_a  lw4_ref_8k_b  lw4_ref_8k_c
+                  lw4_ref_8k_a is the only first-request leg in the window, quoted because W3's b0_ref did the
+                  same (lw3_ref_8k_a). lw4_ref_8k_b and lw4_ref_8k_c are the warmed pair that supplies the
+                  boot-internal spread. Position-paired bars: 8k_a vs 115.410, 8k_b vs 115.517, 16k_a vs 118.637.
+                  The 8k mean 115.463 is never used as a bar for a single leg.
+  2  b1_timer_l2  lw4_t_8k_warm (warm-up)  lw4_t_8k_L2  lw4_t_16k_L2
+  3  b1b_timer_l3 lw4_t_8k_L3_warm (warm-up)  lw4_t_8k_L3
+  4  p120k_w4     lw4_probe_120k          bar: 132.6 tok/s (136.682 minus 3 percent)
+  5  dec0_v6      lw4_dec_warm (warm-up)  lw4_dec_8k_1024 (1024 tg)  lw4_dec_80k_512 (512 tg)
+  6  dec2_v2      lw4_dec2_warm (warm-up)  lw4_dec2_8k_1024 (V=2)
+  7  dec4_v4      lw4_dec4_warm (warm-up)  lw4_dec4_8k_1024 (V=4)
+  8  wm_ctl       lw4_wm_ctl_warm (warm-up)  lw4_wm_ctl_8k
+  9  wm_ft        lw4_wm_ft_warm (warm-up)  lw4_wm_ft_8k         bar: >= 1.8x on the [nc-moe] stage timer
+  10 wm_ctl2      lw4_wm_ctl2_warm (warm-up)  lw4_wm_ctl2_8k
+  11 reg_w4       three cycles of the regime tool, no reset; not driven by run_boot_legs_w4.sh
+  A leg is run as: bash $EV/run_boot_legs_w4.sh <boot> <leg> <maxtime> [<leg> <maxtime> ...]
+  maxtime for an 8k probe leg is 900 s, 16k is 1200 s, the 80k decode leg 1800 s, the 120k probe 1800 s.
+
+4. WHAT EACH LEG GATE CHECKS (check_leg.sh, W4 form)
+  pre   the boot's own expected values (section 2 of W4_PREBOOT_TEMPLATE.txt), the binary sha against NC_BIN,
+        and that the leg tag belongs to that boot. A missing or mismatched arm is a REJECT before the request.
+  post  cached_tokens 0; on non-dec boots exactly one PREFILL and one TAIL [nc-stream] row; on dec* boots the
+        POSITION rule (PREFILL = first row, chunk_tokens > 6, req_tokens == ptok-2; TAIL = chunk_tokens == 2,
+        req_tokens == ptok; every later row DECODE) plus the [nc-decode] gate: at least one line, g=,
+        union_per_pass=, misses_per_pass_token=, cold_wait_ms= on every line, and the 1:1 pairing
+        (stream rows == decode lines + 1, every call_tokens equals its paired chunk_tokens, one TAIL line
+        flagged by position); on level 2/3 boots the arithmetic gate per (call, card) with trunk_sum over all
+        [nc-trunk] rows in the bucket; engine VmSwap 0; scratch-undersized and empty-slice refusals.
+  ptok is the summary prompt_tokens (8231 at 8k, 80038 at 80k, 120037 at 120k), never the [nc-stream] row.
+
+5. REG (boot 11), exact invocation, then the offline table
+  PID=$(tr -dc 0-9 < run/nemochonk-probe-8010.pid | head -c 12)
+  python3 tools/nemochonk_benchmark_regime.py \
+    --url http://127.0.0.1:8010 --engine-pid "$PID" \
+    --chunk-file out/window_binaries_20261227/nemochonk_regime_chunks.json \
+    --gguf /archive/Downloads/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf \
+    --cycles 3 --infill-tokens 120000 --max-tokens 2000 \
+    --temperature 0 --seed 1 --reasoning-effort none --stream \
+    --max-ctx 393216 --require-gates \
+    --elog run/nemochonk-probe-8010.log \
+    --out-dir out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/regime
+  Then: python3 $EV/build_legs_table_w4.py   (adds the regime's three cycles from regime/records.json)
+
+6. THE CLOCK
+  legs and boots 193.2 min (measured W3 units, plan 2.2); opening 15 min; closing 10 min: 218.2 of 300 min.
+  Planned REG start minute 118.2. REG must START by minute 190 (window_end minus 110 min) or it is NOT RUN and
+  the remaining time goes to the report. No boot starts within 10 min of window_end.
+  Drop order, fixed in advance: 1 wm trio, 2 dec4_v4, 3 p120k_w4. Never dropped: b0w4_ref, b1_timer_l2,
+  b1b_timer_l3, dec0_v6, dec2_v2, reg_w4.
+
+7. WHAT THIS DIRECTORY HOLDS
+  harness scripts and templates only. No W3 evidence record, no W3 boot log, no W3 CSV and no build binary is
+  copied here; the W3 directory stays the frozen W3 record. sha_proof/strata-nemochonk_build6 and
+  W4_BUILD_NOTES.txt were produced by the build lane and are kept untouched.
+  validate_w3_scripts.sh is present byte-identical and is the W3 REGRESSION CHECK, not a W4 check: its PASS/FAIL
+  lines describe W3 and no W4 leg is judged by it. The W4 structural check is selfcheck_w4_gates.sh, which runs
+  the re-keyed check_leg.sh pre mode over the 11 W4 boot tags with synthesized preboots.
