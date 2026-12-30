@@ -1,0 +1,16 @@
+PASS head deterministic: two passes over 24 x 64 hidden rows are byte identical
+PASS identical arms dPPL 0: dPPL +0 %
+PASS identical arms KL 0: max KL ab 0.000e+00, ba 0.000e+00
+PASS identical arms top-1 100 %: 24/24 agree
+PASS identical arms dlogit 0: max |dlogit| 0.000e+00
+PASS a real change shows a positive KL: row 3 KL 3.087598e-05, untouched rows max 0.000e+00
+PASS untouched rows keep top-1: rows 0..2 keep their argmax
+PASS NLL equals lse minus the target logit: max abs difference 0.000e+00
+PASS bits per byte: 2.998627765261 against 2.998627765261
+PASS bootstrap of an identical pair is zero: point 0.0, interval [0.0, 0.0]
+PASS a tie on the maximum counts as agreement: tie row agrees 1, strict agrees 1
+PASS Wilson interval of a perfect count is below 100 %: count 24570/24570: [99.984, 100.000] %
+PASS A2's 99.90 % top-1 bar needs 3838 perfect rows: 3838 perfect rows clear it, 2048 reach 99.813 %
+PASS a straddling interval is INCONCLUSIVE, not PASS: point 0.1, interval [0.05, 0.6], bar 0.5 -> INCONCLUSIVE
+PASS the floor widens a bar only when 3 x N0 exceeds it: dPPL bar 1.2 (3 x 0.4), KL bar 0.005 (unchanged)
+selftest: 15/15 checks pass

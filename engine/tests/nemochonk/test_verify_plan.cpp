@@ -8,6 +8,17 @@
 //   5. invariants over a sweep of requested / max_chunk / live_cap;
 //   6. the max_chunk boundary: a chunk below 1 saturates to 0 drafts instead of wrapping
 //      (INT_MIN - 1 is signed-overflow UB in int), and no combination leaves 0..ceiling.
+//   7. --decode-verify (nc_resolve_verify_drafts): absent means absent, a set value is the
+//      nc_max_verify_drafts result, and the flag widens the three engine sites instead of
+//      replacing them.
+//
+// The flag is bounded by BOTH the resolved chunk and the decode forward width: with
+// --chunk 1 --decode-chunk 6 the forward loop runs 6 rows but a chunk-1 verify cap would
+// still say 0, which is why the engine's three caps read nc_decode_verify_width, i.e.
+// max(max_chunk, decode forward width). The width is never below the resolved chunk, so a
+// verify window is never split across two chunks (each chunk restarts the GDP history at
+// row 0 and the rollback would then restore a state that never existed). Whether the loop
+// really runs as rows is a forward_tokens bound in nc_engine.cu: a leg, not a unit test.
 // =============================================================================
 
 #include "strata/nemochonk/nc_verify_plan.hpp"
@@ -61,6 +72,8 @@ void check_against_reference(int requested, int max_chunk, int live_cap) {
 
 int main() {
     using strata::nemochonk::nc_max_verify_drafts;
+    using strata::nemochonk::nc_resolve_verify_drafts;
+    using strata::nemochonk::nc_decode_verify_width;
     using strata::nemochonk::nc_max_verify_drafts_live;
     using strata::nemochonk::nc_max_verify_rows;
     using strata::nemochonk::nc_max_verify_drafts_tensorfold;
@@ -212,10 +225,122 @@ int main() {
         }
     }
 
+    // 7a. --decode-verify absent is exactly off. nc_resolve_verify_drafts must not widen anything at requested <= 0:
+    // a chunk of 2..5 would otherwise turn a lookup-disabled or max_ctx-clamped decode into a drafted one.
+    const int off_requests[] = {0, -1, INT_MIN};
+    const int off_chunks[] = {-8, -3, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 15, 16, 20, 256, 1024, 4096, 8192, INT_MAX};
+    for (const int requested : off_requests) {
+        for (const int chunk : off_chunks) {
+            const int got = nc_resolve_verify_drafts(requested, chunk);
+            if (got != 0) {
+                std::fprintf(stderr, "FAIL flag off: nc_resolve_verify_drafts(%d, %d) = %d, want 0\n", requested, chunk, got);
+                ++g_failures;
+            }
+        }
+    }
+
+    // 7b. A set value is the shared bound, never past it: 6 rows and the static_assert at :58 stay intact.
+    for (int requested = 1; requested <= nc_max_verify_drafts_live; ++requested) {
+        for (const int chunk : off_chunks) {
+            const int got = nc_resolve_verify_drafts(requested, chunk);
+            const int want = nc_max_verify_drafts(requested, chunk);
+            if (got != want) {
+                std::fprintf(stderr, "FAIL flag set: nc_resolve_verify_drafts(%d, %d) = %d, want %d\n",
+                             requested, chunk, got, want);
+                ++g_failures;
+            }
+            if (got > nc_max_verify_drafts_live || got > requested ||
+                got > std::max(0, chunk - 1) || got < 0) {
+                std::fprintf(stderr, "FAIL flag set bounds: nc_resolve_verify_drafts(%d, %d) = %d\n",
+                             requested, chunk, got);
+                ++g_failures;
+            }
+        }
+    }
+
+    // 7c. Widen, never replace, as the three nc_engine.cu sites compute it (step_mtp_impl). The chunk argument is the
+    // decode forward width, i.e. max(resolved chunk, --decode-chunk) once --decode-chunk is set.
+    // The width rule, first on its own: off is the chunk, set is never narrower than either side.
+    for (const int chunk : {-8, 0, 1, 2, 5, 6, 16, 1024, 8192, INT_MAX}) {
+        if (nc_decode_verify_width(0, chunk) != chunk) {
+            std::fprintf(stderr, "FAIL width off: nc_decode_verify_width(0, %d) != %d\n", chunk,
+                         nc_decode_verify_width(0, chunk));
+            ++g_failures;
+        }
+        for (const int dc : {1, 2, 3, 6, 7, 16, 8192}) {
+            const int got = nc_decode_verify_width(dc, chunk);
+            if (got < dc || got < chunk) {
+                std::fprintf(stderr, "FAIL width narrows: nc_decode_verify_width(%d, %d) = %d\n", dc, chunk, got);
+                ++g_failures;
+            }
+            if (got != std::max(dc, chunk)) {
+                std::fprintf(stderr, "FAIL width value: nc_decode_verify_width(%d, %d) = %d\n", dc, chunk, got);
+                ++g_failures;
+            }
+        }
+    }
+
+    for (const int chunk : {1, 2, 3, 4, 5, 6, 7, 8, 12, 15, 16, 20, 1024, 8192}) {
+        const int fwd = (chunk < 6) ? 6 : chunk;   // --decode-chunk 6 on a small prefill chunk
+        const int vchunk = nc_decode_verify_width(fwd, chunk);
+        for (const int lookup_max_t : {0, 1, 2, 3, 4, 5}) {
+            const int today_look_d = nc_max_verify_drafts(lookup_max_t, chunk);
+            // flag off: every one of the three sites is exactly today's expression.
+            {
+                const int dec_w = 0;
+                const int look_d = std::max(today_look_d, dec_w);
+                if (look_d != today_look_d) {
+                    std::fprintf(stderr, "FAIL flag off moves the lookup site: chunk %d lookup %d\n", chunk, lookup_max_t);
+                    ++g_failures;
+                }
+                for (int depth = 0; depth <= nc_max_verify_drafts_live; ++depth) {
+                    const int got = std::max(nc_max_verify_drafts(depth, chunk), std::min(dec_w, depth));
+                    const int want = nc_max_verify_drafts(depth, chunk);
+                    if (got != want) {
+                        std::fprintf(stderr, "FAIL flag off moves the depth site: chunk %d depth %d got %d want %d\n",
+                                     chunk, depth, got, want);
+                        ++g_failures;
+                    }
+                }
+            }
+            // flag set: widen only, and the raise never passes the max_ctx geometry clamp.
+            for (int requested = 1; requested <= nc_max_verify_drafts_live; ++requested) {
+                const int dec_w = nc_resolve_verify_drafts(requested, vchunk);
+                const int look_d = std::max(nc_max_verify_drafts(lookup_max_t, vchunk), dec_w);
+                if (look_d < nc_max_verify_drafts(lookup_max_t, vchunk)) {
+                    std::fprintf(stderr, "FAIL flag narrows the lookup site: chunk %d lookup %d request %d\n",
+                                 chunk, lookup_max_t, requested);
+                    ++g_failures;
+                }
+                for (int depth = 0; depth <= nc_max_verify_drafts_live; ++depth) {
+                    const int geom = depth;   // max_ctx - cur_pos_ - 1, already applied at the geometry site
+                    const int got = std::max(nc_max_verify_drafts(depth, vchunk), std::min(dec_w, geom));
+                    if (got > geom) {
+                        std::fprintf(stderr, "FAIL flag passes the geometry clamp: chunk %d depth %d geom %d got %d\n",
+                                     chunk, depth, geom, got);
+                        ++g_failures;
+                    }
+                    if (got < nc_max_verify_drafts(depth, vchunk)) {
+                        std::fprintf(stderr, "FAIL flag narrows the depth site: chunk %d depth %d\n", chunk, depth);
+                        ++g_failures;
+                    }
+                }
+            }
+        }
+        // 7c the step-A case, stated once: at chunk >= 6 the flag is inert because the window is already at its cap.
+        if (chunk >= 6) {
+            if (nc_max_verify_drafts(5, chunk) != nc_max_verify_drafts_live) {
+                std::fprintf(stderr, "FAIL chunk %d is below the live cap, so --decode-verify is not inert there\n", chunk);
+                ++g_failures;
+            }
+        }
+    }
+
     if (g_failures != 0) {
         std::fprintf(stderr, "FAIL: test_verify_plan (%d failed checks)\n", g_failures);
         return 1;
     }
-    std::printf("PASS: test_verify_plan (16-row ceiling, 5 live drafts, 11 legacy cases, staging/final caps, invariants, max_chunk saturating boundary)\n");
+    std::printf("PASS: test_verify_plan (16-row ceiling, 5 live drafts, 11 legacy cases, staging/final caps, "
+                "invariants, max_chunk saturating boundary, --decode-verify off/set/widen-not-replace)\n");
     return 0;
 }

@@ -99,4 +99,20 @@ inline int nc_max_verify_drafts(int requested, int max_chunk, int live_cap = nc_
     return std::max(0, std::min({requested, chunk_drafts, live_cap, nc_max_verify_rows - 1}));
 }
 
+// --decode-verify N, the operator's request turned into a draft width the buffers can hold. requested <= 0 means the
+// flag is absent and MUST return 0: nc_max_verify_drafts(0, c) is 0, but nc_max_verify_drafts_live at requested 0 would
+// have been 1..4 for chunk 2..5 and would have widened a default-off flag on its own.
+inline int nc_resolve_verify_drafts(int requested, int max_chunk, int live_cap = nc_max_verify_drafts_live) {
+    if (requested <= 0) return 0;
+    return nc_max_verify_drafts(requested, max_chunk, live_cap);
+}
+
+// Width a decode verify pass runs at: forward_tokens' chunk loop bound inside one verify window, and the chunk argument
+// the three verify caps use. It is the wider of the resolved chunk and --decode-chunk, so it can never be narrower than
+// the window the caps allow: a 6-row window split across two chunks restarts the GDP history at row 0 and the rollback
+// then restores a state that never existed. decode_chunk <= 0 is the prefill chunk, i.e. today's bound.
+inline int nc_decode_verify_width(int decode_chunk, int max_chunk) {
+    return decode_chunk > 0 ? std::max(decode_chunk, max_chunk) : max_chunk;
+}
+
 } // namespace strata::nemochonk

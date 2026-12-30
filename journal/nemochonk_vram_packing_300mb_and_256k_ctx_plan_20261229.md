@@ -6,6 +6,14 @@ docs-only and changes no engine file.
 Every number is measured (source named), a code fact (file:line), or arithmetic labelled EST.
 Rev 5 corrects the sixth Oracle review: the staircase DIRECTION and step size in 1.2, the card2 remainder miss in
 1.2, the default-reserve figure in the headline, R7's causality (dense weights), and two stale numbers.
+Wording fix after the W2 review (nemochonk_w2_analysis_and_next_wave_plan_20261229.md:2.6): the exactness claim
+in 4.3 and the quality sentence in the headline are split into re-siting (exact) and residency increase (a
+rounding change needing rule-72 sign-off), and 4.3 now says which rung does which.
+Second wording round (Oracle): the carrier column of 2.2 was shifted one carrier step and is now anchored on the
+MEASURED S=8192 = 4312 and S=16384 = 4004 (window_summary.txt section 7, reserve 1.0), so S=16384 costs 308
+experts TOTAL, not 616; P6 is re-derived to 4368 and its 4060 figure withdrawn as a pre-W2 extrapolation. The
+bit-identical comment is cited at :2485-2487 and promotion at :598-601 / :4054-4090. Class 1 now says a VRAM or
+peer slot, filled directly or by promotion through the pinned host ring. P3 no longer claims f1 is closed.
 
 0. HEADLINE
 
@@ -30,8 +38,10 @@ Rev 5 corrects the sixth Oracle review: the staircase DIRECTION and step size in
 
   Predicted gain from packing, stated before it is measured: +364 experts total (+8.4% of 4312) at a 300 MiB
   gate, +406 at a 256 MiB gate (2.2). That is LOW single-digit percent of prefill wall at 120k, not a 400 tok/s
-  lever. Its real payoff is decode residency (4.2) and it costs nothing in quality because residency changes no
-  arithmetic (4.3).
+  lever. Its real payoff is decode residency (4.2). It is NOT quality-neutral as a whole: re-siting an expert
+  that already runs on a card is exact, but every rung below the current 1.0 GiB reserve also converts host-pool
+  experts into card experts, which changes their accumulation order and needs rule-72 operator sign-off (4.3).
+  The 384 rung admits 322 such experts, the 300 rung 364.
 
   THE ONE FACT THAT GOVERNS EVERY LADDER BELOW: free VRAM rises with the RESERVE, one 44.625 MiB step per slot-set
   released (1.2), so a boot that shows ~300 MiB free is one whose reserve is ~0.35-0.39 - and a gate above 300
@@ -123,7 +133,8 @@ Rev 5 corrects the sixth Oracle review: the staircase DIRECTION and step size in
   Gate 512, measured 316/352 (b5b_reserve04_gate_failure.txt:3; b5b_reserve04_boot.log:1-2). That is
   arithmetic, not bad luck: on the measured 1.2 staircase reserve 0.4 lands at 177 slots and 316..353 MiB of free
   VRAM on card2, so 0.4 cannot clear a 512 gate on any branch of the drift band. Reading 2.2 backwards, a 512 gate
-  needs reserve >= 0.53 and a 300 MiB reading needs reserve ~0.40 - and that same value FAILS both a 512 and a
+  needs reserve > 0.60 (0.61, the 2.2 row that clears 512 on its low branch of 539; the 0.53 row's low branch is
+  450, below 512) and a 300 MiB reading needs reserve ~0.40 - and that same value FAILS both a 512 and a
   384 gate (316..353 < 384).
   b5b also shows the wave behaved: the launcher killed the engine itself
   (start_dflash2_probe_window_20261227.sh:279-283), exit 1 at 52 s, no leg ran - and the engine log was LOST,
@@ -165,30 +176,46 @@ Rev 5 corrects the sixth Oracle review: the staircase DIRECTION and step size in
   The carrier comes out of the POOL, not the headroom: it is allocated before :6453 and the gate is evaluated
   after the pool, so S costs experts and leaves headroom where it was (design journal :512-527, code
   :5771-5782). Correct: the S rows below differ from S=0 only in experts.
+  MEASURED against the MiB estimate, at reserve 1.0, ctx 262144, chunk 8192 (window_summary.txt section 7): the
+  S=8192 carrier (498.9 MiB, 11.18 slot-sets) cost NO experts - against the 157/card this table expects - and the
+  S=16384 carrier (997.8 MiB, 22.36 slot-sets) cost 154/card, i.e. 11 slot-sets, against the 308/card expected.
+  Both measurements fall short of the slot-set arithmetic, the S=16384 one by half. Recorded as measured, not
+  explained. Consequence for the table: the S=16384 cost used below is the MEASURED 11 slot-sets per card, not
+  the 22 the MiB arithmetic predicts, and it is applied unchanged at every reserve as an EST.
   Refusal at these reserves does NOT trigger. Free before the pool is ~8343 MiB on card2 (1.2), so at reserve 0.40
   free-after-carrier with S=16384 is 8343 - 998 = 7345 MiB against a 410 MiB reserve (nc_engine.cu:5775-5781).
   Reaching that refusal needs S of about 125,000 tokens, so it is unreachable here and the separability of the two
   failure messages (5, P6) stays a code-reading exercise, not a boot to run.
 
-2.2 The table, ctx 262144, chunk 8192 (staircase from 1.2; anchors MEASURED, rest EST)
+2.2 The table, ctx 262144, chunk 8192 (free-VRAM staircase from 1.2; S=0 anchors MEASURED, carrier row
+  MEASURED only at 1.00, the rest EST)
   Columns: slots per MoE layer on card2/card3, free VRAM as low..high over the 37 MiB boot drift, and total
-  resident experts. The carrier costs 11 slot-sets per card at S=8192 (154 experts) and 22 at S=16384 (308).
+  resident experts. Carrier cost is MEASURED at reserve 1.0 and only there (window_summary.txt section 7):
+  S=8192 costs 0 experts (498.9 MiB carrier absorbed with no residency loss in that boot), S=16384 costs 308
+  total, i.e. 154 per card = 11 slot-sets per card. The S=8192 column below is therefore S=0 repeated, and the
+  S=16384 column is derived at 11 slot-sets per card and EXTRAPOLATED down the reserve ladder (marked EST).
   reserve  slots2 slots3  free2      free3      exp S=0  exp S=8192  exp S=16384
-  1.00       164    144    896..933   932..968    4312 *     4004        3696      <- * BOTH ANCHORS MEASURED
-  0.61       172    153    539..576   530..566    4550       4242        3934
-  0.60       173    153    494..531   530..566    4564       4256        3948
-  0.53       174    154    450..487   486..522    4592       4284        3976
-  0.50       175    155    405..442   441..477    4620       4312        4004
-  0.48       175    156    405..442   397..432    4634       4326        4018
-  0.44       176    156    361..397   397..432    4648       4340        4032
-  0.43       177    157    316..353   352..388    4676       4368        4060
-  0.40       177    157    316..353   352..388    4676 *     4368        4060      <- * headroom MEASURED (b5b)
-  0.39       178    158    271..308   307..343    4704       4396        4088
-  0.35       178    159    271..308   263..299    4718       4410        4102
-  0.30       180    160    182..219   218..254    4760       4452        4144
-  The model reproduces both measured anchors exactly: 933/968 at 1.0, and 315.9/350.9 at 0.4 against 316/352
-  measured. The 0.40 row's slot count (177/157) is INFERRED because b5b's engine log was lost (1.4); the
+  1.00       164    144    896..933   932..968    4312 *     4312 *      4004 *   <- * all MEASURED (W2 s.7)
+  0.61       172    153    539..576   530..566    4550       4550        4242
+  0.60       173    153    494..531   530..566    4564       4564        4256
+  0.53       174    154    450..487   486..522    4592       4592        4284
+  0.50       175    155    405..442   441..477    4620       4620        4312
+  0.48       175    156    405..442   397..432    4634       4634        4326
+  0.44       176    156    361..397   397..432    4648       4648        4340
+  0.43       177    157    316..353   352..388    4676       4676        4368
+  0.40       177    157    316..353   352..388    4676 *     4676        4368     <- * S=0 headroom MEASURED b5b
+  0.39       178    158    271..308   307..343    4704       4704        4396
+  0.35       178    159    271..308   263..299    4718       4718        4410
+  0.30       180    160    182..219   218..254    4760       4760        4452
+  The model reproduces both measured free-VRAM anchors: 933/968 at 1.0, and a fit of 316.0/352.0 at 0.4 against
+  316/352 measured. The 0.40 row's slot count (177/157) is INFERRED because b5b's engine log was lost (1.4); the
   adjacent rows bracket it, so the expert total there is +-14.
+  WHICH CARRIER FIGURES ARE MEASURED: only the 1.00 row. The earlier revision of this table was a pre-W2
+  extrapolation: it charged S=8192 the S=16384 cost and S=16384 twice that (616 experts total), and it printed
+  S=8192 = 4004 against a MEASURED 4312. Those three columns are corrected here and the superseded figures (4004
+  at S=8192, 3696 at S=16384 on row 1.00) are withdrawn. Every S column below the 1.00 row is EXTRAPOLATED from
+  the one measured cost above - the carrier comes out of the pool, so its expert cost is reserve-dependent, and
+  a chunk-8192 boot at reserve 0.40 has never run with a carrier.
   Read the STAIRCASE, not a slope. Residency is flat between these reserves and steps at the boundaries:
     1.00 -> 164 slots, 0.95 -> 165, 0.91 -> 166, 0.86 -> 167, 0.82 -> 168, 0.78 -> 169, 0.73 -> 170,
     0.69 -> 171, 0.65 -> 172, 0.60 -> 173, 0.56 -> 174, 0.52 -> 175, 0.47 -> 176, 0.43 -> 177,
@@ -205,10 +232,12 @@ Rev 5 corrects the sixth Oracle review: the staircase DIRECTION and step size in
 2.3 What fits, in words
   At the 0.40 reserve, ctx 262144, chunk 8192, S=0: 177 slots on card2 + 157 on card3 = 4676 of 14336 experts
   (32.6%). Slots ARE experts per MoE layer, so that is 177 per layer on card2 and 157 on card3, against 512 for
-  full residency. With the legal S=8192 carrier: 4368 (30.5%); with S=16384: 4060 (28.3%); at chunk 4096 with
-  S=4096: ~4510 (31.4%, EST from 2.1's 6-slot-set cost). No configuration in this window makes the model
-  resident: the host arena (--host-experts-gb 22, "host-only 3549/10024 resident (11.05 GiB)",
-  b9_120k_engine.log:8) stays the backbone and --host-total-gb 20 the binding host constraint, both untouched.
+  full residency. With the legal S=8192 carrier: 4676 by the MEASURED cost (no loss at reserve 1.0) and 4368
+  EST by the extrapolation, so the honest range is 4368..4676 (30.5-32.6%); with S=16384: 4060 EST, or 4368 if
+  the measured 11-slot-set cost holds down the ladder. At chunk 4096 with S=4096: ~4510 (31.4%, EST from 2.1's
+  6-slot-set cost). No configuration in this window makes the model resident: the host arena
+  (--host-experts-gb 22, "host-only 3549/10024 resident (11.05 GiB)", b9_120k_engine.log:8) stays the backbone
+  and --host-total-gb 20 the binding host constraint, both untouched.
 
 3. LOWERING THE 512 MiB GATE SAFELY - OPERATOR SIGN-OFF REQUIRED
 
@@ -258,7 +287,8 @@ Rev 5 corrects the sixth Oracle review: the staircase DIRECTION and step size in
   exactly as it killed b5b. Rev 1 asserted such a boot would pass; it would not, and that claim is withdrawn.
   Consequence for the operator: if the goal is 300 MiB free, the gate must be 300 and stages 1-4 are the evidence
   that gets there. If the goal is instead the EXPERT GAIN, stage 3 already delivers 4634 of stage 5's 4676
-  (99.1%) with ~89 MiB more free VRAM (405 vs 316 low branch) and no need to close f1 or f6 - the Q1 recommendation.
+  (99.1%) with ~89 MiB more free VRAM (405 vs 316 low branch), no need to identify f6, and f1 measured on the
+  way (its first-chunk sampler is the f1 method) - the Q1 recommendation.
   Prior art and its limits: engine/include/strata/core/low_vram_rules.hpp:44-51 records 384 -> 192 MiB as a
   Windows WDDM late-allocation reserve, with "below ~256 MiB a later allocation pages GPU memory" observed on an
   8 GB laptop. That is a Windows discrete-GPU finding, NOT a gfx906 Linux measurement, and must not be quoted as
@@ -285,8 +315,9 @@ Rev 5 corrects the sixth Oracle review: the staircase DIRECTION and step size in
   gate, the staircase says yes on both cards at chunk 8192 with S=0 or the legal S=8192, and at chunk 4096 with
   S=4096. Whether it is reachable in PRACTICE is what f1 and f6 decide; until then 300 MiB free is a projection.
   What it does not give: a large prefill gain (+364 experts, +8.4% over the 1.0 reference), a resident model, or
-  any relief on the host budget. S and packing compete - at stage 5 the S=16384 carrier costs 308 experts per
-  card (2.2), so the tightest reserve and the widest carrier should not be stacked without a leg between them.
+  any relief on the host budget. S and packing compete - at reserve 1.0 the S=16384 carrier costs 308 experts
+  TOTAL, 154 per card (2.2, MEASURED), so the tightest reserve and the widest carrier should not be stacked
+  without a leg between them.
   And the step from stage 4 to stage 5 buys 28 experts out of 4676 (0.6%) for ~44 MiB less free VRAM - on these
   numbers the 300 label is a label, not a performance step.
 
@@ -306,24 +337,71 @@ Rev 5 corrects the sixth Oracle review: the staircase DIRECTION and step size in
   would put a chunk-2048 boot near 6300, but that figure is ESTIMATED and unmeasured; it is listed as leg P7 in
   section 5 precisely so it stops being an estimate. If it holds, a config-only chunk change is worth about +46%
   residency over the 4312 of the best prefill config, with headroom unchanged (2.2: headroom depends on the
-  reserve, not the chunk). Packing to 300 MiB free adds +8.8% on top of whichever chunk is chosen.
+  reserve, not the chunk). Packing to 300 MiB free adds +8.4% (+364 experts of 4312) on top of whichever chunk
+  is chosen.
   Why that should move decode: at 28 MoE layers and top-10, a 10% miss costs 28 x 3.19 MiB = 89 MiB of reads per
   token, and 8.66 tok/s is 115 ms/token. Hit% therefore enters decode nearly linearly through reads - EST, not
   measured, because no leg has ever measured tg over more than 16 tokens at two residencies. That measurement
   is the first thing a decode leg should do.
-  30 tok/s is 3.5x the measured 8.66. Packing plus a decode-shaped chunk gives, EST, about 1.6x (1.088 x 1.46,
-  the two factors of this section multiplied), and no more. They do not reach
+  30 tok/s is 3.5x the measured 8.66. Packing plus a decode-shaped chunk gives, EST, about 1.6x (1.084 x 1.46 =
+  1.58, the two factors of this section multiplied), and no more. They do not reach
   30 from there: the remainder must come from the compute track (ranks 2-5, ~32-47 s/chunk EST) and from MTP,
   which is off in every measured leg (mtp=0.0% in every boot line). The 30 tok/s target should not be planned
   against the packing work - but packing is a prerequisite, not an alternative, because nothing else raises
   hit% at all.
 
-4.3 Quality
-  None of this changes arithmetic. Residency decides only which copy of an expert byte range is read - the VRAM
-  pool, the host arena or the cold stage - and all three are filled from the same GGUF slices
-  (nc_engine.cu:2510-2600 places and reads them; promotion is a pinned ring copy of the same bytes,
-  :6022-6032). No kernel, no dtype, no accumulation order changes. That is exact, not "within rounding", and it
-  is why this work does not touch the operator's exact-math rule at all.
+4.3 Quality - two classes, and only one of them is exact
+  CLASS 1, re-siting an expert that the GPU already computes: exact. The changed thing is which copy of the
+  byte range the same GPU kernel reads - a VRAM slot or a peer card's slot, filled directly or by promotion
+  through the pinned host ring - and every one of those copies comes from the same GGUF slices
+  (nc_engine.cu:2510-2600 places and reads them). A streamed expert and a resident one are bit identical
+  (nc_engine.cu:2485-2487, the code's own comment; STATIC reading, not measured). Promotion is not a new copy of
+  the bytes in a different format: the pinned host ring is declared at nc_engine.cu:598-601, filled through
+  read_expert_blob and copied to the VRAM slot at :4054-4090, and allocated at :6049-6051. For this class there
+  is no kernel change, no dtype change and no accumulation order change, so the result is exact, not "within
+  rounding". The cold-stage path is NOT in this class and is not part of the packing change: it is a separate
+  dispatch and this document makes no reduction-order claim about it.
+  CLASS 2, converting a host-pool expert into a VRAM-resident one: NOT exact. That expert stops being computed
+  by the CPU and starts being computed by the card, and the two do not reduce in the same order. The CPU path
+  applies the block scale AFTER the four partial products and reduces with an hsum256 tree; the GPU path folds
+  the scale into each weight first and reduces with a shfl butterfly plus atomicAdd into latent_accum
+  (journal/nemochonk_cpu_expert_path_design_20261229.md:4.2, and :480 for the W2 atomicAdd case). Each converted
+  expert therefore changes its summation order. That is a rounding change, and it is the rule-72
+  operator-sign-off route: a warm temp-0 reply sha may legitimately move against the control, and the honest
+  gate is logits/KL plus ordered top-k on the 120k prompt. A token sha is not available even for the unmodified
+  control (journal/nemochonk_w2_analysis_and_next_wave_plan_20261229.md:2.7).
+  WHICH RUNG DOES WHICH, ctx 262144, chunk 8192, S=0, expert totals from 2.2. The base is P0's 4312; every rung
+  below P0 adds slots, and the experts it adds are exactly the ones that leave the CPU pool. So every rung below
+  P0 does BOTH classes at once, and no rung in this list is a pure class-1 change:
+    P0  reserve 1.00, 4312 experts - the measured reference (b5a/b9). This is the rung the comparison starts at.
+    P1  reserve 0.61, 4550 (+238)  class 1 on the already-resident set, class 2 on the 238 added
+    P2  reserve 0.53, 4592 (+280)  same split
+    P3  reserve 0.48, 4634 (+322)  same split; THIS IS THE 384 rung (gate 384) and the Q1 recommendation -
+        99.1% of P5's residency for ~89 MiB more free VRAM. What it does NOT need is f6 identified first: f6 is
+        a 300-900 MiB card3 residue that would swamp a 300 MiB gate, not a 384 MiB one. f1 is a different
+        matter - the rocBLAS workspace peak is NOT MEASURED today (3.1), and no reserve below 512 is safe from
+        it, so P3 measures f1 on its own first chunk with the 0.2 s sampler before its gate is read as cleared.
+        P3 is the cheapest rung that buys almost all of the residency, but it is still a class-2 rounding change.
+    P4  reserve 0.44, 4648 (+336)  same split
+    P5  reserve 0.40, 4676 (+364)  same split; THIS IS THE 300 rung (gate 300), the operator's stated number,
+        and the largest class-2 move in the list. Only after f1 and f6.
+    P6  reserve 0.40, 4676 -> 4368 at S=16384 if the measured cost holds down the ladder: the carrier cost at
+        reserve 1.0 is 308 experts TOTAL, 154 per card, 11 slot-sets per card (2.2, measured in
+        window_summary.txt section 7), NOT the 616 total this document extrapolated before W2. 4368 is an EST
+        because no chunk-8192 boot at reserve 0.40 has ever run with a carrier present; the pre-W2 4060 figure
+        is withdrawn as a pre-W2 extrapolation that charged 22 slot-sets per card and is superseded. Class 2
+        again, in the opposite direction - the carrier pushes experts back onto the host pool. The carrier bytes
+        themselves are not arithmetic.
+    P7  reserve 0.40, chunk 2048. Its residency is not predicted here (4.2): the pool moves with the chunk, and
+        adding this document's own +406 ctx-262144 adjustment (b4 -> b5a) to the ctx-393216 chunk-2048 boot of
+        5894 puts a chunk-2048 boot near 6300 - EST, against P0's 4312 that is roughly 2000 converted experts.
+        Listed as a leg so the number stops being an estimate.
+    P8  reserve 0.35, 4718 (+406)  same split as P1-P5; needs f1 and f6 first.
+  The summary, stated once: the packing does NOT leave the operator's exact-math rule alone. Re-siting is exact;
+  raising residency is not, because it converts host-pool experts into card experts and changes their summation
+  order. P3 is the 384 MiB rung: it lowers the reserve from P0's 1024 MiB to 384 and admits 322 experts. P5 is
+  the 300 MiB rung: reserve 300, 364 experts. Both need rule-72 sign-off and the logits/top-k quality gate before
+  their tok/s and hit% figures are read as final.
 
 5. CONFIG-ONLY BOOT LIST FOR A FUTURE WINDOW (regime unchanged)
 
@@ -336,10 +414,12 @@ Rev 5 corrects the sixth Oracle review: the staircase DIRECTION and step size in
   P0   1.000    512   8192     0      896 / 933        same-day reference, pairs with b5a/b9
   P1   0.610    512   8192     0      539 / 576        second reserve point; tests the 37 MiB drift (1.2)
   P2   0.530    448   8192     0      450 / 487        first move under the standing 512
-  P3   0.480    384   8192     0      405 / 442        the 384 rung; 4634 experts (99.1% of P5)
+  P3   0.480    384   8192     0      405 / 442        the 384 rung; 4634 experts (99.1% of P5); its
+                                                       first-chunk sampler is the f1 measurement
   P4   0.440    336   8192     0      360 / 397        one rung below
   P5   0.400    300   8192     0      316 / 353        the operator's 300 MiB gate; ONLY after f1 and f6
-  P6   0.400    300   8192     16384  316 / 353        legal 2-sub-chunk carrier; costs 308 experts/card
+  P6   0.400    300   8192     16384  316 / 353        legal 2-sub-chunk carrier; costs 308 experts TOTAL
+                                                       (154/card) measured at reserve 1.0; EST at 0.40
   P7   0.400    300   2048     0      n/a              decode-shaped chunk; measures 4.2's +46% claim
   P8   0.350    256   8192     0      271 / 308        next residency step; needs f1 and f6
   Common to every leg: NC_CTX=262144, NC_PROMOTE=3, NC_HOST_TOTAL_GB=20, NC_EXTRA_ARGS='--host-experts-gb 22
@@ -395,7 +475,8 @@ Rev 5 corrects the sixth Oracle review: the staircase DIRECTION and step size in
   Q1  Is 300 MiB free a TARGET or a GATE? Effectively the same request: free VRAM rises with the reserve and the
       launcher rejects a boot below its gate, so a 300 MiB reading implies a gate at or under 300 (2.2, 3.2).
       Recommendation: stage 3, not stage 5 - gate 384, reserve 0.48, 405..442 MiB free, 4634 experts, which is
-      99.1% of stage 5's 4676 with ~89 MiB more free VRAM and no need to close f1 or f6 first. Take stage 5 only if
+      99.1% of stage 5's 4676 with ~89 MiB more free VRAM, no need to identify f6, and f1 measured in the same
+      window before this gate is read as cleared. Take stage 5 only if
       the operator wants the 300 label, and then f1 and f6 must close first.
 
   Q2  Does the 384 MiB Windows-WDDM late-allocation floor (low_vram_rules.hpp:44-51) transfer to gfx906 Linux

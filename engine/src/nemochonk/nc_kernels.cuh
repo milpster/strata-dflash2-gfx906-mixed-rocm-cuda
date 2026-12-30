@@ -177,6 +177,13 @@ void nc_kquant_linear_f32(cublasHandle_t handle,
                           __nv_bfloat16* deq_scratch, uint8_t* act_scratch,
                           cudaStream_t stream, size_t scratch_elems = 0);
 
+// The FP16 prompt GEMM arm (STRATA_NC_F16_PROMPT_GEMM: 1 = D-a f16 operands and f16 C, 2 = D-b2 f16 operands and f32 C,
+// FP32 accumulate, bf16 out). The variant is an argument so the unit test drives both in one process; the engine paths
+// read the env once. Returns false, having written nothing, when the arm declined (off, M <= 6, or undersized scratch).
+bool nc_kquant_linear_f16_prompt_arm(cublasHandle_t handle, const __nv_bfloat16* A, const NcLinearWeight& W,
+                                     __nv_bfloat16* C, int M, int variant, __nv_bfloat16* deq_scratch,
+                                     cudaStream_t stream, size_t scratch_elems = 0);
+
 // ---- GDP (Gated Delta Product, num_householder=3, conv_k=4, mamba2 output gate) ----
 void nc_gdp_conv1d_silu(const __nv_bfloat16* in, __nv_bfloat16* out,
                         __nv_bfloat16* conv_state, const __nv_bfloat16* conv_w,
@@ -251,12 +258,32 @@ void nc_kv_cache_append(const __nv_bfloat16* k, const __nv_bfloat16* v,
 void nc_idx_k_cache_append(const __nv_bfloat16* k_idx, __nv_bfloat16* idx_k_cache,
                            int pos_start, int T, int idx_dim, cudaStream_t stream);
 
+// Which scorer nc_dsa_indexer_topk actually launched; filled into scores_kernel_out when the caller asks.
+enum NcDsaScoresKernel { NC_DSA_SCORES_VEC = 0, NC_DSA_SCORES_TILE = 1, NC_DSA_SCORES_TC = 2 };
+
 void nc_dsa_indexer_topk(const __nv_bfloat16* q_idx, const __nv_bfloat16* w_idx,
                          const __nv_bfloat16* idx_k_cache,
                          float* score_scratch, int32_t* topk_out,
                          int pos_start, int T, int idx_heads, int idx_dim, int topk,
                          cudaStream_t stream, uint32_t* topk_scratch = nullptr,
-                         bool use_tc = false, bool scores_only = false);  // nc-fastmtp: scores_only leaves the selection to the caller
+                         bool use_tc = false, bool scores_only = false,  // nc-fastmtp: scores_only leaves the selection to the caller
+                         // force_tile is the parity test's handle on STRATA_NC_DSA_TILE, which is a static const read
+                         // once per process: the engine never passes it, so the env stays the only runtime switch.
+                         bool force_tile = false,
+                         // scores_kernel_out tells the caller which scorer actually ran (see NcDsaScoresKernel), so a
+                         // parity test can assert the two calls took DIFFERENT paths instead of comparing vec to vec.
+                         int* scores_kernel_out = nullptr);
+
+// Which attention kernel nc_mqa_attention actually launched; filled into mqa_kernel_out when the caller asks, so a
+// parity test can assert the two calls took DIFFERENT paths. Without it a double-buffer test whose shape falls through
+// the dispatch compares one kernel against itself and passes.
+enum NcMqaKernel {
+    NC_MQA_TILED_TC   = 0,
+    NC_MQA_MQA16      = 1,
+    NC_MQA_MQA16_DB   = 2,   // D3(a), double buffer
+    NC_MQA_MQA16_DB_IDX = 3, // D3(a)+(b), double buffer with the index row in LDS
+    NC_MQA_SPLIT      = 4
+};
 
 void nc_mqa_attention(const __nv_bfloat16* q,
                       const void* k_cache, const void* v_cache,
@@ -267,7 +294,12 @@ void nc_mqa_attention(const __nv_bfloat16* q,
                       cudaStream_t stream,
                       uint8_t* out_act_q8 = nullptr,
                       NcKvType kv_type = NcKvType::BF16,
-                      bool use_tc = false);
+                      bool use_tc = false,
+                      // force_db is the D3 parity test's handle on STRATA_NC_DSA_MQA_DB, which is a static const read
+                      // once per process: the engine never passes it, so the env stays the only runtime switch.
+                      bool force_db = false,
+                      // mqa_kernel_out reports the kernel that ran (see NcMqaKernel). The engine never passes it.
+                      int* mqa_kernel_out = nullptr);
 
 // ---- Latent Shortcut MoE Router & Native CUDA MXFP4 / K-Quant / Strata S_K Routed Experts ----
 void nc_moe_router_topk(const float* router_logits, const float* router_biases,
@@ -286,7 +318,7 @@ void nc_mxfp4_experts_gpu_batched(
     __nv_bfloat16* inter_scratch,
     float* latent_accum,
     int n_tasks, int latent_dim, int inter_dim, float clamp_scale,
-    cudaStream_t stream);
+    cudaStream_t stream, float* partials = nullptr);
 
 struct GpuExpertGroup {
     const uint8_t* w1_packed;
@@ -297,12 +329,18 @@ struct GpuExpertGroup {
     int32_t count;        // 1..8 tokens in this group
 };
 
+// fixed_trip: run the fixed-trip token loop with a store mask instead of the predicated loop (wider-MXFP4 step
+// 1). Resolved once per forward by the engine (STRATA_NC_MXFP4_FIXED_TRIP), never read per launch; default false
+// keeps the released kernel.
+bool nc_mxfp4_fixed_trip_from_env();
+
 void nc_mxfp4_w1_act_grouped(
     const __nv_bfloat16* latent_in,
     const GpuExpertGroup* d_groups, int n_groups,
     const int32_t* d_group_tok_ids,
     __nv_bfloat16* inter_out,
-    int latent_dim, int inter_dim, float clamp_scale, cudaStream_t stream);
+    int latent_dim, int inter_dim, float clamp_scale, cudaStream_t stream,
+    bool fixed_trip = false);
 
 void nc_mxfp4_experts_gpu_grouped(
     const __nv_bfloat16* latent_in,
@@ -312,7 +350,13 @@ void nc_mxfp4_experts_gpu_grouped(
     __nv_bfloat16* inter_scratch,
     float* latent_accum,
     int latent_dim, int inter_dim, float clamp_scale,
-    cudaStream_t stream, bool use_tc = false);
+    cudaStream_t stream, bool use_tc = false, float* partials = nullptr, bool fixed_trip = false);
+
+// Deterministic latent reduction (STRATA_NC_MOE_PARTIALS): the accum kernels store each routed contribution at its
+// own task row of partials instead of atomicAdd-ing it, and this gathers the K rows of a token in ascending k.
+// partials is (Tmax * K) rows of latent_dim floats; task_of_pair[t * K + k] is the task row of that pair, or -1.
+void nc_moe_gather_partials(const float* d_partials, const int32_t* d_task_of_pair,
+                            int T, int K, int L, float* d_out, cudaStream_t stream);
 
 void nc_kquant_experts_gpu_batched(
     NcQuantType w1_qt, NcQuantType w2_qt,

@@ -1,0 +1,43 @@
+PREBOOT TEMPLATE, W3 window 20261230_w3_prefill_measured_wave
+BINARY IDENTITY SUPERSEDED: the W3 window binary is build 4, sha
+9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4 (2026-12-30 01:51), not the earlier builds.
+One file per boot, written by run_boot.sh as <boot>_preboot.txt. This file is the template only.
+Every field below is produced from the live environment at boot time; nothing here is copied by hand.
+
+boot_tag=
+bin=
+bin_sha256=<sha256sum of the exact path booted; W3 window binary is 9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4 (build 4, FINAL)>
+bin_commit=<recorded HEAD at build time, NC_BIN_COMMIT; W3 recorded 84d8e9b0f7531bdf529bbf56ff4fd1b922c52be9>
+memavailable_before_mib=<launcher refuses under NC_MEMAVAIL_MIN_MIB=16384>
+card2_before_mib=<10 expected at rest; above 1024 the launcher refuses>
+card3_before_mib=<10 expected at rest>
+card2_kernel_lines_before=<W2 measured 105 at open; any change DURING the window stops it, the baseline is this line>
+gpu_reset_begin_before=<0>
+queues_reset_before=<0>
+nc_ctx=<262144 for classes 20 and 22, 393216 for the regime boot only>
+nc_chunk=<unused when NC_PROBE=0>
+nc_promote=3
+nc_vram_reserve_gb=1.0
+nc_host_total_gb=<20 for the core class, 22 for the read-ring boot>
+nc_extra_args=--host-experts-gb 22 --chunk <chunk for this boot>  [--nc-read-ring 6 on the ring boot]
+nc_memory=22/22/0
+nc_superchunk=<0 on every W3 boot; the super-chunk is not part of this wave>
+nc_probe=0
+nc_memavail_min_mib=16384
+nc_abort_floor_mib=2048
+nc_vram_headroom_min_mib=512
+strata_nc_stream_stats=<0..3; level 1 on every tok/s leg, 2 and 3 on the timer boot only>
+strata_nc_moe_probe=<block index, timer boot level-3 leg only>
+strata_nc_stream_stats_decode=<1 on the decode boot; the binary at W3 does NOT carry this name, so Q6 is NOT MEASURED>
+strata_nc_read_pipeline=<1/0 alternating inside the ring boot, request-time>
+strata_nc_read_ring=<ring depth env mirror; --nc-read-ring in nc_extra_args is the flag the launcher passes>
+strata_nc_read_threads=4
+strata_nc_read_direct=1
+strata_nc_read_repack=<1 on the A/B legs, 0 on the no-repack control leg>
+strata_nc_f16_prompt_gemm=<1 = D-a rate arm, 2 = D-b2 numeric control, unset = today's route>
+strata_nc_atomics_pin=<1 default ON, 0 = opt-out; recorded so a leg's association order is named>
+strata_nc_dsa_ordered_topk=<1 default ON, 0 = opt-out>
+strata_nc_cpu_static_tiles=<1 default ON, 0 = opt-out>
+strata_nc_moe_partials=<unset/0 = atomics path, 1 = deterministic partials, reserve = memory-matched control; default off>
+strata_nc_rocblas_tuning=<unset on every W3 boot: the table is not part of this wave>
+strata_nc_rocblas_verbose=<unset on every W3 boot>

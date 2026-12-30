@@ -1,0 +1,207 @@
+RUN ORDER, W3 window 20261230_w3_prefill_measured_wave
+BINARY IDENTITY SUPERSEDED: this build-lane copy is history. The binary is build 4, sha
+9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4 (2026-12-30 01:51) from tree digest 4534d9fe...,
+and cba9f9b4... / dd5d8f65... / f25b1e3d... / 03d3d325... appear below only as superseded history. The operative
+order is W3_RUN_ORDER.txt beside this file.
+Prepared 2026-12-29 from journal/nemochonk_w3_window_plan_draft_20261229.md (sections 3, 4, 5, 6, 7, 9, 10, 12)
+as a COPY of the W2 harness out/nemochonk_window_20261229_nemochonk_superchunk_stream_stats_and_rocblas_table_w2.
+Nothing in this directory has been run. No boot, no GPU contact, no lock write, no prod 8009 touch by the preparer.
+
+DIRECTORY
+  /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave
+  Port 8010. Lock /mnt/srcds/Strata/run/gfx906-window-owner.lock. Prod 8009 is read-only health and one completion
+  check; this lane never stops or restarts it.
+
+W3 BINARY
+  /mnt/srcds/land-nemochonk/merge/out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk
+  sha256 9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4, build 4 of 4, FINAL, built 2026-12-30
+  01:51 from the WORKING TREE at HEAD 84d8e9b0f7531bdf529bbf56ff4fd1b922c52be9. (The sha f25b1e3d... in earlier
+  issues of this file is SUPERSEDED build 3 and is not booted or quoted.) Re-run run_build_gates.sh before the first
+  boot: the binary is only valid while G2.1_engine_tree_digest still reads 4534d9fe..., its build-time value.
+  See W3_BUILD_NOTES.txt for the configure and build lines, the ldd, and which of the wave's switches the binary
+  carries.
+  W2 reference and rollback: out/window_binaries_20261229_superchunk/standalone_gfx906_build/strata-nemochonk
+  sha256 9156b1205de9bca80753881ba910275325826396f730f7bc2557dca4bbb9be7b. HISTORICAL reference only, never the
+  other arm of an A/B (plan 4.2).
+
+SCRIPTS, all copied from W2 and only path-renamed unless named otherwise
+  run_build_gates.sh   W3 rewrite: sub-gates for this binary. G2.1 becomes an engine-tree digest instead of
+                       "tracked tree clean" (the wave's implementations are uncommitted by construction), G2.2
+                       counts the new switch names in the SOURCE that was compiled, G2.4 emits one line per arm
+                       (ARM_LIVE / ARM_ABSENT), G2.7 records nc_unit_test built and NOT RUN here.
+  run_boot.sh          boots with NC_BIN (required) and NC_BIN_COMMIT; preboot now records every W3 switch value.
+  run_boot_checked.sh  boot + check_boot + gate monitor. Now takes (tag, bin, commit, expect_s, expect_budget_gib,
+                       expect_ring).
+  check_boot.sh        W3 rewrite: super-chunk ABSENCE (not presence) at S=0, host budget total must equal the boot
+                       class exactly, and the read-pipeline ring line must match the requested depth and must not
+                       say "not armed".
+  run_gate_monitor.sh  10 s cadence, unchanged except the card2 kernel-line fallback baseline is 105 (W2 measured
+                       105; the live value still comes from the boot's own preboot file).
+  run_scope_snapshot.sh, run_state_snapshot.sh, run_leg.sh, run_gpu_sampler.py, slice_stream_stats.py,
+  compare_greedy.py, build_prompt_span.py: copied, path-renamed only.
+  analyze_leg_w3.py, analyze_gpu_w3.py: copies of analyze_leg.py and analyze_gpu.py, renamed only.
+  build_legs_table_w3.py: copy of build_legs_table_w2.py, renamed; its LEGS and CFG tables still describe W2 arms
+                       and MUST be rewritten for the W3 leg names before it is used (see "NOT UPDATED" below).
+  run_quality_slot.sh  NEW for W3: wraps tools/nemochonk_rounding_quality_gate.py in the two slots QS1 and QS2, with
+                       --bin pointed at THIS window's binary (the tool's own default is the 20261228 binary).
+  build_requests_w3.py NEW for W3: writes every leg request from the W2 prompt files with a W3 nonce.
+  w3_env.sh            NEW for W3: the plan 5.1 common environment, W3 and W2 binary paths.
+
+STEP 0, before the lock, engine-free
+  cd /mnt/srcds/land-nemochonk/merge
+  ./out/window_binaries_20261230_wave3/configure.sh   (already run at preparation, exit 0, target line gfx906)
+  ./out/window_binaries_20261230_wave3/build.sh       (already run at preparation, exit 0, wall 39 s)
+  python3 out/nemochonk_window_20261230_w3_prefill_measured_wave/build_requests_w3.py
+  out/nemochonk_window_20261230_w3_prefill_measured_wave/run_build_gates.sh     must print build_gates_result=PASS
+  Fill W3_BUILD_NOTES.txt (done at preparation) and this file's leg list before the first boot.
+
+STEP 1, lock and notify (plan 3.4, 2.4). Only the window owner does this.
+  cp /mnt/srcds/Strata/run/gfx906-window-owner.lock <evidence>/lock_before.txt   (must read owner=none)
+  write the lock fields, then cp to lock_at_open.txt
+  notify Qwen4 ses_d52ddaec5ffeyPsu0SzOGtveuy with window_id, window_end and port 8010, and wait for an answer.
+  No boot until that answer arrives. Declare window_end = created + 5 h (plan 9.3).
+
+STEP 2, common environment for every boot
+  source out/nemochonk_window_20261230_w3_prefill_measured_wave/w3_env.sh
+  That sets NC_PROBE=0 NC_CTX=262144 NC_PROMOTE=3 NC_VRAM_RESERVE_GB=1.0 NC_HOST_TOTAL_GB=20,
+  NC_MEMORY_MAX_GB=22 NC_MEMORY_MIN_GB=22 NC_MEMORY_SWAP_MAX_GB=0, NC_MEMAVAIL_MIN_MIB=16384,
+  NC_EXTRA_ARGS='--host-experts-gb 22 --chunk 8192', NC_SUPERCHUNK=0, NC_ABORT_FLOOR_MIB=2048,
+  STRATA_NC_STREAM_STATS=1, and unsets CUDA_VISIBLE_DEVICES, STRATA_NC_ROCBLAS_TUNING, STRATA_NC_ROCBLAS_VERBOSE.
+  LD_LIBRARY_PATH and HSA_OVERRIDE_GFX_VERSION come from the launcher; never export them in front of it.
+
+GATES THAT LIVE FOR THE WHOLE WINDOW (kept from W2, verified present in this harness)
+  MemAvailable abort floor            2048 MiB (NC_ABORT_FLOOR_MIB); run_gate_monitor.sh aborts under it.
+  VRAM post-load headroom             512 MiB per card, refused at boot by the launcher and aborted by the monitor.
+  card2 kernel lines                  baseline from each boot's own preboot file; the fallback is 105. Any change
+                                      during the window is a stop, not a note.
+  GPU resets / queue resets           0 / 0; also zero "ring page0 timeout", "device lost from bus", soft lockup.
+  engine swap                         VmSwap 0 kB AND scope memory.swap.current 0, with memory.peak beside them.
+  oom_kill                            0 in the scope's memory.events.
+  cached_tokens                       0 on every measured probe leg; the expected prefix on regime cycles 2 and 3.
+  every speed number                  reported with VmHWM, min MemAvailable, swap peak, per-card VRAM peak, max_rss.
+
+THE TEMP-0 SHA GATE IS NOT USED IN THIS WINDOW (operator rule 72)
+  W2's control pair failed its own temperature-0 sha twice (g5_b1_a 01ea7301 vs g5_b1_b 8e841d93, first difference at
+  char 0), and every W3 arm is either EXACT by construction or a rounding arm. So:
+    - no arm is accepted or rejected on a token sha;
+    - the REPLACEMENT for the reproducibility gate is (a) a baseline-versus-baseline spread control inside one boot
+      (legs lw3_ref_8k_a, lw3_ref_8k_b and, on the ring boot, off/on/off/on alternation), and (b) the WikiText
+      quality instrument: --selftest identity first, then the C0 floor from the base-versus-base_b pair, then
+      per-arm dPPL, KL both ways, top-1 and max |dlogit| judged against max(bar, 3 N0);
+    - the regime corpus stays exactly as pinned: out/window_binaries_20261227/nemochonk_regime_chunks.json,
+      3 blocks of exactly 120000 tokens, unchanged, and tools/nemochonk_benchmark_regime.py unchanged. The quality
+      instrument's own corpus is out/qgate_w3/manifest.json (sha bbf94c53a05abe9ee670d3b6343608095822c85e26de37c70b24fc571964574a).
+  compare_greedy.py is kept in the harness because it still computes cached_tokens and the content sha per leg; its
+  IDENTICAL/DIFFERENT verdict is now INFORMATIONAL and never a gate.
+
+WHAT THE BINARY ACTUALLY CARRIES (from run_build_gates.sh, G2.4; this decides which boots exist)
+  ARM_LIVE    STRATA_NC_STREAM_STATS (level 0..3), STRATA_NC_MOE_PROBE, --nc-read-ring, STRATA_NC_READ_PIPELINE,
+              STRATA_NC_READ_THREADS, STRATA_NC_READ_DIRECT, STRATA_NC_READ_REPACK, STRATA_NC_F16_PROMPT_GEMM,
+              STRATA_NC_ATOMICS_PIN, STRATA_NC_DSA_ORDERED_TOPK, STRATA_NC_CPU_STATIC_TILES, STRATA_NC_MOE_PARTIALS
+  ARM_ABSENT  STRATA_NC_MXFP4_GROUP_TOKENS, STRATA_NC_STAGE_HOST_MISS, STRATA_NC_STREAM_STATS_DECODE
+  Consequences, per plan 2.1, with no reinterpretation:
+    - B3 (width G=16) is NOT RUN: Q3's width half is NOT MEASURED. Step 1 (the unflagged rewrite) is in the binary
+      and therefore inside every leg, which is exactly how plan 4.1 wanted it.
+    - B4 (decode step-0 timer) is NOT RUN: Q6 is NOT MEASURED.
+    - the GPU staging arm does not exist: Q5 is recorded as the decider for a later window.
+    - the atomics pin is ARM_LIVE but it is a validity aid, never a speed claim (plan 12.7).
+    - the timer emits [nc-trunk] and [nc-moe] only. There is NO [nc-cpu] and NO [nc-layer] line in this build
+      (the phase timer landed without them), so plan 5.5's cpu_phase_us and group-histogram rows are NOT MEASURED
+      and B1's gate must be judged on [nc-trunk] and [nc-moe] alone.
+
+ORDER OF RUNS. Each block is one boot: boot, check_boot, warm leg, measured legs, stop, scope snapshot.
+ 1  QS1 quality C0 floor, 12 cold processes, no serving engine           ~30 min
+      out/nemochonk_window_20261230_w3_prefill_measured_wave/run_quality_slot.sh qs1
+      --selftest first; a failing selftest makes QS1 and QS2 NOT MEASURED and drops every quality claim.
+      Runs FIRST because it is the gate for every rounding arm and because 12 cold dumps warm the page cache.
+ 2  P0 drive and repack re-measurement (engine-free)                        ~6 min
+      python3 out/nemochonk_io_investigation_20261229/idle_disk_read_scaling.py at 1, 2, 4, 8 threads with
+      POSIX_FADV_DONTNEED between legs, stdout into this directory; then mxfp4_repack_bench (already built).
+      Gate: if the pair differs from 1,326 / 2,098 MiB/s the A1 band is corrected BEFORE any ring leg is judged.
+ 3  D0 dense kernel two-arm compare (engine-free, GPU)                      ~5 min
+      tools/hip/build-nc-dense-gfx906/nc_dense_gfx906 --check on HIP_VISIBLE_DEVICES=0 then 1 (both must PASS),
+      then --compare on each. No timing number for a shape that failed validation.
+ 4  B0 reference boot, class 20
+      NC_BIN=$W3 NC_BIN_COMMIT=$W3_COMMIT
+      run_boot_checked.sh b0_ref $W3 $W3_COMMIT 0 20.00 0
+      run_leg.sh lw3_ref_8k_a  leg_lw3_ref_8k_a.json  900 b0_ref      warm-up, NOT a baseline
+      run_leg.sh lw3_ref_16k_a leg_lw3_ref_16k_a.json 900 b0_ref
+      run_leg.sh lw3_ref_8k_b  leg_lw3_ref_8k_b.json  900 b0_ref      the spread control
+      compare_greedy.py lw3_ref_8k_a lw3_ref_8k_b                     INFORMATIONAL only (see above)
+      run_stop.sh b0_ref ; run_scope_snapshot.sh b0_ref
+      Report the within-boot spread of the two 8k legs next to every later number.
+ 5  B1 timer boot, class 20, attribution only, NEVER a tok/s claim
+      STRATA_NC_STREAM_STATS=2, one leg at =3 with STRATA_NC_MOE_PROBE=<block index>
+      run_boot_checked.sh b1_timer $W3 $W3_COMMIT 0 20.00 0
+      run_leg.sh lw3_t_8k_L2  leg_lw3_t_8k_L2.json  900 b1_timer
+      run_leg.sh lw3_t_16k_L2 leg_lw3_t_16k_L2.json 900 b1_timer
+      run_leg.sh lw3_t_8k_L3  leg_lw3_t_8k_L3.json  900 b1_timer     (this leg needs STRATA_NC_STREAM_STATS=3)
+      run_stop.sh b1_timer ; run_scope_snapshot.sh b1_timer
+      Gate: sum of [nc-moe] stage_ms for one card plus sum of [nc-trunk] trunk_ms for the same card must not exceed
+      chunk_wall_ms. Level-1 byte identity of the [nc-stream] line is checked separately on b0's legs (plan 11.3).
+ 6  B2 read ring boot, class 22, ONE boot, request-time switch
+      NC_HOST_TOTAL_GB=22 NC_EXTRA_ARGS='--host-experts-gb 22 --chunk 8192 --nc-read-ring 6'
+      STRATA_NC_READ_THREADS=4 STRATA_NC_READ_DIRECT=1 STRATA_NC_READ_REPACK=1
+      run_boot_checked.sh b2_ring $W3 $W3_COMMIT 0 22.00 6
+      Load-line gate, all three parts: total 22.00 / 22.00 GiB; arena about 18.09 GiB; host-only resident ABOVE
+      3549 and streamed BELOW 6475. Any part moving the other way: discard the boot.
+      run_leg.sh lw3_r_16k_off1 leg_lw3_r_16k_off1.json 900 b2_ring   (STRATA_NC_READ_PIPELINE=0)
+      run_leg.sh lw3_r_16k_on1  leg_lw3_r_16k_on1.json  900 b2_ring   (=1)
+      run_leg.sh lw3_r_16k_off2 leg_lw3_r_16k_off2.json 900 b2_ring   (=0)
+      run_leg.sh lw3_r_16k_on2  leg_lw3_r_16k_on2.json  900 b2_ring   (=1)
+      run_leg.sh lw3_r_8k_off   leg_lw3_r_8k_off.json   900 b2_ring   (=0)
+      run_leg.sh lw3_r_8k_on    leg_lw3_r_8k_on.json    900 b2_ring   (=1)
+      run_leg.sh lw3_r_norepack_16k leg_lw3_r_norepack_16k.json 900 b2_ring (=1, STRATA_NC_READ_REPACK=0)
+      run_stop.sh b2_ring ; run_scope_snapshot.sh b2_ring
+      Gate to continue: the on arm is at least 5 s lower on chunk wall AND read_bytes / streamed_experts stay within
+      0.1 percent across arms. A byte mismatch invalidates the leg regardless of its wall.
+      A 22-class leg is comparable ONLY to the other arms of this boot, never to a class-20 leg.
+ 7  B4 decode boot  DROPPED (STRATA_NC_STREAM_STATS_DECODE is not in the binary). Q6 NOT MEASURED.
+ 8  B3 width boot DROPPED (STRATA_NC_MXFP4_GROUP_TOKENS is not in the binary). Q3 width NOT MEASURED.
+ 9  B6 FP16 prompt GEMM boot, class 20, the wave's only rounding arm
+      run_boot_checked.sh b6_f16 $W3 $W3_COMMIT 0 20.00 0
+      one throwaway stamped request before the first timed leg:
+      run_leg.sh w3_throw_b6 req_throwaway_w3.json 300 b6_f16
+      run_leg.sh lw3_f16_16k_off1 leg_lw3_f16_16k_off1.json 900 b6_f16  (arm unset)
+      run_leg.sh lw3_f16_16k_on1  leg_lw3_f16_16k_on1.json  900 b6_f16  (STRATA_NC_F16_PROMPT_GEMM=1, D-a)
+      run_leg.sh lw3_f16_16k_on2  leg_lw3_f16_16k_on2.json  900 b6_f16  (=1)
+      run_leg.sh lw3_f16_16k_off2 leg_lw3_f16_16k_off2.json 900 b6_f16  (unset)
+      run_leg.sh lw3_f16_8k_off    leg_lw3_f16_8k_off.json  900 b6_f16   (unset)
+      run_leg.sh lw3_f16_8k_on     leg_lw3_f16_8k_on.json   900 b6_f16   (=1)
+      run_stop.sh b6_f16 ; run_scope_snapshot.sh b6_f16
+      Gates BEFORE any number is quoted: the arming line names the dtype actually taken; no "scratch undersized"
+      line in any chunk; the range probe reports count-above-65504 == 0 at 8k and 16k; a decode change in this boot
+      would mean the arm reached further than designed and is a bug report, not a result.
+      STRATA_NC_ROCBLAS_TUNING stays UNSET for every B6 leg.
+10  QS2 quality for the rounding arm that existed                                   ~20 min per arm
+      run_quality_slot.sh qs2 a1_rate     (D-a, the arm B6 timed)
+      run_quality_slot.sh qs2 a1          (D-b2, the numeric control the tool grades by default)
+      The report must say which variant delivered the wall and which delivered the quality verdict.
+11  B5 dense kernel at request level  NOT RUN (no integration flag exists in the binary).
+12  REG the operator's regime, own boot, ctx 393216, ONLY if >= 110 min remain
+      NC_CTX=393216, ring off, S=0, class 20
+      tools/nemochonk_benchmark_regime.py --cycles 3 --infill-tokens 120000 --max-tokens 2000
+        --chunk-file out/window_binaries_20261227/nemochonk_regime_chunks.json --stream --require-gates
+      Gate: cycles 2 and 3 must show cached prefix reuse. A cycle whose prefix does not come back is a reset
+      failure and the leg is INVALID, not merely slow.
+13  120k probe  ONLY if B2's on-arm 16k leg reaches 120 tok/s, and only with >= 19 min of clock.
+
+GATE COMMANDS, run at each step
+  source gate, before every boot:   out/nemochonk_window_20261230_w3_prefill_measured_wave/run_build_gates.sh
+  boot gate:                        check_boot.sh is called by run_boot_checked.sh; a FAIL means no leg on that boot
+  engine swap:                      awk '/^VmSwap:/ {print}' /proc/$(tr -dc 0-9 < run/nemochonk-probe-8010.pid | head -c 12)/status
+  scope swap and peak:              ./run_scope_snapshot.sh <boot>
+  A1 rows for a leg:                ./slice_stream_stats.py <leg>   (expect 2 lines: PREFILL and TAIL)
+  timer rows for a leg:             grep -F '[nc-trunk]' "$NC_EV/<leg>_engine_slice.log" ; grep -F '[nc-moe]' same
+  quality:                          ./run_quality_slot.sh selftest      (before QS1, and again before QS2)
+  card2 baseline:                   run_gate_monitor.sh reads card2_kernel_lines_before from the boot's own
+                                    <boot>_preboot.txt; the box showed 105 on 2026-12-29.
+
+NOT UPDATED HERE, on purpose
+  build_legs_table_w3.py keeps W2's LEGS and CFG tables. It will write rows for W2 leg names until those tables are
+  rewritten with the W3 names above. This lane did not rewrite them because the leg set may still change before the
+  window opens; the window owner must do it before the first table run, and that edit is the only pending one.
+
+WHAT IS NOT DONE HERE
+  No lock written, no window opened, no boot, no engine contact, no request sent, no table generated, no GPU leg run.
+  No file outside this directory and out/window_binaries_20261230_wave3/ was created or modified. No stage, no commit.

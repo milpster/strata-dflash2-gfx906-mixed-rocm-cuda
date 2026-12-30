@@ -1,0 +1,267 @@
+W3_BUILD_NOTES.txt
+Window 20261230_w3_prefill_measured_wave, build lane only
+Filled 2026-12-29 by the W3 build-only lane (Fixer); REBUILT 2026-12-30 01:51-01:52 against the settled tree.
+No boot, no engine start, no HTTP server on 8010, no contact with prod 8009, no gfx906 lock taken, no stop of anything,
+no commit. Builds only, no GPU execution.
+Sources: journal/nemochonk_w3_window_plan_draft_20261229.md sections 2.2, 2.3, 4, 5.1-5.2, 6, and the W2 BUILD_NOTES
+(mirrored procedure). MACHINE FACTS configure from AGENTS.md.
+
+1. SOURCE STATE
+head_commit=84d8e9b0f7531bdf529bbf56ff4fd1b922c52be9 (git rev-parse HEAD)
+branch=nemochonk-merge
+built_from=WORKING TREE, not the HEAD blob. The wave's implementations are uncommitted by construction, so the W2 gate
+  "git status --porcelain --untracked-files=no is empty" CANNOT hold here and is not claimed. What identifies the
+  compile instead is the engine tree digest below. This is a stated deviation from plan G2.1 with its reason; the
+  window owner must decide whether to commit the engine files before the window opens, which would let G2.1 pass as
+  written and would not change this binary (same sources, same build directory).
+engine_tree_entries_changed_or_added=16 (git status --porcelain -- engine/)
+engine_tree_digest=4534d9fe689689f9177317d5d8f627f498ffae1ff2a9ac423a41ff5519bfed03
+  (sha256 over "sha256sum of every engine/ path in git status --porcelain -- engine/", printed by run_build_gates.sh
+  as G2.1_engine_tree_digest). Measured identical before the build, after the build, and after the unit-test build; it
+  was also re-checked over five 15 s samples before the build (01:49:17 .. 01:53:57) and never moved, so the tree was
+  settled. A rebuild from different sources changes this digest, so re-run the gate before the window and compare.
+concurrency_note=ANOTHER LANE WAS STILL EDITING engine/ DURING THE 2026-12-29 RUN, so that evening's binary was rebuilt
+  until the sources stopped moving. Four builds were made in total, all exit 0, all into the same build directory:
+    build 1  2026-12-29 23:47  sha cba9f9b4...  SUPERSEDED (nc_engine.cu and nc_main.cpp changed at 23:53)
+    build 2  2026-12-29 23:57  sha dd5d8f65...  SUPERSEDED (nc_engine.cu changed again at 23:59, nc_unit_test.cpp 00:00)
+    build 3  2026-12-30 00:02  sha f25b1e3d...  SUPERSEDED (the tree kept moving; the other lane edited nc_main.cpp
+                                                00:08, nc_kernels.cuh 01:16, nc_kernels.cu 01:17, nc_unit_test.cpp
+                                                01:19, nc_engine.cu 01:31)
+    build 4  2026-12-30 01:51  sha 9f76a5a2...  FINAL, this record. Sources last touched 01:31 and the tree digest held
+                                                at 4534d9fe... through the build and the unit-test build.
+  Only build 4 may be quoted or booted. The window owner must re-run run_build_gates.sh before the boot; if
+  G2.1_engine_tree_digest differs from 4534d9fe..., the binary is stale and must be rebuilt.
+engine_files_sha256 (sha256sum at build time, in the order git status lists them):
+  54b0bf447d7744f6de76cf9a6792f9de9acfca817dec7d84f6ed399e7fe8d239  engine/include/strata/hip_compat/cublas_v2.h
+  5294620d38e991887d515e809c7cdbca63e70cd81af06132bdfb5169f3c59579  engine/include/strata/nemochonk/nc_verify_plan.hpp
+  15337d0ff9de3f47f7ddb7685e4d6401af01efdb1ca79f64c87390bb8e043488  engine/src/nemochonk/CMakeLists.txt
+  ab3e49d32bb81098b007a4a4de633eedf6fde92922cc04a6fcb1b45c50788d42  engine/src/nemochonk/nc_cpu_mxfp4.cpp
+  dbc897598c962887098fe5acd14015edf7fdde7609033d490ed413acb723ceaf  engine/src/nemochonk/nc_engine.cu
+  0c0831401784e6c2b03bd48867f42689ca7e50e5d5c6c03081ec320fa5a71006  engine/src/nemochonk/nc_engine.hpp
+  4824bddbcd301fd2319806e21c011809d5c69a9b4fcd629fb7dd2f94811b85d7  engine/src/nemochonk/nc_gguf.hpp
+  28ad23d85d5c88811b0cce55ae9ef3443dbd2f4c57b317b641928d0aeb0ea962  engine/src/nemochonk/nc_kernels.cu
+  47eb126884d6afd7eed5f2588607a727eac1680b55be9395c3ba87b409894782  engine/src/nemochonk/nc_kernels.cuh
+  af4cf29822e3649f5b9f62702396e79002167a590829947f57d396a04ce9aebb  engine/src/nemochonk/nc_kquant_kernels.cu
+  95abf938ec2ddb722b0058377eb2d51261f30ea803377a35a479bdad99e13e4c  engine/src/nemochonk/nc_main.cpp
+  4f61af99c403e1f5063817d6833d88f7f50b0d9b0d41e3912a13e97436de2d11  engine/src/nemochonk/nc_rocblas_tuning.hpp
+  e040058bec4c53a89fda8d86558f7e3f0c3bdce360812789126282e56990edc7  engine/src/nemochonk/nc_unit_test.cpp
+  af0077108f095c6f0039c2a4ac7dd302d9a2e496c30af888f0fc0a11eaf97b51  engine/src/nemochonk/nc_read_pipeline.cpp (new)
+  62f1fa204ff8d116abb561828a56140143b803a41cf2657896088c9761390d18  engine/src/nemochonk/nc_read_pipeline.hpp (new)
+  1496a6acb209dc7bcae5f632d3e8945261b436d17e8aab65e991f80954198494  engine/tests/nemochonk/test_verify_plan.cpp
+    (it is NOT part of the standalone strata-nemochonk or nc_unit_test targets, so it cannot reach either binary)
+build_glue_touched_by_this_lane=NONE. engine/src/nemochonk/CMakeLists.txt already listed nc_read_pipeline.cpp in
+  _nc_core_srcs (one added line, by the implementation lane). No CMake edit was needed and none was made, so the
+  "fix obvious build-integration errors only" clause was never triggered.
+engine_diff_size=14 modified files (13 under engine/src and engine/include, plus engine/tests/nemochonk/
+  test_verify_plan.cpp), plus the two new nc_read_pipeline files.
+
+2. CONFIGURE (plan G2.3)
+configure_script=out/window_binaries_20261230_wave3/configure.sh (new, mirrors the W2 script byte for byte except the
+  build directory name)
+configure_command=PATH=/opt/rocm-6.1.0/bin:$PATH taskset -c 0-7 nice -n 10 cmake -S engine/src/nemochonk
+  -B out/window_binaries_20261230_wave3/standalone_gfx906_build -G Ninja -DNEMOCHONK_HIP=ON -DSTRATA_HIP_GFX906=ON
+  -DCMAKE_HIP_ARCHITECTURES=gfx906 -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++ -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0
+  -DCMAKE_HIP_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -isystem /opt/rocm-6.1.0/include"
+  -DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF
+configure_exit=0, wall 3 s, new empty build directory (no stale-object no-op)
+configure_target_line=-- strata-nemochonk: HIP 6.1.40091 targets = gfx906  (present, PASS, the plan's stop condition
+  is satisfied)
+configure_warning=CMake reports STRATA_ENABLE_DFLASH2, STRATA_HAVE_DFLASH2 and STRATA_HIP_GFX906 as
+  "manually-specified variables were not used by the project" in the standalone project. This is the known W2/20261228
+  standalone flag set, not a new deviation. Informational, no action.
+configure_log=out/window_binaries_20261230_wave3/configure.log and configure.status
+
+3. BUILD (plan G2.3)
+build_script=out/window_binaries_20261230_wave3/build.sh (new, mirrors the W2 script except the directory)
+build_command=cmake --build out/window_binaries_20261230_wave3/standalone_gfx906_build -j 6 --target strata-nemochonk
+  -- -k 0
+build_command_full=PATH=/opt/rocm-6.1.0/bin:$PATH taskset -c 0-7 nice -n 10 <the line above>
+build_exit=0
+build_wall_s=34 for the final build 4 (nc_engine.cu, nc_kernels.cu, nc_kernels.cuh, nc_unit_test.cpp, nc_main.cpp
+  recompiled, then the static library and the executable). Earlier builds: 39 s cold (build 1), 39 s (build 2), 26 s
+  (build 3). W2 was 62 s on the same box for the same object set without the read-pipeline pair, so the cold 39 s is
+  not a regression signal.
+build_log=out/window_binaries_20261230_wave3/build.log and build.status (each build overwrites the previous log)
+errors_in_build_log=0 (grep -c 'error:' -> 0 in both build and unit-test logs)
+warning_lines=564 in the final strata-nemochonk log, in three classes:
+  552  ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+    8  loop not unrolled ... [-Wpass-failed=transform-warning]
+    4  'rocblas_set_atomics_mode' is deprecated [-Wdeprecated-declarations] (expected: the atomics pin calls that API)
+  None of the three is new and none is an error.
+
+4. BINARY
+binary_path=out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk
+binary_sha256=9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4
+  (FINAL, build 4, 2026-12-30 01:51. Three earlier shas from the same build directory are SUPERSEDED and must not be
+  quoted: cba9f9b4789695a27cd7920c0555a23df4eabcd510d10bbb0b13df13c08a083e build 1,
+  dd5d8f65b4033edf56cfd6b679832a07176ec8b4addd2c893902464414beacc4 build 2,
+  f25b1e3d05f9f44c8c7ce36b163baebc9bf37cc1cc80e0b5d6b798c30758c08e build 3.)
+binary_size_bytes=4739792 (4.5 MiB; 43,880 B larger than build 3, consistent with the new DSA/decode-verify code)
+sha_proof_copy=out/nemochonk_window_20261230_w3_prefill_measured_wave/sha_proof/strata-nemochonk-20261230-w3
+sha_proof_sha256=9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4 (matches the binary; every earlier
+  proof copy was deleted before the gate re-ran)
+sha_caveat=the build-directory path is embedded in the binary, so the same sources built into a different -B directory
+  give a different sha. Cross-build equality is never assumed (plan G2.4).
+w2_reference_binary=out/window_binaries_20261229_superchunk/standalone_gfx906_build/strata-nemochonk
+  sha256 9156b1205de9bca80753881ba910275325826396f730f7bc2557dca4bbb9be7b, HISTORICAL reference and rollback only,
+  never the other arm of an A/B (plan 4.2).
+
+5. LDD UNDER THE PRODUCTION LIBRARY PATH (plan G2.6)
+ldd_command=LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib ldd <binary>
+libamdhip64.so.6   => /opt/rocm-6.1.0/lib/libamdhip64.so.6          (expected) PASS
+libhipblas.so.2    => /opt/rocm-6.1.0/lib/libhipblas.so.2           (expected) PASS
+librocblas.so.4    => /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4 (expected) PASS
+not_found=none
+other libs: libamd_comgr.so.2, libhsa-runtime64.so.1, librocsolver.so.0, librocprofiler-register.so.0,
+  librocsparse.so.1 from /opt/rocm-6.1.0/lib; libdrm.so.2 and libdrm_amdgpu.so.1 from /opt/amdgpu/lib/x86_64-linux-gnu
+  (system path, unchanged from the W2 record).
+full_ldd=out/nemochonk_window_20261230_w3_prefill_measured_wave/build_gates_ldd.txt
+G2.6=pass, so the binary may be booted (it was NOT booted here).
+
+6. WHICH SWITCHES THE BINARY CARRIES (plan G2.5, strings -a on the exact path, build 4)
+Every one of the 15 switches asked for by name is PRESENT, and none is missing. Raw grep counts shown.
+  name                          count   note
+  STRATA_NC_READ_PIPELINE         1
+  STRATA_NC_STREAM_STATS          4      level reader 0..3 plus its "is not a level" warning
+  STRATA_NC_F16_PROMPT_GEMM       4
+  STRATA_NC_ATOMICS_PIN           1
+  STRATA_NC_DSA_ORDERED_TOPK      1
+  STRATA_NC_CPU_STATIC_TILES      1
+  STRATA_NC_MOE_PARTIALS          7
+  STRATA_NC_COLD_STAGE_DEPTH      2      NEW since build 3
+  STRATA_NC_DSA_TILE              1      NEW since build 3
+  STRATA_NC_MXFP4_FIXED_TRIP       1      NEW since build 3
+  STRATA_NC_DSA_MQA_DB            1      NEW since build 3
+  STRATA_NC_DSA_MQA_IDX_LDS       1      NEW since build 3
+  --decode-verify                 3      NEW since build 3
+  --decode-chunk                  3      NEW since build 3
+  --nc-read-ring                  5
+No missing switch to report.
+STILL ARM_ABSENT, unchanged from build 3 (so these arms stay NOT MEASURED, plan 2.1):
+  STRATA_NC_MXFP4_GROUP_TOKENS 0     -> B3 (G=16 width) DROPPED, Q3 width half NOT MEASURED
+  STRATA_NC_STAGE_HOST_MISS 0        -> the GPU staging arm does not exist; Q5 is the decider for a later window
+  STRATA_NC_STREAM_STATS_DECODE 0    -> B4 (decode step-0) DROPPED, Q6 NOT MEASURED
+  Note the pair of facts a reader can easily conflate: --decode-verify and --decode-chunk are PRESENT (a decode
+  correctness path exists), while STRATA_NC_STREAM_STATS_DECODE is ABSENT (the decode STATISTICS timer does not), so
+  Q6's per-token miss/promotion/read accounting is still NOT MEASURED.
+Read-ring companion switches present: STRATA_NC_READ_RING 2, STRATA_NC_READ_THREADS 2, STRATA_NC_READ_DIRECT 1,
+  STRATA_NC_READ_REPACK 1, STRATA_NC_MOE_PROBE 2 (with its "needs STRATA_NC_STREAM_STATS=2" guard).
+Instrumentation tags actually in the binary (strings, whole-tag grep):
+  [nc-http] 7, [nc-trunk] 2, [nc-stream] 1, [nc-moe] 1, [nc-dsa] 1, [nc-probe] 1, [nc-wy] 1.
+  [nc-dsa], [nc-probe] and [nc-wy] are NEW since build 3. [nc-cpu] and [nc-layer] are still ABSENT, so plan 5.5's
+  cpu_phase_us and the group histogram stay NOT MEASURED and B1's arithmetic gate is judged on [nc-trunk] + [nc-moe].
+Control strings all present: --superchunk 12, NC_SUPERCHUNK 3, --host-experts-gb 10, --host-total-gb 9,
+  --dflash2-multi-gpu 5, --chunk 11, --vram-reserve-gb 2, "Host expert budget", "read pipeline: ring R=".
+
+7. UNIT TEST (plan G2.7)
+build_script=out/window_binaries_20261230_wave3/build_unit_test.sh
+target=nc_unit_test (engine/src/nemochonk/CMakeLists.txt, add_executable at :227)
+nc_unit_test_build=exit 0 on all four builds (6 s, 8 s, 6 s, 5 s), 0 errors
+nc_unit_test_sha256=06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6 (build 4, FINAL)
+  The first three builds all gave 7781d1776c18f2557dd0b462dea50e34170903ad944f863318293c460619737c even though
+  nc_unit_test.cpp was edited between them; build 4 changed the sha, which is expected because nc_unit_test.cpp was
+  rewritten again at 01:19 (now e040058b...). That sha is SUPERSEDED and must not be quoted.
+nc_unit_test_name_filter_usage=THE BINARY PRINTS NO USAGE LINE. The usage is only stated in the source, at
+  engine/src/nemochonk/nc_unit_test.cpp:3435-3498: "a bare name runs every test whose name CONTAINS it, so 'dsa' runs
+  the DSA family and 'dsa_indexer_tile_parity' runs exactly one. No argument runs everything, exactly as before."
+  Output forms it emits: "NO TEST MATCHED FILTER: <f>" with exit 2 when nothing matched, "UNIT TESTS FILTERED: <f>
+  ran=<n>" when the filter matched, and "ALL UNIT TESTS: PASS" (or the failure word) at the end. There is no
+  --help and no argument list printed at run time.
+  Consequence for the window (plan 6.2): the DSA and MoE cases can now be reached by name without crossing the
+  pre-existing rocBLAS abort, e.g. nc_unit_test dsa  and  nc_unit_test dsa_indexer_tile_parity.
+nc_unit_test_run=NOT RUN. This lane is builds-only and may not execute on the GPU. The window opener must run it and
+  record the result verbatim, including the pre-existing abort. Expectation from the W2 record: it aborts (exit 134,
+  SIGABRT) on "rocBLAS internal error: Handle object destroyed while device memory still in use" AFTER the FP8 block
+  and BEFORE the host-budget block, which is where plan 6.2 wanted the MoE efficiency case. So unless that abort is
+  fixed, Q5's grouped-kernel efficiency probe is NOT MEASURED even though the target builds.
+build_unit_test_log=out/window_binaries_20261230_wave3/build_unit_test.log (0 error lines)
+nc_unit_test.cpp is modified by the implementation lane at this HEAD (30 lines in git diff, determinism and CPU tile
+  cases, plus an edit at 00:00 by the other lane); it compiles clean under -j 6 with 0 errors.
+
+8. HARNESS (out/nemochonk_window_20261230_w3_prefill_measured_wave/)
+Created as a COPY of the W2 harness. prep_copy_report.txt records the exact byte-level rewrites.
+Files copied with a rename only:
+  analyze_leg.py -> analyze_leg_w3.py
+  analyze_gpu.py -> analyze_gpu_w3.py
+  PREBOOT_TEMPLATE.txt -> PREBOOT_TEMPLATE_W3.txt (content rewritten, see below)
+  RUN_ORDER.txt -> RUN_ORDER_W3.txt (content rewritten, see below)
+  build_legs_table_w2.py -> build_legs_table_w3.py
+Files copied and path-renamed (window dir and binary path) with no logic change:
+  run_gpu_sampler.py, run_leg.sh, run_scope_snapshot.sh, run_state_snapshot.sh, run_stop.sh,
+  slice_stream_stats.py, compare_greedy.py, build_prompt_span.py
+Files copied and rewritten for W3:
+  run_build_gates.sh   G2.1 is now an engine-tree digest gate (the tracked-clean gate cannot hold for an uncommitted
+                       implementation, and the reason is printed in the log); G2.2 counts the new switch names in the
+                       SOURCE; G2.4 emits one ARM_LIVE / ARM_ABSENT line per switch; G2.7 records the unit-test build
+                       and states its run as NOT RUN here. Every W2 gate that can still apply (sha, proof copy, ldd
+                       triple, control strings, table hook) is kept.
+  check_boot.sh        super-chunk line is now required to be ABSENT at S=0; the host budget total must equal the
+                       boot class exactly (20.00 or 22.00); the read-pipeline ring line must match the requested depth
+                       and the boot must refuse if the ring printed "not armed".
+  run_boot.sh          preboot now records every W3 switch value (read ring, repack, direct, pipeline, F16 GEMM,
+                       atomics pin, DSA ordered topk, CPU static tiles, MoE partials, abort floor, headroom gate).
+  run_boot_checked.sh  takes (tag, bin, commit, expect_s, expect_budget_gib, expect_ring) and forwards them.
+  run_gate_monitor.sh  only change: the card2 kernel-line fallback baseline is 105 (W2 measured 105 on this box; the
+                       live baseline still comes from each boot's own preboot file).
+New files:
+  w3_env.sh            the plan 5.1 common environment plus the W3 and W2 binary paths and commits.
+  build_requests_w3.py every leg request, cut from the W2 prompt files with a W3 nonce (>= 50 chars, so cached_tokens
+                       must read 0).
+  run_quality_slot.sh  wraps tools/nemochonk_rounding_quality_gate.py as QS1 and QS2, always with --bin pointed at
+                       this window's binary (the tool's own default is the 20261228 binary), --host-total-gb 20,
+                       --chunk 8192, and --selftest first.
+  PREBOOT_TEMPLATE_W3.txt, RUN_ORDER_W3.txt, W3_BUILD_NOTES.txt (this file), prep_copy_report.txt
+  sha_proof/strata-nemochonk-20261230-w3 (the binary copy, same sha)
+  quality/ (empty, for the QS1 and QS2 logs)
+W2 GATES THAT ARE KEPT AS THEY WERE
+  MemAvailable abort floor 2048 MiB (NC_ABORT_FLOOR_MIB, enforced every 10 s by run_gate_monitor.sh).
+  VRAM post-load headroom 512 MiB per card (launcher refusal at boot, monitor abort during a leg).
+  card2 kernel-line counter, baseline from the boot's own preboot file, any change stops the window.
+  Regime corpus out/window_binaries_20261227/nemochonk_regime_chunks.json unchanged, tools/nemochonk_benchmark_regime.py
+  unchanged, regime settings unchanged (3 cycles, 120000 infill, 2000 max tokens, temperature 0, seed 1).
+GATES THAT CHANGED, ON PURPOSE (operator rule 72)
+  The temp-0 sha reproducibility gate is GONE and is replaced by two things: (a) a baseline-versus-baseline spread
+  control inside each boot (b0_ref_8k_a vs b0_ref_8k_b; the ring boot's off/on/off/on alternation), and (b) the
+  WikiText quality instrument: --selftest identity, then the C0 floor from base versus base_b, then per-arm dPPL, KLD
+  both ways, top-1 and max |dlogit| judged against max(bar, 3 N0). compare_greedy.py is retained because it still
+  computes cached_tokens and the content sha per leg, but its IDENTICAL/DIFFERENT verdict is INFORMATIONAL only and
+  gates nothing.
+KNOWN PENDING EDIT, stated rather than hidden
+  build_legs_table_w3.py still carries W2's LEGS and CFG tables, so it will emit rows for W2 leg names until the
+  window owner rewrites them with the W3 names in RUN_ORDER_W3.txt. It is the only script in this harness with a
+  known incomplete content, and it writes only a report table, never a gate.
+
+9. GATE RESULT AT PREPARATION
+run_build_gates_result=PASS (exit 0), log out/nemochonk_window_20261230_w3_prefill_measured_wave/build_gates.txt
+  G2.1 head recorded            pass  84d8e9b0f7531bdf529bbf56ff4fd1b922c52be9
+  G2.1 engine tree changed     pass  16 entries changed or added, digest 4534d9fe...
+  G2.2 new switch names        pass  every intended switch present in the source that was compiled
+  G2.3 sha and proof copy      PASS  9f76a5a2..., proof identical
+  G2.4 strings per arm         PASS  12 ARM_LIVE, 3 ARM_ABSENT, every control string present
+  G2.5/G2.6 ldd                PASS  the three production libraries, no "not found"
+  G2.7 nc_unit_test            built 06b81a7a...; run deliberately NOT RUN in this lane
+  table hook grep              pass  nc_tuning::launch still present in nc_kquant_kernels.cu
+The gate script run_build_gates.sh only reads files and calls ldd/strings (no curl, no socket, no /proc, no journalctl,
+no kill: verified by grep before running it), so it is safe in a build-only lane.
+
+10. WHAT THIS LANE DID NOT DO
+  No engine start, no boot, no request, no GPU kernel execution, no nc_unit_test run, no lock read or write, no stop
+  of any process, no contact with 8009 or 8010, no table generation, no commit, no stage.
+  The only writes were: out/window_binaries_20261230_wave3/ (configure/build scripts, logs, status files, the build
+  directory), out/nemochonk_window_20261230_w3_prefill_measured_wave/ (this file plus build_gates.txt,
+  build_gates_ldd.txt and sha_proof/), and tools/hip/build-nc-dense-gfx906/ (the dense driver's own compile-only
+  script, which rewrites its binary and artefacts in place).
+
+11. DENSE KERNEL DRIVER, COMPILE-ONLY REBUILD (2026-12-30 01:52)
+command=tools/hip/build_nc_dense_gfx906.sh    (takes no arguments; compile and inspect only, it never executes the driver)
+exit=0
+binary=tools/hip/build-nc-dense-gfx906/nc_dense_gfx906, 133,440 B
+sha256=f0f5a7cc98c44f89aff38c982359b42887b6d8abdcc6a62fa76cc502fd2380f1
+source_sha256=nc_dense_gfx906.hip 2e7fcd8795bf00a5bb5be46a5b4457e3342ceb4ee07634b2735c1cf9ec41b236,
+  build_nc_dense_gfx906.sh e03d707cb7556331b4ddf2ea559d52ea3f080c85b90113a8fe485ae065499163
+ldd=librocblas.so.4 => /home/srcds/rocm-gfx906-xnack/lib, libamdhip64.so.6 => /opt/rocm-6.1.0/lib, no "not found"
+self_check="Resource check: 7 device kernels, dense vgpr=64 sgpr=20 lds=12800 wave=64 spills=none" and
+  "Static instructions: dot2=288 other_mac=0 ds_read_b128=27 barrier=2 stores=8" and "Compile-only verification
+  passed". Both are the script's own hard gates (vgpr 64, sgpr 20, lds 12800, wave 64, 288 v_dot2, zero spills); it
+  would have exited non-zero otherwise.
+note=the driver has still NEVER been executed (plan 6.1 D0 belongs to the window, not to this lane).

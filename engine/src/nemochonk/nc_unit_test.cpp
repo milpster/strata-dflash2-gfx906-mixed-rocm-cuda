@@ -14,6 +14,7 @@
 #include <cmath>
 #include <limits>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <random>
@@ -687,6 +688,7 @@ static bool test_kquant_cuda_and_cpu_parity() {
         lw.qtype = qt; lw.raw = d_w; lw.N = N; lw.K = K;
 
         double min_cos = 1.0;
+        double min_cos_arm = 1.0;
         for (int M : M_list) {
             if (M > 6 && qt != NcQuantType::Q4_K && qt != NcQuantType::Q6_K &&
                 qt != NcQuantType::Q5_K && qt != NcQuantType::Q3_K && qt != NcQuantType::Q8_0) continue;
@@ -726,6 +728,31 @@ static bool test_kquant_cuda_and_cpu_parity() {
             double c1 = dot1 / (std::sqrt(na1 * nb1) + 1e-12);
             double c2 = dot2 / (std::sqrt(na1 * nb2) + 1e-12);
             min_cos = std::min(min_cos, std::min(c1, c2));
+
+            // FP16 prompt GEMM arms, driven by argument so both run in this one process: D-a (f16 C) and D-b2 (f32 C).
+            if (M > 6) {
+                for (int variant = 1; variant <= 2; ++variant) {
+                    (void)cudaMemset(d_c_bf16, 0, (size_t)M * N * 2);
+                    // d_deq is ((N*K) + 16*(K+N)) * 4 bytes, and the arm's guard counts bf16-sized elements.
+                    const bool ran = nc_kquant_linear_f16_prompt_arm(cublas, d_a, lw, d_c_bf16, M, variant, d_deq, nullptr,
+                                                                     2 * ((size_t)N * K + 16 * (K + N)));
+                    (void)cudaDeviceSynchronize();
+                    std::vector<uint16_t> g_arm((size_t)M * N);
+                    (void)cudaMemcpy(g_arm.data(), d_c_bf16, (size_t)M * N * 2, cudaMemcpyDeviceToHost);
+                    double da = 0, na = 0, nb = 0;
+                    for (int i = 0; i < M * N; ++i) {
+                        double r = ref[i], b = bf16_to_f32(g_arm[i]);
+                        da += r * b; na += r * r; nb += b * b;
+                    }
+                    const double ca = da / (std::sqrt(na * nb) + 1e-12);
+                    min_cos_arm = std::min(min_cos_arm, ca);
+                    if (!ran || ca < 0.999) {
+                        std::printf("[FAIL] FP16 prompt GEMM arm %d %-4s M=%d ran=%d cos=%.7f\n", variant,
+                                    nc_qtype_name(qt), M, (int)ran, ca);
+                        ok = false;
+                    }
+                }
+            }
         }
 
         // Also test Batched (T=1), Shared-Memory 8-Warp Grouped (T=5), and CPU AVX2 MoE on (qt, qt)!
@@ -808,8 +835,8 @@ static bool test_kquant_cuda_and_cpu_parity() {
         }
         double cos_grp = dg / (std::sqrt(na * nb) + 1e-12);
         double cos_bat = db / (std::sqrt(na0 * nb0) + 1e-12);
-        std::printf("[PASS/CHECK] K-Quant %-4s CUDA(M=1/4/6/16) min_cos=%.7f | MoE batched=%.7f smem_grp5=%.7f\n",
-                    nc_qtype_name(qt), min_cos, cos_bat, cos_grp);
+        std::printf("[PASS/CHECK] K-Quant %-4s CUDA(M=1/4/6/16) min_cos=%.7f arm_cos=%.7f | MoE batched=%.7f smem_grp5=%.7f\n",
+                    nc_qtype_name(qt), min_cos, min_cos_arm, cos_bat, cos_grp);
         if (min_cos < 0.999 || cos_bat < 0.999 || cos_grp < 0.999) ok = false;
 
         cudaFree(d_w); cudaFree(d_a); cudaFree(d_c_bf16); cudaFree(d_c_f32); cudaFree(d_deq); cudaFree(d_act);
@@ -1949,6 +1976,284 @@ static bool test_dsa_indexer_tc_parity() {
     return pass;
 }
 
+static bool dsa_sha256_hex(const void* data, size_t len, char out[65]) {
+    static const uint32_t K[64] = {
+        0x428a2f98u,0x71374491u,0xb5c0fbcfu,0xe9b5dba5u,0x3956c25bu,0x59f111f1u,0x923f82a4u,0xab1c5ed5u,
+        0xd807aa98u,0x12835b01u,0x243185beu,0x550c7dc3u,0x72be5d74u,0x80deb1feu,0x9bdc06a7u,0xc19bf174u,
+        0xe49b69c1u,0xefbe4786u,0x0fc19dc6u,0x240ca1ccu,0x2de92c6fu,0x4a7484aau,0x5cb0a9dcu,0x76f988dau,
+        0x983e5152u,0xa831c66du,0xb00327c8u,0xbf597fc7u,0xc6e00bf3u,0xd5a79147u,0x06ca6351u,0x14292967u,
+        0x27b70a85u,0x2e1b2138u,0x4d2c6dfcu,0x53380d13u,0x650a7354u,0x766a0abbu,0x81c2c92eu,0x92722c85u,
+        0xa2bfe8a1u,0xa81a664bu,0xc24b8b70u,0xc76c51a3u,0xd192e819u,0xd6990624u,0xf40e3585u,0x106aa070u,
+        0x19a4c116u,0x1e376c08u,0x2748774cu,0x34b0bcb5u,0x391c0cb3u,0x4ed8aa4au,0x5b9cca4fu,0x682e6ff3u,
+        0x748f82eeu,0x78a5636fu,0x84c87814u,0x8cc70208u,0x90befffau,0xa4506cebu,0xbef9a3f7u,0xc67178f2u};
+    uint32_t h[8] = {0x6a09e667u,0xbb67ae85u,0x3c6ef372u,0xa54ff53au,0x510e527fu,0x9b05688cu,0x1f83d9abu,0x5be0cd19u};
+    const uint8_t* p = static_cast<const uint8_t*>(data);
+    const size_t nblk = (len + 9 + 63) / 64;
+    std::vector<uint8_t> buf(nblk * 64, 0);
+    std::memcpy(buf.data(), p, len);
+    buf[len] = 0x80;
+    const uint64_t bits = (uint64_t)len * 8u;
+    for (int i = 0; i < 8; ++i) buf[nblk * 64 - 1 - i] = (uint8_t)(bits >> (8 * i));
+    auto ror = [](uint32_t x, int s) { return (x >> s) | (x << (32 - s)); };
+    for (size_t b = 0; b < nblk; ++b) {
+        uint32_t w[64];
+        for (int i = 0; i < 16; ++i) {
+            const uint8_t* q = buf.data() + b * 64 + i * 4;
+            w[i] = ((uint32_t)q[0] << 24) | ((uint32_t)q[1] << 16) | ((uint32_t)q[2] << 8) | (uint32_t)q[3];
+        }
+        for (int i = 16; i < 64; ++i) {
+            const uint32_t s0 = ror(w[i - 15], 7) ^ ror(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            const uint32_t s1 = ror(w[i - 2], 17) ^ ror(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+        }
+        uint32_t a = h[0], bb = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+        for (int i = 0; i < 64; ++i) {
+            const uint32_t S1 = ror(e, 6) ^ ror(e, 11) ^ ror(e, 25);
+            const uint32_t ch = (e & f) ^ (~e & g);
+            const uint32_t t1 = hh + S1 + ch + K[i] + w[i];
+            const uint32_t S0 = ror(a, 2) ^ ror(a, 13) ^ ror(a, 22);
+            const uint32_t mj = (a & bb) ^ (a & c) ^ (bb & c);
+            hh = g; g = f; f = e; e = d + t1; d = c; c = bb; bb = a; a = t1 + (S0 + mj);
+        }
+        h[0] += a; h[1] += bb; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+    }
+    for (int i = 0; i < 8; ++i) std::snprintf(out + i * 8, 9, "%08x", h[i]);
+    out[64] = '\0';
+    return true;
+}
+
+// D1 gate (plan 3.1, 3.2, 9.2): the tiled scorer must be bit-identical to the vec scorer it replaces on the shapes
+// the dispatch allows. Both kernels run from this one process through force_tile, because STRATA_NC_DSA_TILE is a
+// static const read once per process and cannot be flipped between calls. Each call reports which scorer it took,
+// so a bug that makes both calls take the vec branch fails here instead of passing as vec against vec.
+// Tail cases are the plan's risk table: T = 4, 5, 31, 32 and kv = 2049, 8191, 32769.
+static bool test_dsa_indexer_tile_parity() {
+#if !defined(STRATA_USE_HIP)
+    std::printf("[PASS/CHECK] DSA Indexer Tile Parity: skipped, the tiled scorer is HIP-only (plan 3.2)\n");
+    return true;
+#else
+    const int H = 4, D = 128, TOPK = 64;
+    // A set STRATA_NC_DSA_TILE would send BOTH calls down the tile path and the compare would be tile against
+    // tile. That is exactly the failure blocker C describes, so it is named rather than left to be inferred from
+    // a "paths did not differ" line.
+    const char* env_tile = std::getenv("STRATA_NC_DSA_TILE");
+    if (env_tile != nullptr && env_tile[0] == '1' && env_tile[1] == '\0') {
+        std::printf("[FAIL] DSA Indexer Tile Parity: STRATA_NC_DSA_TILE=1 is set, so both calls take the tile path. "
+                    "Unset it and rerun.\n");
+        return false;
+    }
+    bool ok = true;
+    for (int T : {4, 5, 31, 32}) {
+        for (int kv_len : {2049, 8191, 32769}) {
+            const int pos_start = kv_len - T;
+            std::mt19937 rng(4242 + T * 31 + kv_len);
+            std::uniform_real_distribution<float> dist(-0.75f, 0.75f);
+            std::vector<uint16_t> hq((size_t)T * H * D), hw((size_t)T * H), hk((size_t)kv_len * D);
+            for (auto& v : hq) v = f32_to_bf16(dist(rng));
+            for (auto& v : hw) v = f32_to_bf16(std::abs(dist(rng)) + 0.05f);
+            for (auto& v : hk) v = f32_to_bf16(dist(rng));
+
+            __nv_bfloat16 *dq = nullptr, *dw = nullptr, *dk = nullptr;
+            float *d_vec = nullptr, *d_tile = nullptr;
+            int32_t *d_top_vec = nullptr, *d_top_tile = nullptr;
+            bool alloc = true;
+            alloc &= (cudaMalloc(&dq, hq.size() * 2) == cudaSuccess);
+            alloc &= (cudaMalloc(&dw, hw.size() * 2) == cudaSuccess);
+            alloc &= (cudaMalloc(&dk, hk.size() * 2) == cudaSuccess);
+            alloc &= (cudaMalloc(&d_vec, (size_t)T * kv_len * 4) == cudaSuccess);
+            alloc &= (cudaMalloc(&d_tile, (size_t)T * kv_len * 4) == cudaSuccess);
+            alloc &= (cudaMalloc(&d_top_vec, (size_t)T * TOPK * 4) == cudaSuccess);
+            alloc &= (cudaMalloc(&d_top_tile, (size_t)T * TOPK * 4) == cudaSuccess);
+            if (!alloc) {
+                std::printf("[FAIL] DSA Indexer Tile Parity T=%d kv=%d: allocation failed\n", T, kv_len);
+                ok = false;
+                cudaFree(dq); cudaFree(dw); cudaFree(dk); cudaFree(d_vec); cudaFree(d_tile);
+                cudaFree(d_top_vec); cudaFree(d_top_tile);
+                continue;
+            }
+            cudaMemcpy(dq, hq.data(), hq.size() * 2, cudaMemcpyHostToDevice);
+            cudaMemcpy(dw, hw.data(), hw.size() * 2, cudaMemcpyHostToDevice);
+            cudaMemcpy(dk, hk.data(), hk.size() * 2, cudaMemcpyHostToDevice);
+            // Distinct sentinels, so "the kernel wrote it" and "it stayed untouched" are both measurable: a
+            // zero-filled buffer would make an unwritten score look like a matching one.
+            cudaMemset(d_vec, 0xAB, (size_t)T * kv_len * 4);
+            cudaMemset(d_tile, 0xCD, (size_t)T * kv_len * 4);
+
+            int k_vec = -1, k_tile = -1;
+            nc_dsa_indexer_topk(dq, dw, dk, d_vec, d_top_vec, pos_start, T, H, D, TOPK, nullptr, nullptr,
+                                false, false, false, &k_vec);
+            nc_dsa_indexer_topk(dq, dw, dk, d_tile, d_top_tile, pos_start, T, H, D, TOPK, nullptr, nullptr,
+                                false, false, true, &k_tile);
+            const cudaError_t sync_err = cudaDeviceSynchronize();
+
+            std::vector<float> hvec((size_t)T * kv_len, 0.0f), htile((size_t)T * kv_len, 0.0f);
+            cudaMemcpy(hvec.data(), d_vec, hvec.size() * 4, cudaMemcpyDeviceToHost);
+            cudaMemcpy(htile.data(), d_tile, htile.size() * 4, cudaMemcpyDeviceToHost);
+
+            float sent_v = 0.0f, sent_t = 0.0f;
+            {
+                const uint32_t bv = 0xABABABABu, bt = 0xCDCDCDCDu;
+                std::memcpy(&sent_v, &bv, 4);
+                std::memcpy(&sent_t, &bt, 4);
+            }
+            auto sentinel_vec  = [sent_v](float x) { return std::memcmp(&x, &sent_v, 4) == 0; };
+            auto sentinel_tile = [sent_t](float x) { return std::memcmp(&x, &sent_t, 4) == 0; };
+            int score_diff = 0, out_of_range = 0, first_row = -1, first_col = -1;
+            float first_a = 0.0f, first_b = 0.0f;
+            for (int t = 0; t < T; ++t) {
+                const int lim = pos_start + t;
+                for (int j = 0; j <= lim; ++j) {
+                    const size_t i = (size_t)t * kv_len + j;
+                    if (std::memcmp(&hvec[i], &htile[i], 4) != 0) {
+                        if (score_diff == 0) { first_row = t; first_col = j; first_a = hvec[i]; first_b = htile[i]; }
+                        ++score_diff;
+                    }
+                }
+                // Past the row's own limit (j > pos_start + t) neither kernel may write, so BOTH buffers must still
+                // hold their sentinel. This is the check that catches a store predicate lost in the tile kernel.
+                for (int j = lim + 1; j < kv_len; ++j) {
+                    const size_t i = (size_t)t * kv_len + j;
+                    if (sentinel_vec(hvec[i]) || sentinel_tile(htile[i])) ++out_of_range;
+                }
+            }
+
+            char sha_vec[65], sha_tile[65];
+            dsa_sha256_hex(hvec.data(), hvec.size() * 4, sha_vec);
+            dsa_sha256_hex(htile.data(), htile.size() * 4, sha_tile);
+
+            std::vector<int32_t> tvec((size_t)T * TOPK), ttile((size_t)T * TOPK);
+            cudaMemcpy(tvec.data(), d_top_vec, tvec.size() * 4, cudaMemcpyDeviceToHost);
+            cudaMemcpy(ttile.data(), d_top_tile, ttile.size() * 4, cudaMemcpyDeviceToHost);
+            int set_diff = 0;
+            for (int t = 0; t < T; ++t) {
+                std::set<int32_t> sv(tvec.begin() + (size_t)t * TOPK, tvec.begin() + (size_t)(t + 1) * TOPK);
+                std::set<int32_t> st(ttile.begin() + (size_t)t * TOPK, ttile.begin() + (size_t)(t + 1) * TOPK);
+                for (int32_t v : st) if (!sv.count(v)) ++set_diff;
+                for (int32_t v : sv) if (!st.count(v)) ++set_diff;
+            }
+
+            const bool paths_differ = (k_vec == NC_DSA_SCORES_VEC) && (k_tile == NC_DSA_SCORES_TILE);
+            const bool pass = (sync_err == cudaSuccess) && paths_differ && (score_diff == 0) &&
+                              (out_of_range == 0) && (set_diff == 0) && (std::strcmp(sha_vec, sha_tile) == 0);
+            std::printf("[%s] DSA Indexer Tile Parity (T=%2d, kv=%5d, H=%d, D=%d, K=%d): kernels=%d/%d "
+                        "score_diff=%d set_diff=%d outside_row_limit=%d sha_vec=%s sha_tile=%s\n",
+                        pass ? "PASS/CHECK" : "FAIL", T, kv_len, H, D, TOPK, k_vec, k_tile,
+                        score_diff, set_diff, out_of_range, sha_vec, sha_tile);
+            if (!pass) {
+                if (score_diff) {
+                    std::printf("       first mismatch row=%d col=%d vec=%.9g tile=%.9g\n",
+                                first_row, first_col, first_a, first_b);
+                }
+                if (!paths_differ) std::printf("       paths did not differ: vec=%d tile=%d\n", k_vec, k_tile);
+                if (sync_err != cudaSuccess) std::printf("       cuda sync: %s\n", cudaGetErrorString(sync_err));
+                ok = false;
+            }
+            cudaFree(dq); cudaFree(dw); cudaFree(dk); cudaFree(d_vec); cudaFree(d_tile);
+            cudaFree(d_top_vec); cudaFree(d_top_tile);
+        }
+    }
+    return ok;
+#endif
+}
+
+// D3 gate (plan 4.2, 9.3): the double-buffered MQA path must reproduce the single-buffered path byte for byte on the
+// same inputs, driven here by nc_mqa_attention's force_db so both run in this process. The kv shapes are the plan's
+// tail cases: a dense row whose key count is not a multiple of 8, a sparse row at topk 2048 (stageable index row),
+// and tiles that never fill or never leave the first buffer.
+static bool test_mqa_double_buffer_parity() {
+    bool ok = true;
+    const int D = 256, H = 16;
+    // T is part of every case and is always > 1: the D3 dispatch gate is `T > 1` (the `db` predicate in
+    // nc_mqa_attention), so a T == 1 case would send BOTH calls to the single-buffered kernel and the byte compare
+    // would be one kernel against itself. kv is the number of keys a row may read, and pos_start = kv - T leaves T
+    // rows ending at kv - 1, so the tail shapes the plan asks for are kept.
+    struct Case { int kv_n; int T; bool sparse; int topk; };
+    // T <= 8 takes n_splits = 32 and T = 32 takes n_splits = 1 (nc_mqa_attention's split rule), and the single-split
+    // case is the shape a real prefill uses, so the last two rows are the ones that stand for the target path. The
+    // small ones cover short rows, a partial first tile, a partial last tile and an absent index.
+    const Case cases[] = {
+        {8, 2, false, 0}, {9, 2, false, 0}, {15, 2, false, 0}, {16, 2, false, 0},
+        {31, 3, false, 0}, {256, 5, false, 0}, {2049, 8, false, 0},
+        {64, 4, true, 64}, {2048, 8, true, 2048},
+        {1024, 32, false, 0}, {2048, 32, true, 2048},
+    };
+    // The two D3 switches are static consts read once per process, so D3(b) is exercised by running this same test
+    // with STRATA_NC_DSA_MQA_IDX_LDS=1. Both values are printed so a log states which arm it measured.
+    const char* env_db = std::getenv("STRATA_NC_DSA_MQA_DB");
+    const char* env_lds = std::getenv("STRATA_NC_DSA_MQA_IDX_LDS");
+    std::printf("[info] MQA Double-Buffer Parity armed by force_db=1; env MQA_DB=%s MQA_IDX_LDS=%s\n",
+                env_db ? env_db : "unset", env_lds ? env_lds : "unset");
+    // With the gate already set BOTH calls take the double-buffered path and the byte compare is vacuous.
+    if (env_db != nullptr && env_db[0] == '1' && env_db[1] == '\0') {
+        std::printf("[FAIL] MQA Double-Buffer Parity: STRATA_NC_DSA_MQA_DB=1 is set, so both calls take the "
+                    "double-buffered path. Unset it and rerun (set only MQA_IDX_LDS to cover D3(b)).\n");
+        return false;
+    }
+    std::mt19937 rng(77104);
+    std::uniform_real_distribution<float> dist(-0.5f, 0.5f);
+    for (const auto& c : cases) {
+        std::vector<uint16_t> hq((size_t)c.T * H * D), hk((size_t)c.kv_n * D), hv((size_t)c.kv_n * D);
+        for (auto& x : hq) x = f32_to_bf16(dist(rng));
+        for (auto& x : hk) x = f32_to_bf16(dist(rng));
+        for (auto& x : hv) x = f32_to_bf16(dist(rng));
+        std::vector<int32_t> hsp;
+        if (c.sparse) {
+            hsp.resize((size_t)c.T * c.topk);
+            const int max_p = c.kv_n - 1;
+            for (int t = 0; t < c.T; ++t) {
+                for (int i = 0; i < c.topk; ++i) hsp[(size_t)t * c.topk + i] = (i * 7 + 3 * t) % (max_p + 1);
+            }
+        }
+
+        __nv_bfloat16 *dq = nullptr, *dk = nullptr, *dv = nullptr, *d_a = nullptr, *d_b = nullptr;
+        int32_t* dsp = nullptr;
+        float *dso = nullptr, *dsml = nullptr;
+        cudaMalloc(&dq, hq.size() * 2); cudaMalloc(&dk, hk.size() * 2); cudaMalloc(&dv, hv.size() * 2);
+        cudaMalloc(&d_a, hq.size() * 2); cudaMalloc(&d_b, hq.size() * 2);
+        cudaMalloc(&dso, (size_t)c.T * H * 32 * D * 4); cudaMalloc(&dsml, (size_t)c.T * H * 32 * 2 * 4);
+        if (c.sparse) { cudaMalloc(&dsp, hsp.size() * 4); cudaMemcpy(dsp, hsp.data(), hsp.size() * 4, cudaMemcpyHostToDevice); }
+        cudaMemcpy(dq, hq.data(), hq.size() * 2, cudaMemcpyHostToDevice);
+        cudaMemcpy(dk, hk.data(), hk.size() * 2, cudaMemcpyHostToDevice);
+        cudaMemcpy(dv, hv.data(), hv.size() * 2, cudaMemcpyHostToDevice);
+        cudaMemset(d_a, 0x5A, hq.size() * 2);
+        cudaMemset(d_b, 0xA5, hq.size() * 2);
+
+        int k_ref = -1, k_db = -1;
+        nc_mqa_attention(dq, dk, dv, dsp, c.topk, d_a, dso, dsml, c.kv_n - c.T, c.T, H, D, nullptr, nullptr,
+                         NcKvType::BF16, false, false, &k_ref);
+        nc_mqa_attention(dq, dk, dv, dsp, c.topk, d_b, dso, dsml, c.kv_n - c.T, c.T, H, D, nullptr, nullptr,
+                         NcKvType::BF16, false, true, &k_db);
+        const cudaError_t sync_err = cudaDeviceSynchronize();
+
+        std::vector<uint16_t> ha(hq.size()), hb(hq.size());
+        cudaMemcpy(ha.data(), d_a, ha.size() * 2, cudaMemcpyDeviceToHost);
+        cudaMemcpy(hb.data(), d_b, hb.size() * 2, cudaMemcpyDeviceToHost);
+        int byte_diff = 0, unwritten = 0;
+        for (size_t i = 0; i < ha.size(); ++i) if (ha[i] != hb[i]) ++byte_diff;
+        for (size_t i = 0; i < ha.size(); ++i) if (ha[i] == 0x5A5Au || ha[i] == 0xA5A5u) ++unwritten;
+        // The paths must actually differ, and the reference call must not be on the double-buffered kernel. Both
+        // halves are needed: a regression to T == 1, or a dispatch that ignores force_db, would otherwise compare
+        // one kernel with itself and read as a pass. This is the assertion the first version was missing.
+        const bool db_ran = (k_db == NC_MQA_MQA16_DB || k_db == NC_MQA_MQA16_DB_IDX);
+        const bool ref_ran = (k_ref == NC_MQA_MQA16 || k_ref == NC_MQA_SPLIT || k_ref == NC_MQA_TILED_TC);
+        const bool pass = (sync_err == cudaSuccess) && db_ran && ref_ran && (byte_diff == 0) && (unwritten == 0);
+        std::printf("[%s] MQA Double-Buffer Parity (kv=%5d T=%d sparse=%d topk=%d): kernels=%d/%d "
+                    "d_dsa_o byte_diff=%d of %zu untouched=%d\n",
+                    pass ? "PASS/CHECK" : "FAIL", c.kv_n, c.T, (int)c.sparse, c.topk, k_ref, k_db,
+                    byte_diff, ha.size() * 2, unwritten);
+        if (!pass) {
+            if (!db_ran) std::printf("       double-buffered kernel did not run: k_db=%d (needs T > 1 and the "
+                                     "scope guard in nc_mqa_attention)\n", k_db);
+            if (!ref_ran) std::printf("       reference kernel unexpected: k_ref=%d\n", k_ref);
+            if (sync_err != cudaSuccess) std::printf("       cuda sync: %s\n", cudaGetErrorString(sync_err));
+            ok = false;
+        }
+        cudaFree(dq); cudaFree(dk); cudaFree(dv); cudaFree(d_a); cudaFree(d_b);
+        cudaFree(dso); cudaFree(dsml);
+        if (dsp) cudaFree(dsp);
+    }
+    return ok;
+}
 static bool test_dense_bf16_prefill_cache() {
     if (!nc_device_has_bf16_tc(0)) {
         std::printf("[PASS/CHECK] Dense BF16 Prefill Cache: skipped on sm_%d (< sm_80)\n", nc_device_sm_version(0));
@@ -3125,52 +3430,73 @@ static bool test_decode_serve_path() {
     return ok;
 }
 
-int main() {
+int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+    // Name filter (plan 9.2 blocker B): the DSA tests sit behind a pre-existing rocBLAS abort at :3139, so without a
+    // way to name one test no DSA result from this binary can be read. A bare name runs every test whose name
+    // CONTAINS it, so "dsa" runs the DSA family and "dsa_indexer_tile_parity" runs exactly one. No argument runs
+    // everything, exactly as before.
+    struct Entry { const char* name; bool (*fn)(); };
+    static const Entry entries[] = {
+        {"auto_cpu_threads", test_auto_cpu_threads},
+        {"f32_to_bf16_cpu", test_f32_to_bf16_cpu},
+        {"mxfp4_cpu_gpu_parity", test_mxfp4_cpu_gpu_parity},
+        {"grouped_gpu_vs_cpu_mxfp4", test_grouped_gpu_vs_cpu_mxfp4},
+        {"gdp_recurrence_parity", test_gdp_recurrence_parity},
+        {"gdp_warp_fast_paths", test_gdp_warp_fast_paths},
+        {"gdp_wy_prefill_parity", test_gdp_wy_prefill_parity},
+        {"dsa_radix_topk_and_mqa", test_dsa_radix_topk_and_mqa},
+        {"fp8_block32_linear", test_fp8_block32_linear},
+        {"prefill_bf16_f16_linear", test_prefill_bf16_f16_linear},
+        {"grouped_cpu_mxfp4", test_grouped_cpu_mxfp4},
+        {"sk_gpu_vs_cpu_parity", test_sk_gpu_vs_cpu_parity},
+        {"parallel_moe_router", test_parallel_moe_router},
+        {"kquant_cuda_and_cpu_parity", test_kquant_cuda_and_cpu_parity},
+        {"fused_q8_epilogues", test_fused_q8_epilogues},
+        {"mqa16_and_256k_dsa_topk", test_mqa16_and_256k_dsa_topk},
+        {"mqa_tiled_tc_parity", test_mqa_tiled_tc_parity},
+        {"mqa_double_buffer_parity", test_mqa_double_buffer_parity},
+        {"peer_direct_signal_mxfp4", test_peer_direct_signal_mxfp4},
+        {"q8_1_subnormal_zero", test_q8_1_subnormal_zero},
+        {"mxfp4_w1_grouped_non_mult16", test_mxfp4_w1_grouped_non_mult16},
+        {"mxfp4_grouped_token_plan", test_mxfp4_grouped_token_plan},
+        {"router_topk_nonfinite_logits", test_router_topk_nonfinite_logits},
+        {"prefix_kv_invalidation", test_prefix_kv_invalidation},
+        {"elastic_vmm", test_elastic_vmm},
+        {"eprof_peer_interleave_placement", test_eprof_peer_interleave_placement},
+        {"gpu_sampling", test_gpu_sampling},
+        {"gumbel_top_draw_clamp", test_gumbel_top_draw_clamp},
+        {"mxfp4_tc_grouped_parity", test_mxfp4_tc_grouped_parity},
+        {"mmproj_gguf", test_mmproj_gguf},
+        {"dsa_indexer_tc_parity", test_dsa_indexer_tc_parity},
+        {"dsa_indexer_tile_parity", test_dsa_indexer_tile_parity},
+        {"dense_bf16_prefill_cache", test_dense_bf16_prefill_cache},
+        {"dsa_kv_quant_parity", test_dsa_kv_quant_parity},
+        {"mtp_spec_sampling_single_step", test_mtp_spec_sampling_single_step},
+        {"mtp_spec_sampling_chain", test_mtp_spec_sampling_chain},
+        {"tekken_consecutive_turns", test_tekken_consecutive_turns},
+        {"tekken_available_tools_placement", test_tekken_available_tools_placement},
+        {"http_json_escape_utf8", test_http_json_escape_utf8},
+        {"peer_link_decision", test_peer_link_decision},
+        {"max_verify_drafts", test_max_verify_drafts},
+        {"host_expert_budget_planner", test_host_expert_budget_planner},
+        {"rollback_copy", test_rollback_copy},
+        {"prefix_split_pos", test_prefix_split_pos},
+        {"decode_serve_path", test_decode_serve_path},
+    };
+    const char* filter = (argc > 1) ? argv[1] : nullptr;
     bool ok = true;
-    ok &= test_auto_cpu_threads();
-    ok &= test_f32_to_bf16_cpu();
-    ok &= test_mxfp4_cpu_gpu_parity();
-    ok &= test_grouped_gpu_vs_cpu_mxfp4();
-    ok &= test_gdp_recurrence_parity();
-    ok &= test_gdp_warp_fast_paths();
-    ok &= test_gdp_wy_prefill_parity();
-    ok &= test_dsa_radix_topk_and_mqa();
-    ok &= test_fp8_block32_linear();
-    ok &= test_prefill_bf16_f16_linear();
-    ok &= test_grouped_cpu_mxfp4();
-    ok &= test_sk_gpu_vs_cpu_parity();
-    ok &= test_parallel_moe_router();
-    ok &= test_kquant_cuda_and_cpu_parity();
-    ok &= test_fused_q8_epilogues();
-    ok &= test_mqa16_and_256k_dsa_topk();
-    ok &= test_mqa_tiled_tc_parity();
-    ok &= test_peer_direct_signal_mxfp4();
-    ok &= test_q8_1_subnormal_zero();
-    ok &= test_mxfp4_w1_grouped_non_mult16();
-    ok &= test_mxfp4_grouped_token_plan();
-    ok &= test_router_topk_nonfinite_logits();
-    ok &= test_prefix_kv_invalidation();
-    ok &= test_elastic_vmm();
-    ok &= test_eprof_peer_interleave_placement();
-    ok &= test_gpu_sampling();
-    ok &= test_gumbel_top_draw_clamp();
-    ok &= test_mxfp4_tc_grouped_parity();
-    ok &= test_mmproj_gguf();
-    ok &= test_dsa_indexer_tc_parity();
-    ok &= test_dense_bf16_prefill_cache();
-    ok &= test_dsa_kv_quant_parity();
-    ok &= test_mtp_spec_sampling_single_step();
-    ok &= test_mtp_spec_sampling_chain();
-    ok &= test_tekken_consecutive_turns();
-    ok &= test_tekken_available_tools_placement();
-    ok &= test_http_json_escape_utf8();
-    ok &= test_peer_link_decision();
-    ok &= test_max_verify_drafts();
-    ok &= test_host_expert_budget_planner();
-    ok &= test_rollback_copy();
-    ok &= test_prefix_split_pos();
-    ok &= test_decode_serve_path();
+    int ran = 0;
+    for (const Entry& e : entries) {
+        if (filter != nullptr && std::strstr(e.name, filter) == nullptr) continue;
+        ok &= e.fn();
+        ++ran;
+    }
+    if (filter != nullptr && ran == 0) {
+        std::printf("NO TEST MATCHED FILTER: %s\n", filter);
+        return 2;
+    }
+    if (filter != nullptr) std::printf("UNIT TESTS FILTERED: %s ran=%d\n", filter, ran);
     std::printf("ALL UNIT TESTS: %s\n", ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }

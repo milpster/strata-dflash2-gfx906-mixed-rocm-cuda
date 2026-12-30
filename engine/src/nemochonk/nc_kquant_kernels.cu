@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <type_traits>
 
 namespace strata::nemochonk {
@@ -1442,6 +1443,100 @@ void nc_dequant_to_f32(NcQuantType qt, const uint8_t* src, float* dst,
     launch_dequant_t<float>(qt, src, dst, total_elems, stream);
 }
 
+namespace {
+
+// STRATA_NC_F16_PROMPT_GEMM: 0 or unset = today's route, 1 = arm D-a (f16 operands, f16 C), 2 = arm D-b2 (f16 operands,
+// f32 C). FP32 accumulate in both. Read once per process, and the line says what the arm would take: the device decides
+// whether it is reachable, so "requested" is the honest word until nc_kquant_linear's fp32_prefill gate has passed.
+int nc_f16_prompt_gemm_variant() {
+    static const int variant = []() {
+        const char* raw = std::getenv("STRATA_NC_F16_PROMPT_GEMM");
+        if (raw == nullptr || *raw == '\0') return 0;
+        char* end = nullptr;
+        const long n = std::strtol(raw, &end, 10);
+        if (end == raw || end == nullptr || *end != '\0' || n < 0 || n > 2) {
+            std::fprintf(stderr, "[nc] STRATA_NC_F16_PROMPT_GEMM='%s' is not an arm (0 off, 1 D-a f16/f16, 2 D-b2 "
+                                 "f16/f32): off\n", raw);
+            return 0;
+        }
+        if (n == 1) {
+            std::fprintf(stderr, "[nc] STRATA_NC_F16_PROMPT_GEMM=1 requested: prompt GEMM arm D-a (f16 operands, f16 C, "
+                                 "f32 accumulate; C narrowed f32 -> f16 -> bf16)\n");
+        } else if (n == 2) {
+            std::fprintf(stderr, "[nc] STRATA_NC_F16_PROMPT_GEMM=2 requested: prompt GEMM arm D-b2 (f16 operands, f32 C, "
+                                 "f32 accumulate; numeric control)\n");
+        }
+        return (int)n;
+    }();
+    return variant;
+}
+
+// The arm's scratch requirement, in the bf16-sized element units every guard in this file counts in. The three regions are
+// even-sized, so one spare element covers the 4-byte alignment of the f32 C region.
+size_t nc_f16_prompt_gemm_scratch_elems(int M, int N, int K, int variant) {
+    const size_t w_bytes = (size_t)N * (size_t)K * 2u;
+    const size_t a_bytes = (size_t)M * (size_t)K * 2u;
+    const size_t c_bytes = (size_t)M * (size_t)N * (variant == 1 ? 2u : 4u);
+    return (w_bytes + a_bytes + c_bytes) / 2u + 1u;
+}
+
+// The arm itself, variant as an argument so a test can drive both in one process (an env cached in a static would latch
+// the first value). False means the arm declined and the caller's route must run. Byte offsets inside the caller's scratch:
+// W f16 [N,K], A f16 [M,K], then C f16 [M,N] (D-a) or f32 [M,N] (D-b2), the C region 4-byte aligned. Both fits are inside
+// the 2*(N*K + M*(K+N)) elements the fp32 route's guard already requires, so the arm needs no new VRAM.
+bool nc_f16_prompt_gemm_launch(cublasHandle_t handle, const __nv_bfloat16* A, const NcLinearWeight& W,
+                               __nv_bfloat16* C, int M, int variant, __nv_bfloat16* deq_scratch,
+                               cudaStream_t stream, size_t scratch_elems) {
+    const int N = W.N, K = W.K;
+    if (variant == 0 || C == nullptr || deq_scratch == nullptr || M <= 6) return false;
+    uint8_t* base = reinterpret_cast<uint8_t*>(deq_scratch);
+    const size_t need = nc_f16_prompt_gemm_scratch_elems(M, N, K, variant);
+    if (scratch_elems > 0 && scratch_elems < need) {
+        std::fprintf(stderr, "[nc] ERROR: f16 prompt GEMM arm (variant %d) scratch undersized (have=%zu need=%zu); "
+                             "the arm did not run\n", variant, scratch_elems, need);
+        return false;
+    }
+    float alpha = 1.0f, beta = 0.0f;
+    cublasSetStream(handle, stream);
+    const size_t w_bytes = (size_t)N * (size_t)K * 2u;
+    const size_t a_bytes = (size_t)M * (size_t)K * 2u;
+    __half* w_f16 = reinterpret_cast<__half*>(base);
+    __half* a_f16 = reinterpret_cast<__half*>(base + w_bytes);
+    uint8_t* c_raw = base + w_bytes + a_bytes;
+    c_raw += (4u - (reinterpret_cast<uintptr_t>(c_raw) & 3u)) & 3u;
+    nc_dequant_to_f16(W.qtype, W.raw, w_f16, (int64_t)N * K, stream);
+    k_kq_bf16_to_f16<<<((int64_t)M * K + 255) / 256, 256, 0, stream>>>(A, a_f16, (int64_t)M * K);
+    if (variant == 1) {
+        __half* c_f16 = reinterpret_cast<__half*>(c_raw);
+        if (!nc_tuning::launch(nc_tuning::DType::f16, w_f16, a_f16, c_f16, M, N, K, K, K, N, stream)) {
+            nc_check_cublas(cublasGemmEx(handle, CUBLAS_OP_T, CUBLAS_OP_N, N, M, K, &alpha,
+                                         w_f16, CUDA_R_16F, K, a_f16, CUDA_R_16F, K, &beta,
+                                         c_f16, CUDA_R_16F, N, CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP),
+                            "nc_kquant_linear f16 prompt D-a");
+        }
+        k_kq_f16_to_bf16<<<((int64_t)M * N + 255) / 256, 256, 0, stream>>>(c_f16, C, (int64_t)M * N);
+        return true;
+    }
+    float* c_f32 = reinterpret_cast<float*>(c_raw);
+    if (!nc_tuning::launch(nc_tuning::DType::f16_f32, w_f16, a_f16, c_f32, M, N, K, K, K, N, stream)) {
+        nc_check_cublas(cublasGemmEx(handle, CUBLAS_OP_T, CUBLAS_OP_N, N, M, K, &alpha,
+                                     w_f16, CUDA_R_16F, K, a_f16, CUDA_R_16F, K, &beta,
+                                     c_f32, CUDA_R_32F, N, CUBLAS_COMPUTE_32F, CUBLAS_GEMM_DEFAULT_TENSOR_OP),
+                        "nc_kquant_linear f16 prompt D-b2");
+    }
+    k_kq_f32_to_bf16<<<((int64_t)M * N + 255) / 256, 256, 0, stream>>>(c_f32, C, (int64_t)M * N);
+    return true;
+}
+
+}  // namespace
+
+// Entry point for the unit test only: the variant is an argument here, so one process can drive every arm.
+bool nc_kquant_linear_f16_prompt_arm(cublasHandle_t handle, const __nv_bfloat16* A, const NcLinearWeight& W,
+                                     __nv_bfloat16* C, int M, int variant, __nv_bfloat16* deq_scratch,
+                                     cudaStream_t stream, size_t scratch_elems) {
+    return nc_f16_prompt_gemm_launch(handle, A, W, C, M, variant, deq_scratch, stream, scratch_elems);
+}
+
 void nc_kquant_linear(cublasHandle_t handle,
                       const __nv_bfloat16* A, const uint8_t* A_act_img,
                       const NcLinearWeight& W, __nv_bfloat16* C, int M,
@@ -1548,6 +1643,12 @@ void nc_kquant_linear(cublasHandle_t handle,
         std::fprintf(stderr, "[nc] ERROR: nc_kquant_linear scratch undersized (have=%zu need=%zu ptr=%p)\n",
                      scratch_elems, need, (const void*)deq_scratch);
         return;
+    }
+    // STRATA_NC_F16_PROMPT_GEMM: opt-in and default off, and only reachable on an fp32_prefill device, so a card that
+    // takes the BF16 path can never be moved by it. Its own need is smaller than the f32 arm's guarded above.
+    if (fp32_pf) {
+        const int arm = nc_f16_prompt_gemm_variant();
+        if (arm != 0 && nc_f16_prompt_gemm_launch(handle, A, W, C, M, arm, deq_scratch, stream, scratch_elems)) return;
     }
     float alpha = 1.0f, beta = 0.0f;
     cublasSetStream(handle, stream);

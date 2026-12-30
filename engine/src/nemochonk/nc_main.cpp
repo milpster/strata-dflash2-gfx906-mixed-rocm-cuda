@@ -149,6 +149,17 @@ void print_usage() {
         "                         pinned staging and a fixed slack) in GiB; the expert arena is derived from what\n"
         "                         is left (-1 = no cap, default)\n"
         "  --vram-reserve-gb F    VRAM headroom per GPU in GiB (default: 0.375)\n"
+        "  --nc-read-ring N       Read streamed host experts through a ring of N pinned batch slots on background\n"
+        "                         reader threads instead of on the engine thread. 0 = off (default) or 4..16;\n"
+        "                         R=4 is exactly today's pinned cold stage, R=6 costs about 64 MiB more.\n"
+        "                         Needs a cold staging buffer: a card without one keeps the old read, and\n"
+        "                         --elastic always does.\n"
+        "  --nc-read-threads N    Reader threads for the above (default: 4, clamp 1..8)\n"
+        "  --nc-read-direct 0|1   Read the pipeline's experts with O_DIRECT, falling back to buffered pread\n"
+        "                         (default: 1)\n"
+        "  --nc-read-repack 0|1   Readers convert MXFP4 to the packed layout (default: 1; 0 is the control leg)\n"
+        "  --nc-read-pipeline 0|1 Per-request switch for an allocated ring (default: 1), so one boot can compare\n"
+        "                         both read paths\n"
         "  --elastic 0|1          Enable CUDA VMM elastic KV <-> experts VRAM borrowing (default: 0)\n"
         "  --kv-init N            Initial mapped KV tokens when --elastic 1 (default: 4096)\n"
         "  --kv bf16|q8_0|q4_0    DSA K/V cache quantization format (default: bf16)\n"
@@ -225,6 +236,10 @@ void print_usage() {
         "  --image PATH           Image file to attach to --chat (requires --mmproj)\n"
         "  --lookup N             N-gram / suffix lookup min match (0 = off, 3 = recommended)\n"
         "  --lookup-max-t N       Max suffix lookup draft tokens 1..5 (default: 5)\n"
+        "  --decode-verify N      Decode verify drafts 0..5 (0 = off, the default). Bounded by the\n"
+        "                         resolved --chunk and, in decode, by the decode forward width.\n"
+        "  --decode-chunk N       Decode forward width 0..8192 (0 = the prefill chunk, the default). Raises\n"
+        "                         the resolved chunk to cover N so a wider decode pass runs as rows.\n"
         "  --dump-taps DIR        Dump FP32 layer taps & top-32 logits for parity verification (one forward only: its\n"
         "                         first internal chunk for embed and blocks, its last for the final norm, so a\n"
         "                         forward over --chunk is partial; not with --tensorfold-weights)\n"
@@ -878,6 +893,7 @@ int main(int argc, char** argv) {
     bool explicit_gpu_ids = false;
     bool peer_auto = false;
     bool superchunk_given = false;
+    bool nc_read_ring_given = false;
     int num_gpus_flag = -1;
     float temp = 0.0f, top_p = 1.0f, min_p = 0.005f;
     int top_k = 0;
@@ -942,6 +958,29 @@ int main(int argc, char** argv) {
             opts.host_experts_cap_gib = hv;
         }
         else if (a == "--vram-reserve-gb") opts.vram_reserve_gib = std::atof(nx().c_str());
+        else if (a == "--nc-read-ring") {
+            const std::string raw = nx();
+            int rv = 0;
+            if (!parse_i32_safe(raw, rv) || rv < 0) {
+                std::fprintf(stderr, "ERROR: --nc-read-ring needs a batch count >= 0 (0 = off), got '%s'\n",
+                             raw.c_str());
+                return 2;
+            }
+            opts.read.slots = rv;
+            nc_read_ring_given = true;
+        }
+        else if (a == "--nc-read-threads") {
+            const std::string raw = nx();
+            int rv = 0;
+            if (!parse_i32_safe(raw, rv) || rv < 1 || rv > 8) {
+                std::fprintf(stderr, "ERROR: --nc-read-threads needs 1..8 reader threads, got '%s'\n", raw.c_str());
+                return 2;
+            }
+            opts.read.readers = rv;
+        }
+        else if (a == "--nc-read-direct") opts.read.odirect = (std::atoi(nx().c_str()) != 0);
+        else if (a == "--nc-read-repack") opts.read.repack = (std::atoi(nx().c_str()) != 0);
+        else if (a == "--nc-read-pipeline") opts.read_pipeline = (std::atoi(nx().c_str()) != 0);
         else if (a == "--host-total-gb") {
             const std::string raw = nx();
             double hv = 0.0;
@@ -1000,6 +1039,26 @@ int main(int argc, char** argv) {
         else if (a == "--image") image_path = nx();
         else if (a == "--lookup") opts.lookup_min_match = std::atoi(nx().c_str());
         else if (a == "--lookup-max-t") opts.lookup_max_t = std::atoi(nx().c_str());
+        else if (a == "--decode-verify") {
+            const std::string raw = nx();
+            int dv = 0;
+            if (!parse_i32_safe(raw, dv) || dv < 0 || dv > strata::nemochonk::nc_max_verify_drafts_live) {
+                std::fprintf(stderr, "ERROR: --decode-verify needs 0..%d (0 = off), got '%s'\n",
+                             strata::nemochonk::nc_max_verify_drafts_live, raw.c_str());
+                return 2;
+            }
+            opts.decode_verify = dv;
+        }
+        else if (a == "--decode-chunk") {
+            const std::string raw = nx();
+            int dc = 0;
+            if (!parse_i32_safe(raw, dc) || dc < 0 || dc > 8192) {
+                std::fprintf(stderr, "ERROR: --decode-chunk needs 0..8192 (0 = the prefill chunk), got '%s'\n",
+                             raw.c_str());
+                return 2;
+            }
+            opts.decode_chunk = dc;
+        }
         else if (a == "--dump-taps") opts.dump_taps_dir = nx();
         else if (a == "--dflash2-draft-probe") {
             // Presence and the raw value are recorded here; every decision is made after the loop, because
@@ -1094,6 +1153,46 @@ int main(int argc, char** argv) {
         if (!nc_host_total_gb_value_ok(opts.host_total_cap_gib, ht_err)) {
             std::fprintf(stderr, "ERROR: %s\n", ht_err.c_str());
             return 2;
+        }
+    }
+    // --nc-read-ring and its three companions: the environment is read here when the flag is absent, so a
+    // launcher can set either form and one place decides. A stated 0 is an off, exactly like an absent flag.
+    {
+        if (!nc_read_ring_given) {
+            const char* env_ring = std::getenv("STRATA_NC_READ_RING");
+            if (env_ring != nullptr && env_ring[0] != '\0') {
+                int rv = 0;
+                if (!parse_i32_safe(env_ring, rv) || rv < 0) {
+                    std::fprintf(stderr, "ERROR: STRATA_NC_READ_RING needs a batch count >= 0 (0 = off), got '%s'\n",
+                                 env_ring);
+                    return 2;
+                }
+                opts.read.slots = rv;
+            }
+        }
+        if (const char* e = std::getenv("STRATA_NC_READ_THREADS"); e != nullptr && e[0] != '\0') {
+            int rv = 0;
+            if (!parse_i32_safe(e, rv) || rv < 1 || rv > 8) {
+                std::fprintf(stderr, "ERROR: STRATA_NC_READ_THREADS needs 1..8, got '%s'\n", e);
+                return 2;
+            }
+            opts.read.readers = rv;
+        }
+        if (const char* e = std::getenv("STRATA_NC_READ_DIRECT"); e != nullptr && e[0] != '\0')
+            opts.read.odirect = std::atoi(e) != 0;
+        if (const char* e = std::getenv("STRATA_NC_READ_REPACK"); e != nullptr && e[0] != '\0')
+            opts.read.repack = std::atoi(e) != 0;
+        if (const char* e = std::getenv("STRATA_NC_READ_PIPELINE"); e != nullptr && e[0] != '\0')
+            opts.read_pipeline = std::atoi(e) != 0;
+        // 0 is off; anything else is a ring of 4..16 batches, because a shallower ring cannot cover the device
+        // ping-pong's two batches and a deeper one buys no measurable depth (plan 6, c3).
+        if (opts.read.slots > 0) {
+            if (opts.read.slots < 4) {
+                std::fprintf(stderr,
+                             "ERROR: --nc-read-ring needs 0 (off) or 4..16 batches, got %d\n", opts.read.slots);
+                return 2;
+            }
+            opts.read.slots = std::min(opts.read.slots, 16);
         }
     }
     // --superchunk: NC_SUPERCHUNK is read here when the flag is absent, so the launcher can set either and one

@@ -6,6 +6,21 @@
 #include <hipblas/hipblas.h>
 #include <hipblas/hipblas-version.h>
 
+#include <cstdlib>
+
+// STRATA_NC_ATOMICS_PIN (default ON, operator decision 22.11): turns the rocBLAS atomic-operations mode off on every
+// handle this tree creates, because rocBLAS does not guarantee identical results between runs while atomics are
+// allowed. Unset, empty or any value other than a literal 0 leaves it on; only an explicit STRATA_NC_ATOMICS_PIN=0
+// restores the backend's own default. Reachable from both the engine and the solution table, which is why it lives
+// beside the shim both include rather than in either caller.
+inline bool nc_atomics_pin_enabled() {
+    static const bool on = []() {
+        const char* e = std::getenv("STRATA_NC_ATOMICS_PIN");
+        return !(e != nullptr && e[0] == '0' && e[1] == '\0');
+    }();
+    return on;
+}
+
 #if hipblasVersionMajor == 0
 // Ubuntu's hipBLAS 0.54 has no workspace API or compute-type enum. Use its
 // underlying rocBLAS API directly, including ownership of the real handle,
@@ -34,6 +49,16 @@ inline rocblas_status cublasSetMathMode(rocblas_handle h, int mode) {
     if (!h) return rocblas_status_invalid_handle;
     return mode == CUBLAS_DEFAULT_MATH ? rocblas_status_success : rocblas_status_invalid_value;
 }
+// STRATA_NC_ATOMICS_PIN: the backend default is rocblas_atomics_allowed, and rocBLAS states that atomics make
+// results differ between runs. Only the NOT_ALLOWED request is honoured; anything else keeps the default.
+#define CUBLAS_ATOMICS_NOT_ALLOWED 0
+inline rocblas_status cublasSetAtomicsMode(rocblas_handle h, int mode) {
+    if (!h) return rocblas_status_invalid_handle;
+    return mode == CUBLAS_ATOMICS_NOT_ALLOWED
+        ? rocblas_set_atomics_mode(h, rocblas_atomics_not_allowed)
+        : rocblas_status_invalid_value;
+}
+
 inline rocblas_status cublasGemmEx(rocblas_handle h, rocblas_operation trans_a,
     rocblas_operation trans_b, int m, int n, int k, const void* alpha,
     const void* a, rocblas_datatype a_type, int lda,
@@ -66,6 +91,8 @@ inline rocblas_status cublasGemmEx(rocblas_handle h, rocblas_operation trans_a,
 #define cublasGemmStridedBatchedEx hipblasGemmStridedBatchedEx    // (the Qwen3.6 prompt attention, FP16)
 #define cublasHandle_t hipblasHandle_t
 #define cublasSetMathMode hipblasSetMathMode
+#define cublasSetAtomicsMode hipblasSetAtomicsMode
+#define CUBLAS_ATOMICS_NOT_ALLOWED HIPBLAS_ATOMICS_NOT_ALLOWED
 #define cublasSetStream hipblasSetStream
 #define cublasStatus_t hipblasStatus_t
 #if hipblasVersionMajor >= 3

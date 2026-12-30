@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <cstdlib>
 
 #if defined(__linux__)
 #include <sched.h>
@@ -604,6 +605,18 @@ int nc_auto_cpu_threads() {
     return std::max(1, hc > 4 ? hc - 2 : hc);   // previous default (non-Linux, or the mask could not be read)
 }
 
+// STRATA_NC_CPU_STATIC_TILES (default ON, operator decision 22.11): hand each thread a fixed stride of the work
+// instead of a ticket. The join order is already fixed, so with static tiles the whole pool is bit-reproducible for a
+// given thread count. Unset, empty or any value other than a literal 0 keeps the static tiles; only an explicit
+// STRATA_NC_CPU_STATIC_TILES=0 falls back to the ticket, which assigns tiles in wake order.
+static bool nc_cpu_static_tiles() {
+    static const bool on = []() {
+        const char* e = std::getenv("STRATA_NC_CPU_STATIC_TILES");
+        return !(e != nullptr && e[0] == '0' && e[1] == '\0');
+    }();
+    return on;
+}
+
 static_assert(sizeof(NcCpuActQ8_1) == 40, "nc_host_cpu_pool_bytes assumes a 40-byte Q8_1 activation block");
 static_assert(sizeof(strata::quant::sk::BlockQ8_1_G64) == 128,
               "nc_host_cpu_pool_bytes assumes a 128-byte aligned 64-wide block");
@@ -763,6 +776,9 @@ void CpuMxfp4Pool::worker_loop(int tid) {
 
 void CpuMxfp4Pool::run_single_range(int tid) {
     const int p = phase_.load(std::memory_order_relaxed);
+    // STRATA_NC_CPU_STATIC_TILES: a fixed stride per thread, so which tile a thread computes depends on the thread
+    // count alone. The default is the ticket below, which hands out tiles in wake order and changes the addends.
+    const bool static_tiles = nc_cpu_static_tiles();
     const int n_groups = cur_n_groups_;
     const int H = cur_latent_dim_;
     const int I = cur_inter_dim_;
@@ -779,9 +795,8 @@ void CpuMxfp4Pool::run_single_range(int tid) {
         const int total_work = n_groups * tiles_per_grp;
         std::vector<strata::quant::sk::BlockQ8_1_G64> qx_grp;
         std::vector<float> sk_tile_out;
-        while (true) {
-            int w = next_work_.fetch_add(1, std::memory_order_relaxed);
-            if (w >= total_work) break;
+        for (int w = static_tiles ? tid : next_work_.fetch_add(1, std::memory_order_relaxed); w < total_work;
+             w = static_tiles ? (w + num_threads_) : next_work_.fetch_add(1, std::memory_order_relaxed)) {
             int g_i = w / tiles_per_grp;
             int r0  = (w % tiles_per_grp) * TILE;
             int r1  = std::min(r0 + TILE, I);
@@ -876,9 +891,9 @@ void CpuMxfp4Pool::run_single_range(int tid) {
         }
     } else if (p == 2) {
         const size_t kq_per_I = static_cast<size_t>(I >> 5);
-        while (true) {
-            int idx = next_work_.fetch_add(1, std::memory_order_relaxed);
-            if (idx >= cur_total_group_toks_) break;
+        for (int idx = static_tiles ? tid : next_work_.fetch_add(1, std::memory_order_relaxed);
+             idx < cur_total_group_toks_;
+             idx = static_tiles ? (idx + num_threads_) : next_work_.fetch_add(1, std::memory_order_relaxed)) {
             nc_quant_f32_to_q8_1_cpu(
                 inter_buf_.data() + static_cast<size_t>(idx) * I,
                 kq_inter_q8_.data() + static_cast<size_t>(idx) * kq_per_I, I);
@@ -907,9 +922,8 @@ void CpuMxfp4Pool::run_single_range(int tid) {
         std::vector<float> sk_tile_out;
         int cached_sk_grp = -1;
 
-        while (true) {
-            int w = next_work_.fetch_add(1, std::memory_order_relaxed);
-            if (w >= total_work) break;
+        for (int w = static_tiles ? tid : next_work_.fetch_add(1, std::memory_order_relaxed); w < total_work;
+             w = static_tiles ? (w + num_threads_) : next_work_.fetch_add(1, std::memory_order_relaxed)) {
             int g_i = w / tiles_per_grp;
             int r0  = (w % tiles_per_grp) * TILE;
             int r1  = std::min(r0 + TILE, H);

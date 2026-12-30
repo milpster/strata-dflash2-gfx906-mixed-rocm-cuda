@@ -1,0 +1,22 @@
+Running as unit: run-p4097824-i29241292.scope; invocation ID: 9fdd037f5dae4fd68fc81bba2c845082
+[nc] Tekken v15 tokenizer loaded (262144 vocab) in 0.49s
+[nc] Loading Mistral 5 NemoChonk [native GGUF] (40 blocks: 32 GDP, 8 DSA, 28 MoE, 4 Dense, H=3072) on 2 GPU(s)...
+[nc] super-chunk: S=16384 sub=8192 (2 sub-chunks), carrier 63856 B/token = 997.8 MiB on GPU 0, 12104.0 MiB free after it
+[nc] super-chunk: S=16384 sub=8192 (2 sub-chunks), carrier 63856 B/token = 997.8 MiB on GPU 1, 12104.0 MiB free after it
+[nc] Loaded in 43.41s | CPU=7 thr (mxfp4=avx2-fma, sk=avx2) | FP8=0 KQ_lin=393 KQ_exp=0 SK=0 | P2P=1 | overlap=1 | promote=3 | MTP=0 | eprof=0 | kv=bf16 | chunk=8192
+[nc]   GPU 0 (AMD Radeon VII, sm_90 FP32-SIMT, blocks 0..19): dense=3.12 GiB, kv+scratch=3.97 GiB, experts=6.67 GiB (153/512 slots/MoE = 29.9%)
+[nc]   GPU 1 (AMD Radeon VII, sm_90 FP32-SIMT, blocks 20..39): dense=3.97 GiB, kv+scratch=3.97 GiB, experts=5.80 GiB (133/512 slots/MoE = 26.0%)
+[nc]   Total VRAM experts: 4004/14336 (27.9%, peer=0) | Host RAM experts: 16.09 GiB
+[nc] Host expert budget: 16.09 GiB | host-only 3640/10332 resident (11.33 GiB) | vram copies 1530/4004 (4.76 GiB, promotion source) | arena 16.09 GiB total | streamed 6692 experts (20.83 GiB) | total 20.00 / 20.00 GiB
+[nc-http] OpenAI-compatible HTTP+SSE server listening on http://127.0.0.1:8010/v1
+[nc-http] model=NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL gpus=2 peer=-1 mtp=0 (depth=3) max_ctx=262144 vram_experts=4004/14336
+[nc-http] Strata Web UI: add OpenAI-compatible connection with base URL http://127.0.0.1:8010/v1
+[nc-stream] chunk_tokens=16419 req_tokens=16419 chunk_wall_ms=173714.217 batches=720 streamed_experts=7246 cold_experts=7033 read_bytes=24218566656 rchar_delta=24218566781 active_read_ms=24919.748 wall_ms=173714.445 volume_MiB_per_token=1.4067 wall_equiv_MiBps=132.96 active_MiBps=926.84 read_share_pct=14.35 router_sync_ms=20104.741 cold_read_ms=24460.950 h2d_copy_ms=67.892 gpu_sync_ms=2601.155 cpu_join_ms=91064.277 promo_ms=470.383 promo_read_ms=458.798
+[nc] super-chunk: falling back to the chunk-major loop: the prompt has 2 tokens, fewer than one super-chunk (16384)
+[nc-stream] chunk_tokens=2 req_tokens=16421 chunk_wall_ms=1459.656 batches=743 streamed_experts=7430 cold_experts=7199 read_bytes=24833556480 rchar_delta=24833556730 active_read_ms=25683.674 wall_ms=175211.121 volume_MiB_per_token=1.4422 wall_equiv_MiBps=135.17 active_MiBps=922.11 read_share_pct=14.66 router_sync_ms=20651.890 cold_read_ms=25192.160 h2d_copy_ms=70.015 gpu_sync_ms=2601.218 cpu_join_ms=91094.797 promo_ms=504.185 promo_read_ms=491.514
+[nc-http] #1 SSE pp=16421 (93.7 tok/s) tg=16 (1.79 tok/s) hit=60.2% mtp=0.0% finish=length
+[nc] super-chunk: falling back to the chunk-major loop: the prompt has 8227 tokens, fewer than one super-chunk (16384)
+[nc-stream] chunk_tokens=8227 req_tokens=8227 chunk_wall_ms=83954.196 batches=623 streamed_experts=6248 cold_experts=6051 read_bytes=20882915328 rchar_delta=20882915453 active_read_ms=23208.396 wall_ms=83954.241 volume_MiB_per_token=2.4207 wall_equiv_MiBps=237.22 active_MiBps=858.12 read_share_pct=27.64 router_sync_ms=4527.644 cold_read_ms=22846.730 h2d_copy_ms=61.716 gpu_sync_ms=23082.037 cpu_join_ms=32876.019 promo_ms=372.005 promo_read_ms=361.665
+[nc] super-chunk: falling back to the chunk-major loop: the prompt has 2 tokens, fewer than one super-chunk (16384)
+[nc-stream] chunk_tokens=2 req_tokens=8229 chunk_wall_ms=1161.718 batches=642 streamed_experts=6390 cold_experts=6175 read_bytes=21357527040 rchar_delta=21357527290 active_read_ms=23838.993 wall_ms=85151.517 volume_MiB_per_token=2.4752 wall_equiv_MiBps=239.20 active_MiBps=854.40 read_share_pct=28.00 router_sync_ms=4979.923 cold_read_ms=23443.820 h2d_copy_ms=63.550 gpu_sync_ms=23082.074 cpu_join_ms=32892.517 promo_ms=406.759 promo_read_ms=395.172
+[nc-http] #2 SSE pp=8229 (96.6 tok/s) tg=16 (3.50 tok/s) hit=77.5% mtp=0.0% finish=length

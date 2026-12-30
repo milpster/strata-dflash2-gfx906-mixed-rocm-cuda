@@ -1,8 +1,16 @@
 NEMOCHONK CPU EXPERT PATH: measurement, exact-order math, arena placement, GPU staging, decode budget
 2026-12-29. Branch nemochonk-merge. Read-only survey; only file written: this one.
 No engine edit, no build, no boot, no GPU, no prod 8009 call, no staging/commit, no contact with other lanes.
+Revision 4 corrects three Oracle defects in the W2-derived block of 4.3: the 21.7-24.7 TFLOP figure is cited to
+this document's own FLOP split at :438-439 (it is the pair's chunk arithmetic, not one card's), the 16 s no-hide
+term is derived as 7.14 TFLOP / 0.44 TFLOP/s = 16.3 s, and the good end of the band is capped at the measured
+49.5 s GPU union-busy, so it is -28.8 s/chunk and not -30. The no-hide end is -14 s and is still a gain; a wash
+needs H2D serialisation the model does not contain.
 Revision 2: Oracle review returned 14 defects (6 blocking); all 14 are answered inline where they occur. The
-answers are marked "corrected" or "WITHDRAWN" so a reader can see what changed and why. Two structural results:
+answers are marked "corrected" or "WITHDRAWN" so a reader can see what changed and why. Revision 3 withdraws the
+"8.8x to 15x cheaper per expert" transport ratio (see 4.3 and the review-status note at the end): a staged
+expert still costs its GPU arithmetic, so the claim survives only as the measured -14 to -28.8 s/chunk =
+128-165 tok/s band (the good end is capped by the pair's measured 49.5 s GPU union-busy). Two structural results:
 item (b) is withdrawn entirely (premise false, see 2.2) and the safe CPU path is therefore worth a few percent
 of prefill, not tens - which promotes GPU staging from "one option" to the only lever with scale.
 
@@ -490,15 +498,45 @@ answer on Q1 confirms this reading.
   arm B: host-resident CPU buckets of a layer go to plan.cold_pcie with use_tc=false, gated to chunks at or above
          cold_stage_min_t (default 512, X:587) and to buckets large enough to amortise 3.19 MiB. Cost model,
          per staged expert: one 3.19 MiB memcpy out of the arena (it is RAM-resident, so a memcpy not a pread:
-         X:2448-2452 / XU:2492-2495), about 0.32 ms at 10 GB/s, plus one 3.19 MiB H2D at 6.3 GB/s, 0.51 ms, so
-         about 0.83 ms per expert. The CPU alternative for the same expert is 160 pairs (derived) * 12.58 MFLOP
-         = 2.01 GFLOP. At the 275 GFLOP/s aggregate of 3.3 that is 7.3 ms of chunk wall (12.6 ms at the 160
-         GFLOP/s lower bound), so staging is 8.8x to 15x cheaper per expert than the pool, IF the GPU has spare
-         FLOPs (it does, at 18.1 percent busy)
-         and IF the H2D does not serialise against the work it joins. Note what the ratio does NOT buy: 7.3 ms of
-         a 25.97 s CPU wall per expert times 3549 host-only experts is 25.9 s, i.e. the whole wall - so staging
-         removes essentially the entire CPU term, but 4-7 TFLOP of GPU work is added to a card that is
-         already read-bound. The gain must therefore be measured as end-to-end wall, not summed from this ratio.
+         X:2448-2452 / XU:2492-2495), about 0.33 ms at 10 GB/s (3.19 MiB = 3.345 MB), plus one 3.19 MiB H2D at
+         6.3 GB/s, 0.53 ms, so about 0.86 ms per expert of TRANSPORT. The CPU alternative for the same expert is
+         160 pairs (derived) * 12.58 MFLOP = 2.01 GFLOP, which at the 275 GFLOP/s aggregate of 3.3 is 7.3 ms of
+         chunk wall (12.6 ms at the 160 GFLOP/s lower bound).
+         CORRECTED COST COMPARISON (revision 3): 0.86 ms of transport is NOT the whole cost of a staged expert,
+         and "8.8x to 15x cheaper" (revisions 1 and 2, :4.3, Wave 2 and Top-5 finding 2) was a transport ratio,
+         not a work ratio. The staged expert still has to be COMPUTED, on the GPU, for the same 2.01 GFLOP:
+           staged: 0.86 ms of memcpy + H2D, PLUS 2.01 GFLOP of GPU arithmetic
+           CPU:    2.01 GFLOP of CPU arithmetic in 7.3-12.6 ms, and no link at all
+         So the honest per-expert statement is "0.86 ms + GPU_COMPUTE versus 7.3-12.6 ms", and the gain is set by
+         the ratio of GPU to CPU arithmetic rate, not by the link. There is no 8.8x to 15x per expert, and this
+         document withdraws it.
+         WHAT THE WHOLE SET ACTUALLY BUYS, from the measured W2 numbers (w2_analysis:2.3 and 3.3 C1, and this
+         document's own FLOP split at :438-439):
+         cpu_join is MEASURED at 32.06 s/chunk at 16k S=0, not the 25.97 s modelled here (the model is 19 percent
+         low). The chunk is 2,293,760 pairs x 12.583 MFLOP = 28.86 TFLOP in total, of which the pair's GPU side
+         already carries 21.7-24.7 TFLOP (:438-439). Staging moves 3549 host-only experts x 2.01 GFLOP = 7.14
+         TFLOP onto that same GPU side, which is +29 to +33 percent of the pair's existing chunk arithmetic, plus
+         3549 x 3.19 MiB = 11.05 GiB of link, i.e. 1.9 s at 6.3 GB/s. Two cases:
+           all of the added GPU work hides in the 28.8 s of both-cards-idle wall -> the subtraction gives
+           -32 + ~2 = -30 s/chunk, but that is CAPPED at the 49.5 s union floor to -28.8 s/chunk (see below)
+           none of it hides and the pair's GPU is the limit -> the 7.14 TFLOP is charged at the rate the pair is
+           already running at: 21.7 TFLOP / 49.5 s of measured GPU union-busy = 0.44 TFLOP/s, so
+           7.14 / 0.44 = 16.3 s, and net -32 + 16.3 + 1.9 = -13.8, i.e. -14 s/chunk. Feasibility check on that
+           charge: union-busy becomes 49.5 + 16.3 = 65.8 s, still inside the 78.3 s chunk, so no end of this
+           band needs more card time than the chunk contains. A strictly serialised reading of the same 65.8 s
+           busy would put the wall there instead (-12.5 s), so -14 is the OPTIMISTIC edge of the no-hide case
+           rather than its worst case.
+         THE 49.5 s FLOOR, which caps the good end: the measured GPU union-busy is 49.5 s of the 78.3 s chunk,
+         so no arm can take the wall below 49.5 s. -32 s would give 78.3 - 32 = 46.3 s, and -30 s gives 48.3 s -
+         both UNDER the floor and therefore not attainable. The attainable good end is a 28.8 s cut, 78.3 - 28.8
+         = 49.5 s, i.e. exactly the union floor. That is the cap this document uses, and it is the same 49.5 s
+         that produces 165 tok/s (8192 / 49.5); the two ends are consistent only with the cap applied.
+         So the defensible band is -14 to -28.8 s/chunk, i.e. 128-165 tok/s (1.22-1.58x), and a 16k A/B pair
+         decides which end it lands on. The worst case is NOT a wash: -14 s is still a gain, and it is the end
+         that assumes none of the added GPU work hides at all. A wash (0 s) needs something this model does not
+         contain - H2D serialising against the work it feeds, or the card running below the 0.44 TFLOP/s it
+         already achieves - which is exactly what the pair and the H2D counters are for. The gain must be
+         measured as end-to-end wall.
   arm C: arm B plus the accepted-output diff: logits, ordered routed indices, greedy tokens, sha of a warm temp-0
          run, plus tools/nemochonk_quality_gate.py.
   kill condition: any nonzero greedy-token diff at temp 0 without an explicit operator waiver.
@@ -603,9 +641,13 @@ Wave 2 (guarded, needs operator sign-off; Oracle confirms Q1 that this and Wave 
   exactly: host-only experts are 3549 of the 5189 arena-resident experts (68.4 percent of the ARENA, which is a
   different quantity from a share of the pairs and is what an earlier revision misquoted). Of the pairs on
   card2, the CPU's share is 567,840 / 1,146,880 = 49.5 percent at the uniform ceiling and 28.8 percent at the
-  14.4 percent bound, so staging removes about 29-50 percent of card2's pairs, not 68 percent. The arithmetic
-  says the memcpy plus H2D is 8.8x to 15x cheaper per expert than the pool, so the risk is exactness and H2D
-  serialisation, not FLOP capacity.
+  14.4 percent bound, so staging removes about 29-50 percent of card2's pairs, not 68 percent. The 0.86 ms of
+  memcpy plus H2D is NOT a work comparison against the pool: a staged expert still costs its 2.01 GFLOP of GPU
+  arithmetic, so the earlier "8.8x to 15x cheaper per expert" is withdrawn (4.3). Against the MEASURED 32.06
+  s/chunk cpu_join, the whole set adds 7.14 TFLOP (+29 to +33 percent of the card's existing chunk arithmetic)
+  and 1.9 s of link, for a net -14 to -28.8 s/chunk = 128-165 tok/s (w2_analysis:2.3, 3.3 C1; the good end is
+  the 49.5 s GPU union-busy floor, not the -30 the earlier arithmetic printed). The risks are exactness and H2D
+  serialisation, not FLOP capacity - plus the open question of whether the added GPU work hides at all.
 
 Wave 3 (guarded, needs sign-off): arena re-spread (section 3), only after Wave 0 proves which stage is exposed,
   and only with the per-layer L1-L4 counters, because the measured 39.68/36.43 s split says the current split is
@@ -634,10 +676,15 @@ Open questions, with Oracle's answers now recorded
      divergence does not exist. Item d4 is downgraded from a risk to a one-line confirmation.
 
 Review status: revision 1 was NOT APPROVED with 14 defects (6 blocking). This revision answers all 14 at the site
-of each: (1) item (b) withdrawn in 2.2, (2) item (a) re-scoped to decode in 2.1, (3) hsum tree corrected in 2.0,
-(4) GPU activation rounding stated precisely in 2.0, (5) proportional split recomputed in 3.2, (6) GPU FLOP bounds
-corrected in 3.3, (7) lane/block mapping added to 4.2, (8) CPU topology and pool-owner corrected in 2.7,
-(9) MiB/MB link arithmetic corrected in 5.1, (10) T=1 dispatch path corrected in 5.2, (11) instrumentation cost
+of each, and revision 3 adds one wording fix from the W2 review: the "8.8x to 15x cheaper per expert" transport
+ratio is withdrawn in 4.3, Wave 2 and Top-5 finding 2, and replaced by the measured end-to-end band
+(-14 to -28.8 s/chunk = 128-165 tok/s, capped by the measured 49.5 s union-busy;
+nemochonk_w2_analysis_and_next_wave_plan_20261229.md:2.3, 3.3 C1).
+What follows are revision 2's answers: (1) item (b) withdrawn in 2.2, (2) item (a) re-scoped to decode in 2.1,
+(3) hsum tree corrected in 2.0, (4) GPU activation rounding stated precisely in 2.0, (5) proportional split
+recomputed in 3.2, (6) GPU FLOP bounds corrected in 3.3, (7) lane/block mapping added to 4.2,
+(8) CPU topology and pool-owner corrected in 2.7, (9) MiB/MB link arithmetic corrected in 5.1,
+(10) T=1 dispatch path corrected in 5.2, (11) instrumentation cost
 re-stated in 1.2, (12) the 68 percent claim reworded in Wave 2, (13) citations re-derived throughout,
 (14) fractions, leg times, line totals and the exactness arm corrected in 2.4, 2.9 and Wave 1.
 
@@ -658,8 +705,12 @@ re-stated in 1.2, (12) the 68 percent claim reworded in Wave 2, (13) citations r
    scale-into-each-weight (fold K:4081-4082) then an 8-lane shfl butterfly (K:4090-4092). GPU staging of host
    misses is therefore NOT rounding-neutral and cannot be made so by a flag: it is either an emulation kernel (slower than
    the existing GPU kernel) or an operator-signed-off change. That is the only lever with the arithmetic to
-   remove the whole 25.97 s term (7.3-12.6 ms of pool wall per expert versus 0.83 ms of memcpy plus H2D, 8.8x to
-   15x), which is exactly why it cannot be waved through on speed grounds.
+   remove the whole CPU term - measured at 32.06 s/chunk, not the 25.97 s modelled here - and the honest return
+   is net -14 to -28.8 s/chunk = 128-165 tok/s, because the staged experts still cost 7.14 TFLOP of GPU
+   arithmetic (+29 to +33 percent of the pair's existing chunk work) plus 1.9 s of link (4.3, w2_analysis:2.3),
+   and the good end is capped by the measured 49.5 s union-busy of the 78.3 s chunk. The older
+   "8.8x to 15x cheaper" is a transport-only ratio and is withdrawn. That combination - a large but conditional
+   gain and a rounding change - is exactly why it cannot be waved through on speed grounds.
 3. THE SCALAR TANH IS BIGGER THAN IT LOOKS AND WAS MISSED BY EVERY EXISTING COUNTER. Each (expert, token) pair
    activates I = 4096 values (A:804-810, A:826, A:841), so the chunk does 2.33e9 tanh calls at the routing
    ceiling. At 30-50 cycles each over seven threads that is 2.4-4.0 s of the 25.97 s CPU window (1.4-2.3 s at the
@@ -711,6 +762,11 @@ from 5-10 s to 1-3 s of the 25.97 s wall.
 The 275 GFLOP/s aggregate and the 7.3 ms per expert figures depend on the 3549-expert, 160-pairs and 12.58 MFLOP
 inputs and on the 25.97 s wall; the 29 percent-of-peak reading also depends on a 4.2 GHz clock assumption.
 The 160 pairs per expert is derived from 8192 rows times top-10 over 512 experts and must be replaced by the L1
-histogram when a layer's routing is skewed, which it certainly is. Section 4's staging advantage ignores H2D
-serialisation against the GPU work it would join, and Astra 2.1 item D is right that this needs the exactness
-gate before any speed claim.
+histogram when a layer's routing is skewed, which it certainly is. Section 4's staging gain is NOT the
+transport ratio revisions 1 and 2 quoted. It is the end-to-end band -14 to -28.8 s/chunk = 128-165 tok/s, taken
+from the measured 32.06 s/chunk cpu_join in W2, not from this document's 25.97 s model
+(nemochonk_w2_analysis_and_next_wave_plan_20261229.md:2.3, 3.3 C1). The good end is capped by the measured
+49.5 s GPU union-busy, which is why it is not the -30 the uncapped subtraction suggests; that end assumes the
+added 7.14 TFLOP hides in the both-cards-idle wall. The other end assumes it does not hide at all, and
+serialisation of H2D against the work it joins would push past it toward a wash. Astra 2.1 item D is right that
+this needs the exactness gate before any speed claim.

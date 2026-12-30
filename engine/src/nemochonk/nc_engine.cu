@@ -54,12 +54,94 @@ static inline double nc_mono_ms() {
     return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
 }
 
-static bool nc_stream_stats_env() {
-    static const bool on = []() {
-        const char* e = std::getenv("STRATA_NC_STREAM_STATS");
-        return e != nullptr && e[0] != '\0' && e[0] != '0';
+// STRATA_NC_STREAM_STATS is a level, not a switch: 0 off, 1 the [nc-stream] line, 2 adds the [nc-trunk] and
+// [nc-moe] stage timers, 3 adds the sampled trunk split. A numeric value clamps to 3, the literal ">=3" is also 3,
+// and anything else is 0 with one warning, so a value nobody meant can only turn instrumentation off.
+static int nc_stream_stats_level() {
+    static const int lvl = []() {
+        const char* raw = std::getenv("STRATA_NC_STREAM_STATS");
+        std::string v;
+        if (raw != nullptr) {
+            v = raw;
+            const size_t b = v.find_first_not_of(" \t\r\n");
+            const size_t e = v.find_last_not_of(" \t\r\n");
+            v = (b == std::string::npos) ? std::string() : v.substr(b, e - b + 1);
+        }
+        int level = 0;
+        if (!v.empty()) {
+            if (v == ">=3") {
+                level = 3;
+            } else {
+                char* end = nullptr;
+                const long n = std::strtol(v.c_str(), &end, 10);
+                if (end != nullptr && end != v.c_str() && *end == '\0')
+                    level = (int)std::min<long>(3L, std::max<long>(0L, n));
+                else
+                    std::fprintf(stderr, "[nc] STRATA_NC_STREAM_STATS='%s' is not a level (0..3 or \">=3\"): "
+                                         "instrumentation stays off\n", v.c_str());
+            }
+        }
+        // The per-launch MoE ring is read at the level-2 chunk-end drain. Without that drain every read would
+        // return cudaErrorNotReady, so a probe named below level 2 is reported once and left off.
+        const char* probe = std::getenv("STRATA_NC_MOE_PROBE");
+        if (probe != nullptr && probe[0] != '\0' && level < 2)
+            std::fprintf(stderr, "[nc] STRATA_NC_MOE_PROBE=%s needs STRATA_NC_STREAM_STATS=2 or more: probe off\n",
+                         probe);
+        return level;
     }();
-    return on;
+    return lvl;
+}
+
+// STRATA_NC_DSA_PROBE: the global block whose tile calls are timed one pair each (gate 0 item 4), or -1 when the
+// variable is unset or names no block. Read once, like STRATA_NC_STREAM_STATS above.
+static int nc_dsa_probe_block() {
+    static const int blk = []() {
+        const char* e = std::getenv("STRATA_NC_DSA_PROBE");
+        if (e == nullptr || e[0] == '\0') return -1;
+        char* end = nullptr;
+        const long n = std::strtol(e, &end, 10);
+        if (end == nullptr || end == e || *end != '\0' || n < 0 || n > 1000) return -1;
+        return (int)n;
+    }();
+    return blk;
+}
+
+// STRATA_NC_MOE_PARTIALS: 0 = off (the atomicAdd accumulation, unchanged), 1 = the deterministic partial table plus its
+// ascending-k gather, reserve = allocate the table and keep the atomics, which is the memory-matched control leg for
+// this same binary (about 75 expert slots a card ride on the table, so the comparison must hold that constant).
+// Refused with --superchunk at load: a layer-major visit rebases its task rows per batch, so one token's K partials can
+// straddle two launches and the gather would need a per-batch row list the first landing does not carry.
+enum class NcMoePartials : int { off = 0, on = 1, reserve = 2 };
+
+static NcMoePartials nc_moe_partials_mode() {
+    static const NcMoePartials mode = []() {
+        const char* e = std::getenv("STRATA_NC_MOE_PARTIALS");
+        if (e == nullptr || e[0] == '\0' || e[0] == '0') return NcMoePartials::off;
+        if (std::strcmp(e, "reserve") == 0) return NcMoePartials::reserve;
+        return NcMoePartials::on;
+    }();
+    return mode;
+}
+
+// STRATA_NC_COLD_STAGE_DEPTH: how many cold staging buffers the ping-pong is deepened to, 2 (unchanged) to
+// COLD_STAGE_BUFS_MAX. Unset, empty or out of range keeps the shipped depth of 2, so the default path allocates,
+// charges and indexes exactly what it does today.
+static constexpr int NC_COLD_STAGE_DEPTH_MAX = 8;
+
+static int nc_cold_stage_depth() {
+    static const int depth = []() {
+        const char* e = std::getenv("STRATA_NC_COLD_STAGE_DEPTH");
+        if (e == nullptr || e[0] == '\0') return 2;
+        char* end = nullptr;
+        const long n = std::strtol(e, &end, 10);
+        if (end == nullptr || end == e || *end != '\0' || n < 2 || n > NC_COLD_STAGE_DEPTH_MAX) {
+            std::fprintf(stderr, "[nc] STRATA_NC_COLD_STAGE_DEPTH='%s' is not a depth (2..%d): keeping 2\n", e,
+                         NC_COLD_STAGE_DEPTH_MAX);
+            return 2;
+        }
+        return (int)n;
+    }();
+    return depth;
 }
 
 // --superchunk: bytes of the S-wide carrier, one card, computed from the allocations the load really makes.
@@ -97,8 +179,23 @@ static uint64_t nc_read_rchar() {
     return v;
 }
 
+// One MoE layer's stage pair as recorded, read out at the chunk-end drain: the layer, the card it ran on, the
+// plan's own counters (no timer) and the event slot whose pair carries its stage_ms.
+struct NcMoeStageRecord {
+    int dev = -1;
+    int slot = -1;
+    int layer = -1;
+    int groups = 0;
+    int rows = 0;
+    int max_g = 0;
+    int cold = 0;
+    int peer = 0;
+    int cpu_groups = 0;
+};
+
 struct NcStreamStats {
-    bool enabled = nc_stream_stats_env();
+    bool enabled = nc_stream_stats_level() >= 1;
+    bool perf = nc_stream_stats_level() >= 2;
     bool active = false;
     uint64_t rchar_start = 0;
     uint64_t streams_start = 0;
@@ -114,9 +211,30 @@ struct NcStreamStats {
     double cpu_join_ms = 0.0;
     double promo_ms = 0.0;
     double promo_read_ms = 0.0;
+    // --nc-read-ring: the reader's own share of the cold read, and what the engine thread waited for it.
+    bool     read_pipe_on = false;
+    int      read_pipe_depth = 0;
+    int      read_pipe_readers = 0;
+    bool     read_pipe_direct = false;
+    bool     read_pipe_repack = false;
+    double   read_wait_ms = 0.0;
+    double   reader_read_ms = 0.0;
+    double   reader_repack_ms = 0.0;
+    int      read_inflight_max = 0;
+    uint64_t short_reads = 0;
+    uint64_t pread_fallbacks = 0;
+    // Level 2 stage timers: the block spans are read out of the per-card event pairs at the chunk-end drain, so
+    // only the sums and the top-5 scratch live here. A block span is the trunk region plus the mixer/norm/wide
+    // work queued in the same region, never a GEMM-only time.
+    double trunk_ms = 0.0;
+    int64_t trunk_blocks = 0;
+    std::vector<float> block_span_ms;
+    std::vector<int> block_id;
+    std::vector<NcMoeStageRecord> moe_stages;
 
     void begin(const NcStats& s) {
-        enabled = nc_stream_stats_env();
+        enabled = nc_stream_stats_level() >= 1;
+        perf = nc_stream_stats_level() >= 2;
         active = enabled;
         rchar_start = enabled ? nc_read_rchar() : 0;
         streams_start = s.host_file_streams;
@@ -124,6 +242,14 @@ struct NcStreamStats {
         t_start_ms = enabled ? nc_mono_ms() : 0.0;
         tokens = batches = cold_experts = 0;
         router_sync_ms = cold_read_ms = h2d_copy_ms = gpu_sync_ms = cpu_join_ms = promo_ms = promo_read_ms = 0.0;
+        read_wait_ms = reader_read_ms = reader_repack_ms = 0.0;
+        read_inflight_max = 0;
+        short_reads = pread_fallbacks = 0;
+        trunk_ms = 0.0;
+        trunk_blocks = 0;
+        block_span_ms.clear();
+        block_id.clear();
+        moe_stages.clear();
     }
 };
 
@@ -600,21 +726,29 @@ struct GpuCtx {
     cudaEvent_t promo_ring_ev[PROMO_RING] = {};
     int         promo_ring_cur = 0;
 
-    // Ping-pong PCIe staging buffers for GPU prefill of cold host-RAM experts (sm_80+, auto-gated by H2D BW)
+    // Ping-pong PCIe staging buffers for GPU prefill of cold host-RAM experts (sm_80+, auto-gated by H2D BW).
+    // COLD_STAGE_BUFS is the shipped depth and stays the name; COLD_STAGE_BUFS_MAX is the compile-time capacity the
+    // ten arrays below are sized for, and cold_stage_depth is the depth the load resolves (default 2, so the ring
+    // is indexed, charged and allocated exactly as before unless STRATA_NC_COLD_STAGE_DEPTH raises it).
     static constexpr int COLD_STAGE_BUFS = 2;
+    static constexpr int COLD_STAGE_BUFS_MAX = NC_COLD_STAGE_DEPTH_MAX;
+    int             cold_stage_depth = COLD_STAGE_BUFS;
     int             cold_stage_slots = 0;
     int             cold_stage_cur = 0;
     int             cold_stage_min_t = 512;
-    uint8_t*        h_cold_stage[COLD_STAGE_BUFS] = {};
-    uint8_t*        d_cold_stage[COLD_STAGE_BUFS] = {};
-    GpuExpertGroup* h_cold_groups[COLD_STAGE_BUFS] = {};
-    GpuExpertGroup* d_cold_groups[COLD_STAGE_BUFS] = {};
-    int32_t*        h_cold_tok[COLD_STAGE_BUFS] = {};
-    int32_t*        d_cold_tok[COLD_STAGE_BUFS] = {};
-    float*          h_cold_wt[COLD_STAGE_BUFS] = {};
-    float*          d_cold_wt[COLD_STAGE_BUFS] = {};
-    cudaEvent_t     ev_cold_copy[COLD_STAGE_BUFS] = {};
-    cudaEvent_t     ev_cold_compute[COLD_STAGE_BUFS] = {};
+    uint8_t*        h_cold_stage[COLD_STAGE_BUFS_MAX] = {};
+    // --nc-read-ring: one batch's payload for the inline read, allocated only when the ring owns the cold payload.
+    // It is what keeps the request-time off arm and a single-token call off the ring's slot 0.
+    uint8_t*        h_cold_inline = nullptr;
+    uint8_t*        d_cold_stage[COLD_STAGE_BUFS_MAX] = {};
+    GpuExpertGroup* h_cold_groups[COLD_STAGE_BUFS_MAX] = {};
+    GpuExpertGroup* d_cold_groups[COLD_STAGE_BUFS_MAX] = {};
+    int32_t*        h_cold_tok[COLD_STAGE_BUFS_MAX] = {};
+    int32_t*        d_cold_tok[COLD_STAGE_BUFS_MAX] = {};
+    float*          h_cold_wt[COLD_STAGE_BUFS_MAX] = {};
+    float*          d_cold_wt[COLD_STAGE_BUFS_MAX] = {};
+    cudaEvent_t     ev_cold_copy[COLD_STAGE_BUFS_MAX] = {};
+    cudaEvent_t     ev_cold_compute[COLD_STAGE_BUFS_MAX] = {};
 
     float* d_streams = nullptr;
     __nv_bfloat16* d_emb_in = nullptr;
@@ -664,6 +798,11 @@ struct GpuCtx {
     __nv_bfloat16* d_latent_in = nullptr;
     float*         d_latent_in_f32 = nullptr;
     float*         d_latent_accum = nullptr;
+    // STRATA_NC_MOE_PARTIALS: this card's table, Tmax * K rows of L floats. Null when the switch is off, on
+    // "reserve", or on a card whose blocks are all dense (that card never dispatches an expert layer).
+    // The task-row map is Tmax * K int32 and is filled per layer, -1 for every pair no GPU task row serves.
+    float*         d_moe_partials = nullptr;
+
     float*         d_latent_cpu_in = nullptr;
     __nv_bfloat16* d_latent_normed = nullptr;
     __nv_bfloat16* d_moe_inter = nullptr;
@@ -692,6 +831,13 @@ struct GpuCtx {
     int32_t* h_task_tok = nullptr;
     float*   h_task_wt = nullptr;
     GpuExpertGroup* h_groups = nullptr;
+    // STRATA_NC_MOE_PARTIALS: this card's task-row map, and the host mirror the emission writes. One per card
+    // because each card runs its own MoE layers and refills the map for every layer it dispatches.
+    int32_t* d_task_of_pair = nullptr;
+    std::vector<int32_t> h_task_of_pair;
+    // STRATA_NC_MOE_PARTIALS: this card actually holds the table (it owns a MoE layer) and accumulates into it.
+    // False on a card whose blocks are all dense, and false for every card when the switch is off or on "reserve".
+    bool moe_partials_on = false;
 
     // Event-pipelined MoE dispatch (zero GPU-idle stream syncs + single D2H router & H2D task/group packet rings!)
     uint8_t*        d_router_d2h = nullptr;
@@ -724,6 +870,113 @@ struct GpuCtx {
     // soon as the copy has read it; chunk-major guards its own h_groups the same way with ev_h2d_groups.
     cudaEvent_t     ev_sc_groups = nullptr;
     bool            sc_groups_pending = false;
+    // Level-2 stage timers (STRATA_NC_STREAM_STATS >= 2). Timing must be enabled, so these cannot reuse the
+    // cudaEventDisableTiming events above. 32 span pairs cover the 20 blocks a card holds, 32 stage pairs cover any
+    // split of the 28 MoE layers. Both sets are created once at load and read at the chunk-end drain.
+    static constexpr int TRUNK_PAIRS = 32;
+    static constexpr int MOE_PAIRS   = 32;
+    cudaEvent_t     ev_trunk[TRUNK_PAIRS * 2] = {};
+    cudaEvent_t     ev_moe[MOE_PAIRS * 2] = {};
+    int             trunk_pair_n = 0;
+    int             trunk_block[TRUNK_PAIRS] = {};
+    bool            trunk_span_open = false;
+    int             moe_pair_n = 0;
+    int             moe_slot_next = 0;
+    // Level-2 DSA and WY stage pairs (STRATA_NC_STREAM_STATS >= 2), sized from this card's own placement so that no
+    // --split can outgrow them: two pairs per DSA block (the indexer tile loop, then the MQA call) and one per GDP
+    // block (its WY prefill). A pair is reopened once per chunk and read at that chunk's own drain, so the count never
+    // scales with the tile loop or with the number of chunks a request runs. Timing must be enabled here, so these
+    // cannot reuse the cudaEventDisableTiming events above.
+    static constexpr int DSAWY_SLOTS_MAX = 64;
+    enum : uint8_t { DSAWY_IDX = 0, DSAWY_MQA = 1, DSAWY_WY = 2 };
+    struct DsaWyPair {
+        int     layer = -1;
+        uint8_t role = DSAWY_IDX;
+        bool    opened = false;   // the start record landed
+        bool    closed = false;   // both records landed, so the pair may be read
+        int     rows = 0;
+        int     mi = 0;
+        int     mk = 0;
+        int     sparse = 0;
+    };
+    cudaEvent_t ev_dsawy[DSAWY_SLOTS_MAX * 2] = {};
+    DsaWyPair   dsawy[DSAWY_SLOTS_MAX];
+    int         dsawy_n = 0;
+    // STRATA_NC_DSA_PROBE: the opt-in per-call ring of gate 0 item 4, for ONE named global block. Two pairs per tile
+    // call separate the score launch from the selection launch, so the size follows the call count: T/IDX_TILE calls
+    // per layer per chunk is 256 pairs (512 events) at 8k and 512 pairs (1024 events) at 16k. It is its own
+    // allocation, created only when the variable names a block and the level is 2 or more, and it feeds nothing but
+    // the [nc-probe] diagnostic lines.
+    cudaEvent_t* ev_probe = nullptr;
+    int          probe_pairs = 0;
+    int          probe_calls = 0;    // calls recorded so far in this chunk
+    bool            stage_ev_inited = false;
+
+    // One block span: the pair opens at the top of the block's own body (after the cross-card bridge copy, which
+    // is not this block's trunk cost) and closes at the block's last trunk point, before any MoE hand-over, so a
+    // dense block records its span too. A pair whose opening record fails is not closed, so the counts cannot drift.
+    void trunk_span_begin(int block) {
+        if (!stage_ev_inited || trunk_pair_n >= TRUNK_PAIRS) return;
+        trunk_block[trunk_pair_n] = block;
+        trunk_span_open = (cudaEventRecord(ev_trunk[trunk_pair_n * 2], stream) == cudaSuccess);
+    }
+    void trunk_span_end() {
+        if (!stage_ev_inited || !trunk_span_open) return;
+        if (cudaEventRecord(ev_trunk[trunk_pair_n * 2 + 1], stream) == cudaSuccess) ++trunk_pair_n;
+        trunk_span_open = false;
+    }
+    // One MoE layer's stage pair. The slot is assigned at open and the count advances at close, so a pair that was
+    // never closed is never read.
+    int moe_stage_begin() {
+        if (!stage_ev_inited || moe_slot_next >= MOE_PAIRS) return -1;
+        const int slot = moe_slot_next;
+        if (cudaEventRecord(ev_moe[slot * 2], stream) != cudaSuccess) return -1;
+        ++moe_slot_next;
+        return slot;
+    }
+    void moe_stage_end(int slot) {
+        if (!stage_ev_inited || slot < 0 || slot >= MOE_PAIRS) return;
+        if (cudaEventRecord(ev_moe[slot * 2 + 1], stream) == cudaSuccess) moe_pair_n = std::max(moe_pair_n, slot + 1);
+    }
+    // The level-2 pair of one block. The slot is this block's fixed position in the placement, so a pair is reopened
+    // and overwritten once per chunk and read at the end of its own chunk. A pair whose opening record fails is left
+    // unclosed and therefore never read; the drain clears every slot after reading it.
+    int dsawy_find(int layer, uint8_t role) const {
+        if (layer < 0) return -1;
+        for (int s = 0; s < dsawy_n; ++s)
+            if (dsawy[s].layer == layer && dsawy[s].role == role) return s;
+        return -1;
+    }
+    void dsawy_begin(int slot, int rows, int mi, int mk, int sparse) {
+        if (!stage_ev_inited || slot < 0 || slot >= dsawy_n) return;
+        dsawy[slot].rows = rows;
+        dsawy[slot].mi = mi;
+        dsawy[slot].mk = mk;
+        dsawy[slot].sparse = sparse;
+        dsawy[slot].closed = false;
+        dsawy[slot].opened = (cudaEventRecord(ev_dsawy[slot * 2], stream) == cudaSuccess);
+    }
+    void dsawy_end(int slot) {
+        if (!stage_ev_inited || slot < 0 || slot >= dsawy_n || !dsawy[slot].opened) return;
+        dsawy[slot].closed = (cudaEventRecord(ev_dsawy[slot * 2 + 1], stream) == cudaSuccess);
+    }
+    // A pair that turned out not to be its stage (a WY prefill that fell back to the recurrence) is dropped before
+    // anything reads it, so the fallback time is reported as neither WY nor anything else.
+    void dsawy_cancel(int slot) {
+        if (slot < 0 || slot >= dsawy_n) return;
+        dsawy[slot].opened = false;
+        dsawy[slot].closed = false;
+    }
+    // The probe ring: exactly one pair per tile call, reused by the next call once one ring-length of calls has been
+    // recorded and read back, so a chunk wider than the ring still reports a floor rather than an overflow.
+    void probe_begin(int call) {
+        if (ev_probe == nullptr || call < 0 || call >= probe_pairs) return;
+        (void)cudaEventRecord(ev_probe[call * 2], stream);
+    }
+    void probe_end(int call) {
+        if (ev_probe == nullptr || call < 0 || call >= probe_pairs) return;
+        (void)cudaEventRecord(ev_probe[call * 2 + 1], stream);
+    }
     float*         h_latent_cpu_ring[CPU_OUT_RING] = {};
     cudaEvent_t    cpu_ring_ev[CPU_OUT_RING] = {};
     bool           cpu_ring_busy[CPU_OUT_RING] = {};
@@ -773,10 +1026,11 @@ struct GpuCtx {
             if (promo_ring_ev[i]) { cudaEventDestroy(promo_ring_ev[i]); promo_ring_ev[i] = nullptr; }
             if (h_promo_ring[i])  { cudaFreeHost(h_promo_ring[i]); h_promo_ring[i] = nullptr; }
         }
-        for (int i = 0; i < COLD_STAGE_BUFS; ++i) {
+        for (int i = 0; i < cold_stage_depth; ++i) {
             if (ev_cold_copy[i])    { cudaEventDestroy(ev_cold_copy[i]); ev_cold_copy[i] = nullptr; }
             if (ev_cold_compute[i]) { cudaEventDestroy(ev_cold_compute[i]); ev_cold_compute[i] = nullptr; }
             if (h_cold_stage[i])    { cudaFreeHost(h_cold_stage[i]); h_cold_stage[i] = nullptr; }
+            if (i == 0 && h_cold_inline) { (void)cudaFreeHost(h_cold_inline); h_cold_inline = nullptr; }
             if (h_cold_groups[i])   { cudaFreeHost(h_cold_groups[i]); h_cold_groups[i] = nullptr; }
             if (h_cold_tok[i])      { cudaFreeHost(h_cold_tok[i]); h_cold_tok[i] = nullptr; }
             if (h_cold_wt[i])       { cudaFreeHost(h_cold_wt[i]); h_cold_wt[i] = nullptr; }
@@ -784,6 +1038,7 @@ struct GpuCtx {
             d_cold_tok[i] = nullptr; d_cold_wt[i] = nullptr;
         }
         cold_stage_slots = 0;
+        cold_stage_depth = COLD_STAGE_BUFS;
         for (void* p : allocs) cudaFree(p);
         allocs.clear();
         d_dflash2_taps = nullptr;
@@ -802,6 +1057,7 @@ struct GpuCtx {
         free_host(h_w2_ptrs); free_host(h_s2_ptrs);
         free_host(h_task_tok); free_host(h_task_wt);
         free_host(h_groups);
+        h_task_of_pair.clear();
         free_host(h_sc_groups);
         d_sc_groups = nullptr;
         free_host(h_task_pkt);
@@ -824,6 +1080,28 @@ struct GpuCtx {
         h2d_groups_pending = false;
         if (ev_sc_groups) { cudaEventDestroy(ev_sc_groups); ev_sc_groups = nullptr; }
         sc_groups_pending = false;
+        for (int i = 0; i < TRUNK_PAIRS * 2; ++i) {
+            if (ev_trunk[i]) { const cudaError_t e = cudaEventDestroy(ev_trunk[i]); (void)e; ev_trunk[i] = nullptr; }
+        }
+        for (int i = 0; i < MOE_PAIRS * 2; ++i) {
+            if (ev_moe[i]) { const cudaError_t e = cudaEventDestroy(ev_moe[i]); (void)e; ev_moe[i] = nullptr; }
+        }
+        if (ev_probe) {
+            for (int i = 0; i < probe_pairs * 2; ++i)
+                if (ev_probe[i]) cudaEventDestroy(ev_probe[i]);
+            std::free(ev_probe);
+            ev_probe = nullptr;
+        }
+        probe_pairs = probe_calls = 0;
+        for (int i = 0; i < dsawy_n * 2; ++i) {
+            if (ev_dsawy[i]) { const cudaError_t e = cudaEventDestroy(ev_dsawy[i]); (void)e; ev_dsawy[i] = nullptr; }
+        }
+        for (int i = 0; i < dsawy_n; ++i) dsawy[i] = DsaWyPair{};
+        dsawy_n = 0;
+        trunk_pair_n = moe_pair_n = 0;
+        trunk_span_open = false;
+        moe_slot_next = 0;
+        stage_ev_inited = false;
         if (cublas) { cublasDestroy(cublas); cublas = nullptr; }
         if (copy_stream) { cudaStreamDestroy(copy_stream); copy_stream = nullptr; }
         if (stream) { cudaStreamDestroy(stream); stream = nullptr; }
@@ -1472,7 +1750,11 @@ struct NcEngine::Impl {
     std::vector<std::vector<std::pair<int, float>>> gpu_buckets;
     std::vector<std::vector<std::pair<int, float>>> peer_buckets;
     std::vector<std::vector<std::pair<int, float>>> cpu_buckets;
-
+    // The routed k of each gpu_buckets entry, so a task row can name the pair (row, k) it serves. Only filled when the
+    // partial table is on; the buckets themselves are untouched.
+    std::vector<std::vector<int32_t>> gpu_bucket_ks;
+    // The same for cpu_buckets: a staged expert's rows also need the routed k of their pair.
+    std::vector<std::vector<int32_t>> cpu_bucket_ks;
     std::unique_ptr<CpuMxfp4Pool> cpu_pool;
 
     ~Impl() = default;
@@ -2418,6 +2700,20 @@ struct NcEngine::Impl {
         }
     };
     NcHostBudget host_budget;
+    // --nc-read-ring: one pipeline for the whole load (one ring, one stager, W readers). It hangs off Impl and the
+    // dispatch plan carries only the per-layer decision as plain data, so the plan stays copyable.
+    std::unique_ptr<NcReadPipeline> read_pipeline;
+    int  read_pipeline_slots = 0;
+    bool read_pipeline_wanted = false;
+    // STRATA_NC_MXFP4_FIXED_TRIP: resolved once per forward, beside read_pipeline_wanted and for the same reason
+    // (plan 5.2.1). A function-static here would freeze the arm at the first call and make a same-boot on/off
+    // pair silently measure 1.00x; per forward is the unit a measurement leg switches on.
+    bool mxfp4_fixed_trip = false;
+    std::string read_pipeline_reason;   // last fall-through reason, printed once
+    std::vector<NcColdBatch> cold_batches;   // engine-thread scratch, reused per layer
+    std::vector<int> read_pipeline_serv;     // per card: its index in the pipeline's device table, -1 = not served
+    uint64_t read_short_base = 0;            // pipeline counters are load-lifetime; the request reports the delta
+    uint64_t read_fallback_base = 0;
     // Request-time counters live on NcEngine; Impl keeps the address so read_expert_blob needs no extra
     // parameter and the loader (which passes count_stats=false) needs no access to them at all.
     NcStats* req_stats = nullptr;
@@ -2451,35 +2747,189 @@ struct NcEngine::Impl {
                      "cold_experts=%llu read_bytes=%llu rchar_delta=%llu active_read_ms=%.3f wall_ms=%.3f "
                      "volume_MiB_per_token=%.4f wall_equiv_MiBps=%.2f active_MiBps=%.2f read_share_pct=%.2f "
                      "router_sync_ms=%.3f cold_read_ms=%.3f h2d_copy_ms=%.3f gpu_sync_ms=%.3f cpu_join_ms=%.3f "
-                     "promo_ms=%.3f promo_read_ms=%.3f\n",
+                     "promo_ms=%.3f promo_read_ms=%.3f read_pipe_on=%d ring_depth=%d ring_readers=%d "
+                     "ring_direct=%d ring_repack=%d read_wait_ms=%.3f reader_read_ms=%.3f "
+                     "reader_repack_ms=%.3f read_inflight_max=%d short_reads=%llu pread_fallbacks=%llu\n",
                      chunk_tokens, (unsigned long long)s.tokens, chunk_wall_ms, (unsigned long long)s.batches,
                      (unsigned long long)streams, (unsigned long long)s.cold_experts,
                      (unsigned long long)read_bytes, (unsigned long long)rchar_delta,
                      active_read_ms, wall_ms, vol, wall_equiv, active_mibps, share,
                      s.router_sync_ms, s.cold_read_ms, s.h2d_copy_ms, s.gpu_sync_ms, s.cpu_join_ms,
-                     s.promo_ms, s.promo_read_ms);
+                     s.promo_ms, s.promo_read_ms,
+                     s.read_pipe_on ? 1 : 0, s.read_pipe_depth, s.read_pipe_readers,
+                     s.read_pipe_direct ? 1 : 0, s.read_pipe_repack ? 1 : 0,
+                     s.read_wait_ms, s.reader_read_ms, s.reader_repack_ms, s.read_inflight_max,
+                     (unsigned long long)s.short_reads, (unsigned long long)s.pread_fallbacks);
         std::fflush(stderr);
+    }
+
+    // Level 2 read-out: one drain per card, then the [nc-trunk] and [nc-moe] lines. The drain is the only
+    // synchronisation level 2 adds, and its measured cost is printed so it is never hidden. Event reads are
+    // device-context operations and the current device here is the last card only, so each card is set first.
+    void print_stage_stats() {
+        if (!stream_stats.perf) return;
+        NcStreamStats& s = stream_stats;
+        // STRATA_NC_DSA_PROBE: one number per tile call of the named block, for the layer whose idx_ms was large
+        // enough to act on without saying which of its two launches dominates. It is a diagnostic, so it prints its
+        // own prefix and never touches idx_ms.
+        for (auto& g : gpus) {
+            if (g.ev_probe == nullptr || !g.stage_ev_inited || cudaSetDevice(g.dev_id) != cudaSuccess) continue;
+            const double t_probe = nc_mono_ms();
+            if (cudaStreamSynchronize(g.stream) == cudaSuccess) {
+                const int n = g.probe_calls;
+                double sum_ms = 0.0, max_ms = 0.0;
+                int read = 0;
+                for (int c = 0; c < n; ++c) {
+                    float ms = -1.0f;
+                    if (cudaEventElapsedTime(&ms, g.ev_probe[c * 2], g.ev_probe[c * 2 + 1]) != cudaSuccess) continue;
+                    sum_ms += (double)ms;
+                    if ((double)ms > max_ms) max_ms = (double)ms;
+                    ++read;
+                }
+                std::fprintf(stderr, "[nc-probe] kind=TILECALL card=%d block=%d calls=%d mean_ms=%.4f max_ms=%.4f "
+                                     "read_ms=%.3f\n",
+                             g.dev_id, nc_dsa_probe_block(), read, read > 0 ? sum_ms / (double)read : 0.0, max_ms,
+                             nc_mono_ms() - t_probe);
+            }
+            g.probe_calls = 0;
+        }
+        for (auto& g : gpus) {
+            if (!g.stage_ev_inited) continue;
+            if (cudaSetDevice(g.dev_id) != cudaSuccess) continue;
+            const double t_drain = nc_mono_ms();
+            const cudaError_t se = cudaStreamSynchronize(g.stream);
+            const double drain_ms = nc_mono_ms() - t_drain;
+            if (se != cudaSuccess) {
+                std::fprintf(stderr, "[nc-trunk] kind=DRAIN_FAIL card=%d drain_ms=%.3f err=%s\n",
+                             g.dev_id, drain_ms, cudaGetErrorString(se));
+                std::fflush(stderr);
+                continue;
+            }
+            // The DSA and WY pairs ride in this same per-card drain, so level 2 still adds one synchronisation per
+            // card per chunk and drain_ms is printed once. The pairs are keyed by block, so reading them at each
+            // chunk's end is what keeps a multi-chunk request from reporting only its last chunk.
+            // One [nc-dsa] line per DSA block and one [nc-wy] per GDP block that actually ran WY, so the count of
+            // these lines against [nc-trunk]'s blocks= is what makes a block with no pair visible.
+            auto pair_ms = [&](int slot, float& out) {
+                if (slot < 0 || slot >= g.dsawy_n || !g.dsawy[slot].closed) return false;
+                return cudaEventElapsedTime(&out, g.ev_dsawy[slot * 2], g.ev_dsawy[slot * 2 + 1]) == cudaSuccess;
+            };
+            for (int p = 0; p < g.dsawy_n; ++p) {
+                const GpuCtx::DsaWyPair& pr = g.dsawy[p];
+                float wy_ms = 0.0f;
+                if (pr.role == GpuCtx::DSAWY_WY) {
+                    if (pair_ms(p, wy_ms) && pr.rows > 0)   // rows==0 is a block that fell back, not a WY cost
+                        std::fprintf(stderr, "[nc-wy] kind=WY card=%d layer=%d rows=%d wy_ms=%.3f\n",
+                                     g.dev_id, pr.layer, pr.rows, (double)wy_ms);
+                    continue;
+                }
+                // One line per DSA block: pair A is the layer's whole indexer tile loop, pair B its MQA call. A dense
+                // layer has no pair A, so idx_ms reads "n/a" instead of 0.000 and the two modes are never averaged.
+                if (pr.role != GpuCtx::DSAWY_MQA) continue;
+                const int idx_slot = g.dsawy_find(pr.layer, GpuCtx::DSAWY_IDX);
+                float idx_ms = 0.0f, mqa_ms = 0.0f;
+                char idx_text[32];
+                if (pair_ms(idx_slot, idx_ms)) std::snprintf(idx_text, sizeof(idx_text), "%.3f", (double)idx_ms);
+                else std::snprintf(idx_text, sizeof(idx_text), "n/a");
+                (void)pair_ms(p, mqa_ms);
+                std::fprintf(stderr, "[nc-dsa] kind=DSA card=%d layer=%d rows=%d mi=%d mk=%d sparse=%d "
+                                     "idx_ms=%s mqa_ms=%.3f\n",
+                             g.dev_id, pr.layer, pr.rows, pr.mi, pr.mk, pr.sparse, idx_text, (double)mqa_ms);
+            }
+            // Zero the pair state for the next chunk: the same slots serve it, so an unread pair must not survive.
+            // A block whose pair never opened is what keeps its [nc-dsa]/[nc-wy] line absent, never a silent zero.
+            for (int p = 0; p < g.dsawy_n; ++p) { g.dsawy[p].opened = false; g.dsawy[p].closed = false; }
+            std::vector<float> spans;
+            std::vector<int> ids;
+            spans.reserve((size_t)g.trunk_pair_n);
+            ids.reserve((size_t)g.trunk_pair_n);
+            double card_trunk_ms = 0.0;
+            for (int i = 0; i < g.trunk_pair_n; ++i) {
+                float ms = -1.0f;
+                if (cudaEventElapsedTime(&ms, g.ev_trunk[i * 2], g.ev_trunk[i * 2 + 1]) != cudaSuccess) continue;
+                card_trunk_ms += (double)ms;
+                spans.push_back(ms);
+                ids.push_back(g.trunk_block[i]);
+                s.block_span_ms.push_back(ms);
+                s.block_id.push_back(g.trunk_block[i]);
+            }
+            s.trunk_ms += card_trunk_ms;
+            s.trunk_blocks += (int64_t)spans.size();
+            // The five slowest blocks of this chunk, so one slow block is visible without a profiler.
+            std::string top5;
+            {
+                std::vector<size_t> order(spans.size());
+                std::iota(order.begin(), order.end(), 0u);
+                const size_t keep = std::min<size_t>(5u, order.size());
+                std::partial_sort(order.begin(), order.begin() + (long)keep, order.end(),
+                                  [&spans](size_t a, size_t b) { return spans[a] > spans[b]; });
+                char tok[64];
+                for (size_t k = 0; k < keep; ++k) {
+                    std::snprintf(tok, sizeof(tok), "%s%d:%.3f", k ? ";" : "", ids[order[k]], (double)spans[order[k]]);
+                    top5 += tok;
+                }
+            }
+            std::fprintf(stderr,
+                         "[nc-trunk] kind=TRUNK card=%d drain_ms=%.3f trunk_ms=%.3f blocks=%lld top5=%s\n",
+                         g.dev_id, drain_ms, card_trunk_ms, (long long)spans.size(), top5.empty() ? "-" : top5.c_str());
+        }
+        for (const auto& r : s.moe_stages) {
+            float stage_ms = -1.0f;
+            const GpuCtx* cg = nullptr;
+            for (const auto& g : gpus) if (g.dev_id == r.dev) { cg = &g; break; }
+            if (cg != nullptr && r.slot >= 0 && r.slot < cg->moe_pair_n &&
+                cudaEventElapsedTime(&stage_ms, cg->ev_moe[r.slot * 2], cg->ev_moe[r.slot * 2 + 1]) != cudaSuccess)
+                stage_ms = -1.0f;
+            // kernel_ms and host_gap_ms come from the level-3 per-launch ring, which this change does not add, so
+            // they print -1: a stage_ms must never be read as a kernel time (4.4).
+            std::fprintf(stderr,
+                         "[nc-moe] kind=MOE card=%d layer=%d stage_ms=%.3f kernel_ms=%.3f host_gap_ms=%.3f "
+                         "groups=%d rows=%d max_g=%d cold=%d peer=%d cpu_groups=%d\n",
+                         r.dev, r.layer, (double)stage_ms, -1.0, -1.0,
+                         r.groups, r.rows, r.max_g, r.cold, r.peer, r.cpu_groups);
+        }
+        for (auto& g : gpus) {
+            g.trunk_pair_n = 0;
+            g.moe_pair_n = 0;
+        }
+        s.moe_stages.clear();
+        std::fflush(stderr);
+    }
+
+    // The two file reads of one expert, no conversion: the raw ranges land at the offsets the packed layout
+    // reserves for them, so a K-quant expert is done and an MXFP4 one has one convert left to do.
+    bool gguf_read_expert_raw(const MoeLayerWeights& m, int e, uint8_t* raw_w1, uint8_t* raw_w2,
+                              std::string& err) const {
+        const NcGgufDir& src = m.gguf_src ? *m.gguf_src : gguf;
+        if (!src.read_slice(m.gguf_up_exps, (uint64_t)e * m.eb.raw_w1, raw_w1, m.eb.raw_w1, err)) return false;
+        return src.read_slice(m.gguf_down_exps, (uint64_t)e * m.eb.raw_w2, raw_w2, m.eb.raw_w2, err);
+    }
+
+    // The one conversion site of the read path: raw ranges in hand, packed OCP (or raw K-quant) out. Both the
+    // synchronous read and the pipeline's readers end here, so a u5 comparison has one place to look at.
+    void expert_blob_from_raw(const MoeLayerWeights& m, const NcConfig& cfg,
+                              const uint8_t* raw_w1, const uint8_t* raw_w2, uint8_t* dst) const {
+        if (m.is_kquant) {
+            std::memcpy(dst, raw_w1, m.eb.raw_w1);
+            std::memcpy(dst + m.eb.w1_packed, raw_w2, m.eb.raw_w2);
+            return;
+        }
+        nc_dq::convert_mxfp4_blk_to_ocp(raw_w1, dst, dst + m.eb.w1_packed,
+                                        cfg.expert_hidden_dim, cfg.expert_latent_dim);
+        nc_dq::convert_mxfp4_blk_to_ocp(raw_w2, dst + m.eb.w1_packed + m.eb.w1_scale,
+                                        dst + m.eb.w1_packed + m.eb.w1_scale + m.eb.w2_packed,
+                                        cfg.expert_latent_dim, cfg.expert_hidden_dim);
     }
 
     bool gguf_read_one_expert(const MoeLayerWeights& m, int e, const NcConfig& cfg,
                               uint8_t* dst, std::string& err) const {
-        const NcGgufDir& src = m.gguf_src ? *m.gguf_src : gguf;
         if (m.is_kquant) {
-            if (!src.read_slice(m.gguf_up_exps, (uint64_t)e * m.eb.raw_w1, dst, m.eb.raw_w1, err)) return false;
-            if (!src.read_slice(m.gguf_down_exps, (uint64_t)e * m.eb.raw_w2, dst + m.eb.w1_packed, m.eb.raw_w2, err)) return false;
-            return true;
-        } else {
-            std::vector<uint8_t> r1(m.eb.raw_w1), r2(m.eb.raw_w2);
-            if (!src.read_slice(m.gguf_up_exps, (uint64_t)e * m.eb.raw_w1, r1.data(), m.eb.raw_w1, err)) return false;
-            if (!src.read_slice(m.gguf_down_exps, (uint64_t)e * m.eb.raw_w2, r2.data(), m.eb.raw_w2, err)) return false;
-            nc_dq::convert_mxfp4_blk_to_ocp(r1.data(), dst, dst + m.eb.w1_packed,
-                                            cfg.expert_hidden_dim, cfg.expert_latent_dim);
-            nc_dq::convert_mxfp4_blk_to_ocp(r2.data(),
-                                            dst + m.eb.w1_packed + m.eb.w1_scale,
-                                            dst + m.eb.w1_packed + m.eb.w1_scale + m.eb.w2_packed,
-                                            cfg.expert_latent_dim, cfg.expert_hidden_dim);
-            return true;
+            return gguf_read_expert_raw(m, e, dst, dst + m.eb.w1_packed, err);
         }
+        std::vector<uint8_t> r1(m.eb.raw_w1), r2(m.eb.raw_w2);
+        if (!gguf_read_expert_raw(m, e, r1.data(), r2.data(), err)) return false;
+        expert_blob_from_raw(m, cfg, r1.data(), r2.data(), dst);
+        return true;
     }
 
     // The one bytes-of-one-expert helper: a resident slice is a memcpy out of the arena, a non-resident one
@@ -2512,6 +2962,49 @@ struct NcEngine::Impl {
             req_stats->host_file_stream_bytes += m.eb.total();
         }
         return true;
+    }
+
+    // --nc-read-ring job description of one expert: a resident one names the arena, a streamed one names the two
+    // file ranges. Both land at the same in-slot offset, so the consumer's table building is unchanged and does
+    // not know which case an expert was (plan 3.4).
+    void read_job_for_expert(const MoeLayerWeights& m, const NcConfig& cfg, int e, NcReadGeom& geom,
+                             NcColdJob& job, std::string& err, bool& ok) const {
+        ok = false;
+        const NcGgufDir& src = m.gguf_src ? *m.gguf_src : gguf;
+        geom.raw_w1  = m.eb.raw_w1;
+        geom.raw_w2  = m.eb.raw_w2;
+        geom.w1_packed = m.eb.w1_packed;
+        geom.w1_scale  = m.eb.w1_scale;
+        geom.w2_packed = m.eb.w2_packed;
+        geom.w2_scale  = m.eb.w2_scale;
+        geom.kquant = m.is_kquant;
+        geom.rows_w1 = cfg.expert_hidden_dim;
+        geom.k_w1    = cfg.expert_latent_dim;
+        geom.rows_w2 = cfg.expert_latent_dim;
+        geom.k_w2    = cfg.expert_hidden_dim;
+        job = NcColdJob{};
+        job.expert = e;
+        if (m.host_resident(e)) {
+            job.resident_src = m.host_w1_p(e);
+            ok = true;
+            return;
+        }
+        const ExpertFmt f = m.slices[(size_t)e].fmt;
+        if (f != ExpertFmt::MXFP4 && f != ExpertFmt::KQUANT) {
+            err = "expert " + std::to_string(e) + ": format cannot be streamed with --host-experts-gb";
+            return;
+        }
+        const GgufTensorInfo* tu = src.find(m.gguf_up_exps);
+        const GgufTensorInfo* td = src.find(m.gguf_down_exps);
+        if (tu == nullptr || td == nullptr) {
+            err = "missing GGUF routed expert tensors for expert " + std::to_string(e);
+            return;
+        }
+        job.shard_up   = tu->shard_idx;
+        job.shard_down = td->shard_idx;
+        job.off_up     = tu->file_offset + (uint64_t)e * m.eb.raw_w1;
+        job.off_down   = td->file_offset + (uint64_t)e * m.eb.raw_w2;
+        ok = true;
     }
 
     bool gguf_load_moe_experts_placed(GpuCtx& g, MoeLayerWeights& m, const NcConfig& cfg,
@@ -2686,7 +3179,7 @@ struct NcEngine::Impl {
 
     void run_dsa_mixer(GpuCtx& g, const DsaWeights& d, DsaCache& c, const NcConfig& cfg,
                        const __nv_bfloat16* x_in, __nv_bfloat16* x_out, int pos_start, int T,
-                       const uint8_t* x_q8_pre = nullptr) {
+                       const uint8_t* x_q8_pre = nullptr, int layer = -1) {
         const int q_dim     = cfg.n_heads * cfg.head_dim;
         const int kv_dim    = cfg.n_kv_heads * cfg.head_dim;
         const int idx_k_dim = cfg.dsa_head_dim;
@@ -2743,6 +3236,13 @@ struct NcEngine::Impl {
         nc_idx_k_cache_append(g.d_idx_kn, c.idx_k_cache, pos_start, T, idx_k_dim, g.stream);
 
         const int32_t* sparse_ptr = nullptr;
+        // Level 2: pair A spans the whole indexer tile loop, so its start sits on the line that opens the branch and
+        // its end on the line that closes it; it is recorded only when the branch runs. The indexer's own query
+        // preparation above and the wo projection below are nc_linear trunk work and stay outside both pairs.
+        // T > 1 matches the drain's own condition: a decode step records nothing, so level 2 adds no event record
+        // and no work to the decode path.
+        const bool time_dsa = T > 1 && g.stage_ev_inited && nc_stream_stats_level() >= 2;
+        const int idx_slot = time_dsa ? g.dsawy_find(layer, GpuCtx::DSAWY_IDX) : -1;
         if (pos_start + T > cfg.dsa_topk) {
             if (d.fused_in_mode == 0) {
                 nc_linear(g.cublas, x_in, d.idx_w_proj, g.d_idx_w, T, g.d_fp8_deq, g.stream, x_q8, g.d_act_q8, g.fp8_deq_elems);
@@ -2750,9 +3250,18 @@ struct NcEngine::Impl {
             uint8_t* idxq_q8 = (T <= 6 && nc_qtype_is_kquant(d.idx_wq_b.qtype)) ? g.d_act_q8 : nullptr;
             nc_layernorm_bf16(x_in, d.idx_q_norm_w, d.idx_q_norm_b, g.d_idx_qin, T, cfg.dim, cfg.dsa_norm_eps, g.stream, idxq_q8);
             nc_linear(g.cublas, g.d_idx_qin, d.idx_wq_b, g.d_idx_q, T, g.d_fp8_deq, g.stream, idxq_q8, g.d_act_q8, g.fp8_deq_elems);
+            g.dsawy_begin(idx_slot, T, pos_start + T, cfg.dsa_topk, 1);
             const int idx_q_stride = cfg.dsa_n_heads * cfg.dsa_head_dim;
+            // STRATA_NC_DSA_PROBE: one pair around the whole call (score launch plus selection launch). Splitting
+            // those two needs a pair inside nc_dsa_indexer_topk, which this landing does not add; the plan's own
+            // cheap alternative is one leg with STRATA_NC_DSA_TILE=1 against one without, on the layer pair.
+            const int probe_block_n = nc_dsa_probe_block();
             for (int t0 = 0; t0 < T; t0 += GpuCtx::IDX_TILE) {
                 const int tc = std::min(GpuCtx::IDX_TILE, T - t0);
+                // Recording only: a full ring stops recording, never the loop, because every call still has to run.
+                const bool rec = T > 1 && g.ev_probe != nullptr && layer == probe_block_n &&
+                                 g.probe_calls < g.probe_pairs;
+                if (rec) g.probe_begin(g.probe_calls);
                 nc_dsa_indexer_topk(g.d_idx_q + (size_t)t0 * idx_q_stride,
                                     p_iw + (size_t)t0 * idx_w_dim,
                                     c.idx_k_cache,
@@ -2760,23 +3269,33 @@ struct NcEngine::Impl {
                                     g.d_idx_topk + (size_t)t0 * cfg.dsa_topk,
                                     pos_start + t0, tc, cfg.dsa_n_heads, cfg.dsa_head_dim, cfg.dsa_topk,
                                     g.stream, g.d_idx_topk_scratch, nc_tc_ok(g.sm_version));
+                if (rec) {
+                    g.probe_end(g.probe_calls);
+                    ++g.probe_calls;
+                }
             }
+            g.dsawy_end(idx_slot);
             sparse_ptr = g.d_idx_topk;
         }
 
         const int mqa_max_kv = sparse_ptr ? cfg.dsa_topk : (pos_start + T);
         const bool mqa_uses_merge = (cfg.head_dim != 256 || (cfg.n_heads & 15) != 0) || (T == 1 && mqa_max_kv >= 512);
         uint8_t* wo_q8 = (T == 1 && mqa_uses_merge && nc_qtype_is_kquant(d.wo.qtype)) ? g.d_act_q8 : nullptr;
+        // Pair B is on new lines on either side of the MQA call, so a dense layer gets a pair too; the three host
+        // lines it spans queue nothing, so it is that kernel's stream time in either mode.
+        const int mqa_slot = time_dsa ? g.dsawy_find(layer, GpuCtx::DSAWY_MQA) : -1;
+        g.dsawy_begin(mqa_slot, T, pos_start + T, mqa_max_kv, sparse_ptr ? 1 : 0);
         nc_mqa_attention(p_q, c.k_cache, c.v_cache, sparse_ptr, cfg.dsa_topk,
                          g.d_dsa_o, g.d_attn_split_o, g.d_attn_split_ml,
                          pos_start, T, cfg.n_heads, cfg.head_dim, g.stream, wo_q8, c.kv_type,
                          nc_tc_ok(g.sm_version));
+        g.dsawy_end(mqa_slot);
         nc_linear(g.cublas, g.d_dsa_o, d.wo, x_out, T, g.d_fp8_deq, g.stream, wo_q8, g.d_act_q8, g.fp8_deq_elems);
     }
 
     void run_gdp_mixer(GpuCtx& g, const GdpWeights& w, GdpState& st, const NcConfig& cfg,
                        const __nv_bfloat16* x_in, __nv_bfloat16* x_out, int T,
-                       const uint8_t* x_q8_pre = nullptr) {
+                       const uint8_t* x_q8_pre = nullptr, int layer = -1) {
         const int dq = cfg.gdp_q_dim();
         const int dk = cfg.gdp_k_dim();
         const int dv = cfg.gdp_v_dim();
@@ -2854,12 +3373,19 @@ struct NcEngine::Impl {
         const bool use_wy = (T >= wy_min_t && !rec && g.d_gdp_wy != nullptr &&
                              cfg.gdp_qk_head_dim == 128 && cfg.gdp_v_head_dim == 64 &&
                              cfg.gdp_num_householder == 3);
-        if (!use_wy ||
-            !nc_gdp_wy_prefill(g.cublas, g.d_gdp_wy, g.gdp_wy_bytes,
-                               g.d_gdp_q_c, g.d_gdp_k_c, g.d_gdp_v_c,
-                               p_d, p_b, w.A_log, w.dt_bias, st.ssm, g.d_gdp_o,
-                               T, cfg.gdp_n_v_heads, cfg.gdp_decay_lower_bound, g.stream,
-                               cfg.is_gguf, cfg.gdp_hh_outer)) {
+        // Level 2: the WY pair is printed only when the prefill actually ran, which is not the same as use_wy - a
+        // true use_wy whose prefill fails still falls through to the recurrence, and that time is not WY cost.
+        const bool time_wy = T > 1 && g.stage_ev_inited && nc_stream_stats_level() >= 2 && use_wy;
+        const int wy_slot = time_wy ? g.dsawy_find(layer, GpuCtx::DSAWY_WY) : -1;
+        g.dsawy_begin(wy_slot, T, 0, 0, 0);
+        const bool wy_ran = use_wy && nc_gdp_wy_prefill(g.cublas, g.d_gdp_wy, g.gdp_wy_bytes,
+                                                        g.d_gdp_q_c, g.d_gdp_k_c, g.d_gdp_v_c,
+                                                        p_d, p_b, w.A_log, w.dt_bias, st.ssm, g.d_gdp_o,
+                                                        T, cfg.gdp_n_v_heads, cfg.gdp_decay_lower_bound, g.stream,
+                                                        cfg.is_gguf, cfg.gdp_hh_outer);
+        // A failed prefill is not WY cost: its pair is dropped unread, and the recurrence is not counted anywhere.
+        if (wy_ran) g.dsawy_end(wy_slot); else g.dsawy_cancel(wy_slot);
+        if (!wy_ran) {
             nc_gdp_recurrence(g.d_gdp_q_c, g.d_gdp_k_c, g.d_gdp_v_c,
                               p_d, p_b,
                               w.A_log, w.dt_bias, st.ssm, g.d_gdp_o,
@@ -2873,6 +3399,16 @@ struct NcEngine::Impl {
                             T, cfg.gdp_n_v_heads, cfg.gdp_v_head_dim, cfg.norm_eps, g.stream, onorm_q8);
 
         nc_linear(g.cublas, g.d_gdp_onorm, w.wo, x_out, T, g.d_fp8_deq, g.stream, onorm_q8, g.d_act_q8, g.fp8_deq_elems);
+    }
+
+    // Index of this card's entry in the read pipeline's device table, or -1 when the pipeline does not serve it.
+    // A credit event is bound to a device, so the table is per card while the counter is one host array (plan 3.5b).
+    int plane_serv_index(const GpuCtx& g) const {
+        if (!read_pipeline) return -1;
+        for (size_t i = 0; i < gpus.size(); ++i) {
+            if (&gpus[i] == &g) return (i < read_pipeline_serv.size()) ? read_pipeline_serv[i] : -1;
+        }
+        return -1;
     }
 
     struct MoeDispatchPlan {
@@ -2898,8 +3434,21 @@ struct NcEngine::Impl {
         // to rows [w*sub, w*sub + sub) of the super-chunk.
         std::vector<std::vector<CpuExpertGroup>> cpu_windows;
         std::vector<std::pair<int, std::vector<std::pair<int32_t, float>>>> cold_pcie;
+        // STRATA_NC_MOE_PARTIALS: the routed k of each cold_pcie row, entry-aligned with cold_pcie. Staged pairs
+        // also own a partial row, and only the k says which pair of the token it serves.
+        std::vector<std::vector<int32_t>> cold_ks;
+        const std::vector<int32_t> no_ks;   // the empty stand-in read when the table is off
         std::vector<int> promote_candidates;
         uint64_t pre_chunk_lru = 0;
+        // --nc-read-ring: the layer's slice of the read pipeline. cold_pre_on false means this layer reads
+        // inline, exactly as before, and the consumer then has one branch and no new state.
+        int  cold_pre_base = 0;    // absolute index of this layer's first batch
+        int  cold_pre_count = 0;
+        bool cold_pre_on = false;
+        // STRATA_NC_MOE_PARTIALS rows this layer's launches may claim: the resident groups' rows start at 0, the
+        // staged experts' at resident_gpu_rows. Warmer launches of the same layer draw from outside both (design E14).
+        int  partial_resident_rows = 0;   // resident groups' task rows: [0, partial_resident_rows)
+        int  partial_staged_rows = 0;     // staged batches take rows from partial_resident_rows upwards
     };
 
     static size_t single_d2h_ids_bytes(int T, int K) {
@@ -3040,6 +3589,7 @@ struct NcEngine::Impl {
             plan.cpu_windows.clear();
         }
         plan.cold_pcie.clear();
+        if (g.moe_partials_on) plan.cold_ks.clear();
         plan.promote_candidates.clear();
         plan.pre_chunk_lru = m.lru_clock;
         plan.n_gpu_tasks = 0;
@@ -3053,6 +3603,11 @@ struct NcEngine::Impl {
         plan.peer_out_slot = -1;
         plan.cpu_slot = -1;
         plan.peer_wait_seq = 0;
+        plan.partial_resident_rows = 0;
+        plan.partial_staged_rows = 0;
+        // STRATA_NC_MOE_PARTIALS: every routed pair starts unserved and only the emission below turns one into a task
+        // row. A partially rewritten map would sum a stale row of another layer or token into this one's latent.
+        if (g.moe_partials_on) std::fill(g.h_task_of_pair.begin(), g.h_task_of_pair.end(), (int32_t)-1);
         // A layer-major visit always takes the grouped kernels, so that every routed row lands in the same kind
         // of group table the executor batches, even when the last super-chunk of a request is a single row.
         plan.use_grouped_gpu = (T > 1 || sc_rows > 0);
@@ -3110,6 +3665,13 @@ struct NcEngine::Impl {
                 if (slot >= 0) {
                     stats.vram_expert_hits++;
                     m.slot_last_use[(size_t)slot] = ++m.lru_clock;
+                    if (g.moe_partials_on) {
+                        // The task row gcnt serves routed pair (token row, k) of this launch. A decode launch names one
+                        // token, so the row is 0 unless a super-chunk visit rebases it; the map records it by row.
+                        const int prow = (sc_rows > 0) ? row_off : 0;
+                        if (k >= 0 && k < K && prow >= 0 && prow < T)
+                            g.h_task_of_pair[(size_t)prow * (size_t)K + (size_t)k] = gcnt;
+                    }
                     if (hp) {
                         hp->w1_ptrs[gcnt] = m.gpu_w1_p(slot, m.eb);
                         hp->s1_ptrs[gcnt] = m.gpu_w1_s(slot, m.eb);
@@ -3163,6 +3725,7 @@ struct NcEngine::Impl {
                         // Past the host budget (or a peer/exempt slice nobody filled): the expert has nowhere
                         // resident to run from, so it is staged from the GGUF through plan.cold_pcie.
                         plan.cold_pcie.push_back({e, {{0, wt}}});
+                        if (g.moe_partials_on) plan.cold_ks.push_back({k});
                     }
                     if (promote_thresh > 0 && !m.pinned_mxfp4_no_host && m.vram_slots > 0 &&
                         (m.slices[(size_t)e].fmt == ExpertFmt::MXFP4 || m.slices[(size_t)e].fmt == ExpertFmt::KQUANT) &&
@@ -3173,6 +3736,9 @@ struct NcEngine::Impl {
             }
             plan.n_gpu_tasks = gcnt;
             plan.n_peer_tasks = pcnt;
+            // This launch's resident task rows are [0, gcnt); the staged cold experts of this layer continue after
+            // them, so the two sets never share a partial row.
+            plan.partial_resident_rows = g.moe_partials_on ? gcnt : 0;
             if (gcnt > 0) {
                 if (hp) {
                     cudaMemcpyAsync(g.d_task_pkt + pkt_slot, hp, sizeof(GpuTaskPacket),
@@ -3186,6 +3752,11 @@ struct NcEngine::Impl {
                     cudaMemcpyAsync(g.d_task_wt, g.h_task_wt, (size_t)gcnt * sizeof(float), cudaMemcpyHostToDevice, g.stream);
                 }
             }
+            // Outside the gcnt > 0 guard on purpose: a launch whose pairs all landed on the CPU pool, the peer or
+            // the staged path still has to publish its map, or the gather sums the previous layer's rows.
+            if (g.moe_partials_on)
+                cudaMemcpyAsync(g.d_task_of_pair, g.h_task_of_pair.data(),
+                                (size_t)T * (size_t)K * sizeof(int32_t), cudaMemcpyHostToDevice, g.stream);
         } else {
             // The packet path is a decode shortcut (T <= 6). A layer-major visit is one sub-chunk wide and always
             // exceeds it, and its tables live in the S-wide staging, so it never takes the packet.
@@ -3209,8 +3780,10 @@ struct NcEngine::Impl {
             }
             for (int e = 0; e < E; ++e) {
                 gpu_buckets[(size_t)e].clear();
+                if (g.moe_partials_on) gpu_bucket_ks[(size_t)e].clear();
                 if (peer.active()) peer_buckets[(size_t)e].clear();
                 cpu_buckets[(size_t)e].clear();
+                if (g.moe_partials_on) cpu_bucket_ks[(size_t)e].clear();
             }
             for (int t = 0; t < T; ++t) {
                 // A layer-major visit names its rows in the super-chunk's own numbering: the routing row is the
@@ -3230,12 +3803,14 @@ struct NcEngine::Impl {
                         stats.vram_expert_hits++;
                         m.slot_last_use[(size_t)slot] = ++m.lru_clock;
                         gpu_buckets[(size_t)e].push_back({row, wt});
+                        if (g.moe_partials_on) gpu_bucket_ks[(size_t)e].push_back(k);
                     } else if (pslot >= 0) {
                         stats.peer_expert_hits++;
                         peer_buckets[(size_t)e].push_back({row, wt});
                     } else {
                         stats.cpu_expert_misses++;
                         cpu_buckets[(size_t)e].push_back({row, wt});
+                        if (g.moe_partials_on) cpu_bucket_ks[(size_t)e].push_back(k);
                         if (promote_thresh > 0 && !m.pinned_mxfp4_no_host && m.vram_slots > 0 &&
                             (m.slices[(size_t)e].fmt == ExpertFmt::MXFP4 || m.slices[(size_t)e].fmt == ExpertFmt::KQUANT)) {
                             m.expert_hits[(size_t)e]++;
@@ -3271,6 +3846,9 @@ struct NcEngine::Impl {
             const size_t base_gpu_g = (cfg.expert_latent_dim > 1024) ? 4 : 8;
             size_t max_gpu_g  = (T >= 32 && nc_tc_ok(g.sm_version) && mxfp4_tc_shape) ? 64 : base_gpu_g;
             size_t max_peer_g = (T >= 32 && peer.active() && nc_tc_ok(peer.sm_version) && mxfp4_tc_shape) ? 64 : base_gpu_g;
+            // STRATA_NC_MOE_PARTIALS takes the non-TC grouped kernels, which hold 8 token ids; a wider group would
+            // silently drop its tail, so the cap follows the kernel family actually launched.
+            if (g.moe_partials_on) max_gpu_g = std::min<size_t>(max_gpu_g, (size_t)nc_mxfp4_grouped_tokens_non_tc);
             // A layer-major visit runs its groups through d_moe_inter, which is chunk*K rows wide, so no single
             // group may be wider than that: capping the emission here keeps every batch inside the executor's
             // row cap instead of failing on an expert whose group did not fit (design 3.3).
@@ -3310,6 +3888,7 @@ struct NcEngine::Impl {
                 (m.slices[0].fmt == ExpertFmt::MXFP4 || m.slices[0].fmt == ExpertFmt::KQUANT);
             for (int e = 0; e < E; ++e) {
                 const auto& gb = gpu_buckets[(size_t)e];
+                const auto& gk = gpu_bucket_ks[(size_t)e];
                 if (!gb.empty()) {
                     int slot = m.expert_to_slot[(size_t)e];
                     for (size_t i = 0; i < gb.size(); i += max_gpu_g) {
@@ -3325,6 +3904,14 @@ struct NcEngine::Impl {
                         for (int j = 0; j < c; ++j) {
                             g_toks_dst[tok_off + j] = gb[i + j].first;
                             g_wts_dst[tok_off + j]  = gb[i + j].second;
+                            // This task row serves routed pair (row, k) of the token: the partial table is indexed
+                            // by the batch-local task row, and the gather reads this map to find it.
+                            if (g.moe_partials_on) {
+                                const int row = gb[i + j].first;
+                                const int k = gk[i + j];
+                                if (row >= 0 && k >= 0 && row < T && k < K)
+                                    g.h_task_of_pair[(size_t)row * (size_t)K + (size_t)k] = tok_off + j;
+                            }
                         }
                         tok_off += c;
                     }
@@ -3357,7 +3944,12 @@ struct NcEngine::Impl {
                     // one keeps the existing use_pcie_cold decision verbatim.
                     if (!m.host_resident(e) ||
                         (use_pcie_cold && (m.slices[(size_t)e].fmt == ExpertFmt::MXFP4 || m.slices[(size_t)e].fmt == ExpertFmt::KQUANT))) {
-                        plan.cold_pcie.push_back({e, std::move(cb)});
+                        if (g.moe_partials_on) {
+                            plan.cold_ks.push_back(cpu_bucket_ks[(size_t)e]);
+                            plan.cold_pcie.push_back({e, cb});
+                        } else {
+                            plan.cold_pcie.push_back({e, std::move(cb)});
+                        }
                     } else if (sc_rows > 0) {
                         // The pool's buffers stay chunk-sized, so it runs one sub-chunk window at a time. A group's
                         // token ids are window-local, and a group never straddles a window, because the bucket is
@@ -3412,6 +4004,7 @@ struct NcEngine::Impl {
             plan.n_gpu_groups = grp_cnt;
             plan.n_peer_tasks = p_tok_off;
             plan.n_peer_groups = p_grp_cnt;
+            plan.partial_resident_rows = g.moe_partials_on ? tok_off : 0;
             // A layer-major visit uploads each of its expert batches itself, with the offsets rebased to the batch
             // that fits d_moe_inter, so the whole-visit table is not copied here.
             if (grp_cnt > 0 && sc_rows <= 0) {
@@ -3426,6 +4019,14 @@ struct NcEngine::Impl {
                     g.h2d_groups_pending = true;
                 }
             }
+            // STRATA_NC_MOE_PARTIALS: the pair map is uploaded on BOTH table forms and also when this launch serves
+            // no GPU task row at all. The group packet carries groups and task ids but not the map, so the packet
+            // branch above would otherwise leave the device map holding another layer's rows, which the gather
+            // would then sum into this token's latent. An all--1 map is the correct publication for a launch whose
+            // pairs all ran on the CPU pool, the peer or the staged path.
+            if (g.moe_partials_on && sc_rows <= 0)
+                cudaMemcpyAsync(g.d_task_of_pair, g.h_task_of_pair.data(),
+                                (size_t)T * (size_t)K * sizeof(int32_t), cudaMemcpyHostToDevice, g.stream);
         }
 
         // Hard guard, before any asynchronous work is started: the executor steps plan.cold_pcie by
@@ -3436,6 +4037,68 @@ struct NcEngine::Impl {
             err = "expert " + std::to_string(plan.cold_pcie.front().first) +
                   " is streamed but no cold staging buffer exists";
             return false;
+        }
+
+        // --nc-read-ring: submit this layer's cold batches to the read pipeline. One call, always, so the absolute
+        // batch counter cannot drift; submit_cold() is the only writer of the three plan fields and decides the
+        // inert case (pipeline off, super-chunk visit, empty list) in one place (plan 3.5).
+        if (read_pipeline && read_pipeline->armed() && read_pipeline_wanted) {
+            bool ok_sub = true;
+            std::string sub_err;
+            // A layer whose experts come from another directory (the MTP head's own GGUF) names shard indices the
+            // pipeline's descriptor table does not hold, so it keeps the synchronous read.
+            const bool other_src = m.gguf_src != nullptr && m.gguf_src != &gguf;
+            if (plan.cold_pcie.empty() || sc_rows > 0 || other_src) {
+                plan.cold_pre_on = false;
+                plan.cold_pre_count = 0;
+                if (other_src && read_pipeline_reason != "other_src") {
+                    read_pipeline_reason = "other_src";
+                    std::fprintf(stderr,
+                                 "[nc] read pipeline: a layer reads from another GGUF directory and keeps the "
+                                 "synchronous read\n");
+                }
+            } else {
+                const int n_total = (int)plan.cold_pcie.size();
+                const int n_batches = (n_total + g.cold_stage_slots - 1) / g.cold_stage_slots;
+                cold_batches.clear();
+                cold_batches.reserve((size_t)n_batches);
+                for (int base = 0; base < n_total; base += g.cold_stage_slots) {
+                    NcColdBatch nb;
+                    NcReadGeom geom{};
+                    int n_in = 0;
+                    for (int si = 0; base + si < n_total && si < g.cold_stage_slots &&
+                                       si < NC_RING_MAX_EXPERTS; ++si) {
+                        const int e = plan.cold_pcie[(size_t)(base + si)].first;
+                        read_job_for_expert(m, cfg, e, geom, nb.jobs[si], sub_err, ok_sub);
+                        if (!ok_sub) break;
+                        ++n_in;
+                    }
+                    if (!ok_sub) break;
+                    nb.geom = geom;
+                    nb.n = n_in;
+                    cold_batches.push_back(nb);
+                }
+                if (ok_sub) {
+                    const NcColdSubmit sub = read_pipeline->submit_cold(cold_batches.data(),
+                                                                      (int)cold_batches.size(), sc_rows);
+                    plan.cold_pre_on = sub.on;
+                    plan.cold_pre_base = sub.base;
+                    plan.cold_pre_count = sub.count;
+                }
+            }
+            if (!ok_sub) {
+                err = sub_err;
+                return false;
+            }
+            if (!plan.cold_pre_on && !plan.cold_pcie.empty() && sc_rows > 0 && g.cold_stage_slots > 0) {
+                if (read_pipeline_reason != "superchunk") {
+                    read_pipeline_reason = "superchunk";
+                    if (std::getenv("NC_QUIET_READ_PIPE") == nullptr)
+                        std::fprintf(stderr,
+                                     "[nc] read pipeline: the super-chunk path keeps its own expert staging "
+                                     "(no ring consumer there)\n");
+                }
+            }
         }
 
         // Launch Peer GPU experts asynchronously (100% parallel with GPU0 mixer+shared+hot MoE & CPU AVX2!)
@@ -3538,7 +4201,8 @@ struct NcEngine::Impl {
                         peer.d_latent_in, p_grps, plan.n_peer_groups,
                         p_toks, p_wts, peer.d_moe_inter, peer.d_latent_accum,
                         L, cfg.expert_hidden_dim, cfg.clamp_scale, peer.stream,
-                        (T >= 32 && nc_tc_ok(peer.sm_version) && !m.slices.empty() && m.slices[0].fmt == ExpertFmt::MXFP4));
+                        (T >= 32 && nc_tc_ok(peer.sm_version) && !m.slices.empty() && m.slices[0].fmt == ExpertFmt::MXFP4),
+                        nullptr, mxfp4_fixed_trip);
                 }
             }
             if (peer_direct_signal) {
@@ -3626,7 +4290,8 @@ struct NcEngine::Impl {
             return;
         }
         nc_mxfp4_experts_gpu_grouped(g.d_latent_in, g.d_sc_groups, ng, g.d_task_tok, g.d_task_wt,
-                                     g.d_moe_inter, g.d_latent_accum, L, I, cfg.clamp_scale, g.stream, use_tc);
+                                     g.d_moe_inter, g.d_latent_accum, L, I, cfg.clamp_scale, g.stream, use_tc,
+                                     nullptr, mxfp4_fixed_trip);
     }
 
     // Phase 3 of a layer-major visit: every routed row of the S-token super-chunk for this layer, then the per
@@ -3698,7 +4363,7 @@ struct NcEngine::Impl {
             // super-chunk cost one read and one copy. Only the launch batches below are limited by d_moe_inter.
             for (int cbase = 0; cbase < n_total; ) {
                 const int buf = g.cold_stage_cur;
-                g.cold_stage_cur ^= 1;
+                g.cold_stage_cur = (buf + 1) % g.cold_stage_depth;
                 int n_exp = 0, rows_acc = 0;
                 while (cbase + n_exp < n_total && n_exp < g.cold_stage_slots) {
                     const int n_rows = (int)plan.cold_pcie[(size_t)(cbase + n_exp)].second.size();
@@ -3849,6 +4514,7 @@ struct NcEngine::Impl {
                            int sc_rows = 0) {
         const int L = cfg.expert_latent_dim;
         const int I = cfg.expert_hidden_dim;
+        const int K_ = cfg.num_experts_per_tok;
         const bool st = stream_stats.enabled;
         if (sc_rows > 0) {
             if (!finish_moe_routed_superchunk(g, m, cfg, routed_out, T, sc_rows, stats, plan, err,
@@ -3886,13 +4552,18 @@ struct NcEngine::Impl {
                 nc_mxfp4_experts_gpu_batched(
                     g.d_latent_in, dp_w1, dp_s1, dp_w2, dp_s2,
                     dp_tk, dp_wt, g.d_moe_inter, g.d_latent_accum,
-                    plan.n_gpu_tasks, L, I, cfg.clamp_scale, g.stream);
+                    plan.n_gpu_tasks, L, I, cfg.clamp_scale, g.stream,
+                    g.moe_partials_on ? g.d_moe_partials : nullptr);
             } else {
+                // The WMMA tensor-core grouped kernel keeps its atomics, so the deterministic table takes the
+                // non-TC kernels; on HIP nc_tc_ok is false anyway and this changes nothing.
+                const bool grp_tc = (T >= 32 && nc_tc_ok(g.sm_version) && !m.slices.empty() &&
+                                     m.slices[0].fmt == ExpertFmt::MXFP4 && !g.moe_partials_on);
                 nc_mxfp4_experts_gpu_grouped(
                     g.d_latent_in, dg_grps, plan.n_gpu_groups,
                     dg_toks, dg_wts, g.d_moe_inter, g.d_latent_accum,
-                    L, I, cfg.clamp_scale, g.stream,
-                    (T >= 32 && nc_tc_ok(g.sm_version) && !m.slices.empty() && m.slices[0].fmt == ExpertFmt::MXFP4));
+                    L, I, cfg.clamp_scale, g.stream, grp_tc,
+                    g.moe_partials_on ? g.d_moe_partials : nullptr, mxfp4_fixed_trip);
             }
         }
 
@@ -3903,14 +4574,28 @@ struct NcEngine::Impl {
             const bool mxfp4_tc_shape = (!m.is_kquant && (L & 31) == 0 && (I & 31) == 0);
             // The cap and use_tc are one decision: a 64-token group is only safe on the TC kernels, and the
             // non-TC grouped kernels hold 8 token ids and drop the rest.
+            // STRATA_NC_MOE_PARTIALS takes the non-TC kernels, whose groups hold 8 token ids, so the cap and the
+            // kernel choice are made together here exactly as they are for the resident groups.
             const NcMxfp4GroupedPlan cold_grp = m.is_kquant
                 ? NcMxfp4GroupedPlan{(L > 1024) ? 4 : 8, false}
-                : nc_plan_mxfp4_grouped(mxfp4_tc_shape, nc_tc_ok(g.sm_version));
+                : nc_plan_mxfp4_grouped(mxfp4_tc_shape, nc_tc_ok(g.sm_version) && !g.moe_partials_on);
             const size_t max_cg = (size_t)cold_grp.max_tokens;
             const int n_total = (int)plan.cold_pcie.size();
-            for (int base = 0; base < n_total; base += g.cold_stage_slots) {
-                const int buf = g.cold_stage_cur;
-                g.cold_stage_cur ^= 1;
+            // --nc-read-ring: the device buffer stays the ping-pong (batch & 1 when piped, so a batch's buffer is a
+            // function of its position in the chunk), the host slot comes from the ring, and the read is out of
+            // the loop. Both mappings are functions of one absolute batch index (plan 3.1).
+            const bool piped = plan.cold_pre_on && read_pipeline;
+            int batch = plan.cold_pre_base;
+            // STRATA_NC_MOE_PARTIALS: this batch's task rows start where the resident groups' ended, so the two
+            // sets never share a partial row. A cold row keeps its index for the whole layer, which is what the
+            // pair map written below records.
+            for (int base = 0; base < n_total; base += g.cold_stage_slots, ++batch) {
+                // STRATA_NC_MOE_PARTIALS: this batch's task rows start after the resident groups' and after the rows
+                // the earlier staged batches of this layer took, so no two launches share a partial row.
+                const int cold_batch_base = plan.partial_resident_rows + plan.partial_staged_rows;
+                const int buf = piped ? (batch & 1) : g.cold_stage_cur;
+                if (!piped) g.cold_stage_cur = (buf + 1) % g.cold_stage_depth;
+                const int gslot = piped ? (batch % read_pipeline->depth()) : -1;
                 const int n_exp = std::min(g.cold_stage_slots, n_total - base);
                 {
                     double t = st ? nc_mono_ms() : 0.0;
@@ -3919,17 +4604,65 @@ struct NcEngine::Impl {
                 }
                 if (st) stream_stats.batches++;
 
+                if (piped) {
+                    double t = st ? nc_mono_ms() : 0.0;
+                    NcReadBatchStats rs;
+                    if (!read_pipeline->wait_ready(batch, rs, err)) return false;
+                    if (st) {
+                        stream_stats.read_wait_ms += nc_mono_ms() - t;
+                        stream_stats.reader_read_ms += rs.read_ms;
+                        stream_stats.reader_repack_ms += rs.repack_ms;
+                        stream_stats.read_inflight_max = std::max(stream_stats.read_inflight_max, rs.inflight_max);
+                    }
+                    if (req_stats != nullptr) {
+                        req_stats->host_file_streams += rs.streamed;
+                        req_stats->host_file_stream_bytes += rs.bytes;
+                    }
+                    if (st) {
+                        stream_stats.cold_experts += rs.experts;
+                        stream_stats.short_reads = read_pipeline->short_reads() - read_short_base;
+                        stream_stats.pread_fallbacks = read_pipeline->pread_fallbacks() - read_fallback_base;
+                    }
+                }
+
                 int c_grps = 0, c_toks = 0;
-                uint8_t* h_stage_base = g.h_cold_stage[buf];
+                // With a ring allocated the card owns no full stage of its own, so the request-time off arm and a
+                // single-token call read into g.h_cold_inline instead: never a ring slot, whose contents a queued
+                // copy may still be reading. Without a ring this is the card's own stage, exactly as today.
+                uint8_t* h_stage_base = piped ? read_pipeline->slot_payload(gslot)
+                                    : (read_pipeline ? g.h_cold_inline : g.h_cold_stage[buf]);
                 uint8_t* d_stage_base = g.d_cold_stage[buf];
+                // --nc-read-repack 0: the slot holds the two raw ranges, so the engine thread converts them into
+                // the pipeline's one pinned convert buffer before the copy. K-quant needs no conversion in
+                // either mode (its packed layout is the raw layout).
+                if (piped && !read_pipeline->repack() && !m.is_kquant) {
+                    uint8_t* conv = read_pipeline->convert_scratch();
+                    if (conv == nullptr) {
+                        err = "read pipeline: the no-repack arm has no convert buffer";
+                        return false;
+                    }
+                    double t = st ? nc_mono_ms() : 0.0;
+                    for (int si = 0; si < n_exp; ++si) {
+                        const uint8_t* raw1 = h_stage_base + (size_t)si * m.eb.total();
+                        const uint8_t* raw2 = raw1 + m.eb.w1_packed;
+                        expert_blob_from_raw(m, cfg, raw1, raw2, conv + (size_t)si * m.eb.total());
+                    }
+                    h_stage_base = conv;
+                    // There is one repack counter, so this arm's consumer convert is folded into it.
+                    if (st) stream_stats.reader_repack_ms += nc_mono_ms() - t;
+                }
                 for (int si = 0; si < n_exp; ++si) {
                     const int e = plan.cold_pcie[(size_t)(base + si)].first;
                     const auto& toks = plan.cold_pcie[(size_t)(base + si)].second;
+                    // The routed k of each staged row, so the pair map names them like the resident rows. Empty and
+                    // unread when the table is off.
+                    const std::vector<int32_t>& ks = g.moe_partials_on ? plan.cold_ks[(size_t)(base + si)]
+                                                                    : plan.no_ks;
                     const size_t off = (size_t)si * m.eb.total();
                     // Resident: a memcpy out of the arena. Past the budget: a pread of this one expert, after the
                     // top-of-batch event wait and before the copy on g.copy_stream, so no read runs into a buffer
-                    // the GPU still reads.
-                    {
+                    // the GPU still reads. A piped batch has both cases already materialised by the readers.
+                    if (!piped) {
                         std::string rerr;
                         double t = st ? nc_mono_ms() : 0.0;
                         const bool ok = read_expert_blob(m, e, cfg, h_stage_base + off, rerr);
@@ -3951,15 +4684,27 @@ struct NcEngine::Impl {
                         grp.count      = c;
                         g.h_cold_groups[buf][c_grps++] = grp;
                         for (int j = 0; j < c; ++j) {
-                            g.h_cold_tok[buf][c_toks + j] = toks[ti + j].first;
+                            const int row = toks[ti + j].first;
+                            g.h_cold_tok[buf][c_toks + j] = row;
                             g.h_cold_wt[buf][c_toks + j]  = toks[ti + j].second;
+                            // This staged row serves pair (row, k) as well: its partial row is named through the
+                            // map, so the gather sums it together with the resident rows of the same token.
+                            if (g.moe_partials_on && row >= 0 && row < T) {
+                                const int k = ks[ti + j];
+                                if (k >= 0 && k < K_)
+                                    g.h_task_of_pair[(size_t)row * (size_t)K_ + (size_t)k] = cold_batch_base + c_toks + j;
+                            }
                         }
                         c_toks += c;
                     }
                 }
+                if (h_stage_base == nullptr) {
+                    err = "read pipeline: no host staging buffer for a cold expert batch";
+                    return false;
+                }
                 {
                     double t = st ? nc_mono_ms() : 0.0;
-                    cudaMemcpyAsync(g.d_cold_stage[buf], g.h_cold_stage[buf], (size_t)n_exp * m.eb.total(),
+                    cudaMemcpyAsync(g.d_cold_stage[buf], h_stage_base, (size_t)n_exp * m.eb.total(),
                                     cudaMemcpyHostToDevice, g.copy_stream);
                     cudaMemcpyAsync(g.d_cold_groups[buf], g.h_cold_groups[buf], (size_t)c_grps * sizeof(GpuExpertGroup),
                                     cudaMemcpyHostToDevice, g.copy_stream);
@@ -3968,6 +4713,12 @@ struct NcEngine::Impl {
                     cudaMemcpyAsync(g.d_cold_wt[buf], g.h_cold_wt[buf], (size_t)c_toks * sizeof(float),
                                     cudaMemcpyHostToDevice, g.copy_stream);
                     cudaEventRecord(g.ev_cold_copy[buf], g.copy_stream);
+                    // Strictly after the payload copy above: the publish is what lets the stager rewrite the slot,
+                    // and it must never be able to observe a counter whose copy is not yet on the stream.
+                    if (piped) {
+                        const int serv = plane_serv_index(g);
+                        read_pipeline->slot_copied(gslot, batch, g.copy_stream, serv);
+                    }
                     if (st) stream_stats.h2d_copy_ms += nc_mono_ms() - t;
                 }
 
@@ -3984,10 +4735,32 @@ struct NcEngine::Impl {
                     nc_mxfp4_experts_gpu_grouped(
                         g.d_latent_in, g.d_cold_groups[buf], c_grps,
                         g.d_cold_tok[buf], g.d_cold_wt[buf], g.d_moe_inter, g.d_latent_accum,
-                        L, I, cfg.clamp_scale, g.stream, cold_grp.use_tc);
+                        L, I, cfg.clamp_scale, g.stream, cold_grp.use_tc && !g.moe_partials_on,
+                        g.moe_partials_on ? g.d_moe_partials + (int64_t)cold_batch_base * L : nullptr,
+                        mxfp4_fixed_trip);
+                }
+                if (g.moe_partials_on) {
+                    plan.partial_staged_rows += c_toks;
+                    // Every (token, k) pair names one row of the Tmax*K table, so the resident and the staged rows
+                    // together can never exceed it; this guard turns a disagreement into a loud failure.
+                    if (plan.partial_resident_rows + plan.partial_staged_rows > T * K_) {
+                        err = "STRATA_NC_MOE_PARTIALS: this layer claims more than the " +
+                              std::to_string(T * K_) + "-row partial table";
+                        return false;
+                    }
+                    cudaMemcpyAsync(g.d_task_of_pair, g.h_task_of_pair.data(),
+                                    (size_t)T * (size_t)K_ * sizeof(int32_t), cudaMemcpyHostToDevice, g.stream);
                 }
                 cudaEventRecord(g.ev_cold_compute[buf], g.stream);
             }
+        }
+
+        // STRATA_NC_MOE_PARTIALS: every GPU task row has landed (resident, packet and cold staged are all enqueued
+        // above), so one ascending-k gather replaces the atomic order. It sits before the peer and CPU adds, which
+        // keeps the routed order GPU ascending k, then peer, then CPU.
+        if (g.moe_partials_on && sc_rows <= 0) {
+            nc_moe_gather_partials(g.d_moe_partials, g.d_task_of_pair, T, cfg.num_experts_per_tok, L,
+                                   g.d_latent_accum, g.stream);
         }
 
         // PR #4: join Peer GPU output EXACTLY ONCE here after primary GPU experts launch (true 3-way GPU0 + GPU1 + CPU overlap!)
@@ -4133,7 +4906,7 @@ struct NcEngine::Impl {
         }
 
         prefix_kv.on_mtp_write(m.pos, tok_ids, T, is_speculative_draft, checkpoints);
-        run_dsa_mixer(gl, m.dsa, m.cache, cfg, gl.d_normed, gl.d_mixer_out, m.pos, T);
+        run_dsa_mixer(gl, m.dsa, m.cache, cfg, gl.d_normed, gl.d_mixer_out, m.pos, T, nullptr, -1);
         m.pos += T;
 
         nc_add_bf16(gl.d_mtp_res, gl.d_mixer_out, gl.d_mtp_res, (int64_t)T * H, gl.stream);
@@ -4172,6 +4945,10 @@ void NcEngine::reset_stats() {
 
 void NcEngine::unload() {
     if (!impl_) return;
+    // The read pipeline's threads come down FIRST, before any teardown below: the readers hold ring pointers,
+    // arena pointers and borrow the GGUF descriptors. stop() frees nothing, because the last H2D copies out of
+    // the ring are still queued and are only drained by the copy-stream sync further down (plan 5, f6).
+    if (impl_->read_pipeline) impl_->read_pipeline->stop();
     // Clear capture state before the ring is freed so the accessors are truthful immediately.
     impl_->tap_capture = false;
     // Draft session owns device allocations through its owner: release them first, on the
@@ -4239,6 +5016,13 @@ void NcEngine::unload() {
     impl_->release_tap_staging();
     for (auto& g : impl_->gpus) {
         if (g.copy_stream) { cudaSetDevice(g.dev_id); cudaStreamSynchronize(g.copy_stream); }
+    }
+    // Only now, after every copy_stream above has drained, may the ring be unmapped: a queued H2D copy still
+    // reading it is a use-after-free the driver need not catch. The O_DIRECT fds stay owned by gguf (borrowed
+    // here, closed by gguf.close() below), so nothing here can close one twice. Both calls are idempotent.
+    if (impl_->read_pipeline) {
+        impl_->read_pipeline->free_ring();
+        impl_->read_pipeline.reset();
     }
     for (auto& bw : impl_->blocks) {
         if (bw.moe.promo_ev) {
@@ -5304,9 +6088,44 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         NC_CUDA_CHECK(cudaStreamCreateWithFlags(&g.copy_stream, cudaStreamNonBlocking));
         if (cublasCreate(&g.cublas) != CUBLAS_STATUS_SUCCESS) { err = "cublasCreate failed"; return false; }
         cublasSetMathMode(g.cublas, CUBLAS_DEFAULT_MATH);
+        // STRATA_NC_ATOMICS_PIN: this is the engine's only handle on the served path, so the pin here covers every
+        // cublasGemmEx the model runs. The solution table owns a second handle of its own and pins it there. HIP only:
+        // the switch and its shim live in the HIP header, so the CUDA tree keeps the backend it had.
+#if defined(STRATA_USE_HIP)
+        if (nc_atomics_pin_enabled()) cublasSetAtomicsMode(g.cublas, CUBLAS_ATOMICS_NOT_ALLOWED);
+#endif
         // h_promo_ring is allocated after MoE layer metadata is loaded (to match max per-layer m.eb.total())
     }
 
+    // STRATA_NC_MOE_PARTIALS shape gate: what is refused here is only what a per-card gather cannot express.
+    if (nc_moe_partials_mode() != NcMoePartials::off) {
+        // One table and one task-row map PER CARD, not one for the run: expert layers are split across the cards, so
+        // a card only ever dispatches its own MoE layers and refills its own map. A run with two cards therefore pays
+        // the table on each card that owns at least one MoE layer, and the headroom test below is per card. The only
+        // shapes still refused are the ones a per-card gather cannot express: a peer expert tier (rows accumulate on
+        // the main card outside its map) and the layer-major super-chunk visit (its batches rebase task rows).
+        if (opts.peer_device >= 0) {
+            err = "STRATA_NC_MOE_PARTIALS cannot run with --peer-device/--peer-auto: the peer expert tier "
+                  "accumulates on the main card outside this table";
+            return false;
+        }
+        // The K-quant expert kernels accumulate with their own atomicAdd and are not routed through this table. The
+        // expert tensors are inspected here, before any of them is loaded, so a K-quant model is refused by name
+        // instead of running with an accumulation that would never be gathered.
+        if (impl_->is_gguf) {
+            for (int b = 0; b < cfg_.num_blocks(); ++b) {
+                if (cfg_.blocks[(size_t)b].ffn != FfnKind::MOE) continue;
+                const auto* tu = impl_->gguf.find("blk." + std::to_string(b) + ".ffn_up_exps.weight");
+                const auto* td = impl_->gguf.find("blk." + std::to_string(b) + ".ffn_down_exps.weight");
+                if (tu == nullptr || td == nullptr) continue;
+                if (nc_qtype_is_kquant(tu->qtype) || nc_qtype_is_kquant(td->qtype)) {
+                    err = "STRATA_NC_MOE_PARTIALS needs MXFP4 routed experts: layer " + std::to_string(b) +
+                          " holds K-quant experts, whose grouped kernels accumulate with their own atomicAdd";
+                    return false;
+                }
+            }
+        }
+    }
     impl_->p2p_pair.assign((size_t)n_gpus, false);
     int p2p_links = 0;
     for (int i = 1; i < n_gpus; ++i) {
@@ -5498,10 +6317,21 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             return false;
         }
     }
+    // --decode-chunk: raise the resolved chunk to cover the decode forward width, after the VRAM estimate above (which
+    // must keep seeing the prefill Tmax it was computed from) and before the host charge and pinned allocations below
+    // (which must be as wide as the rows a decode pass writes). Capped at the 6-row verify window.
+    if (opts.decode_chunk > 0)
+        Tmax = std::max(Tmax, std::min(opts.decode_chunk, nc_verify_legacy_rows));
     opts_.max_chunk = Tmax;
 
     // Also the width of every S*K routing/task array below, so it is resolved once here, above the block loop.
     const int K = cfg_.num_experts_per_tok;
+    // STRATA_NC_MOE_PARTIALS: the task-row map and the per-expert k list, sized from the resolved chunk, which
+    // never changes afterwards.
+    if (nc_moe_partials_mode() != NcMoePartials::off) {
+        impl_->gpu_bucket_ks.resize((size_t)cfg_.num_experts);
+        impl_->cpu_bucket_ks.resize((size_t)cfg_.num_experts);
+    }
     // --superchunk: S is fixed here, beside the resolved chunk, because the S-wide carrier below is allocated
     // before the expert pool and its bytes therefore come out of the pool's budget (design 2.1, 4.3). Everything
     // that cannot express a layer-major visit is refused by name rather than half-supported (design 7.1).
@@ -5568,6 +6398,11 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             if (S > Tmax * K) {
                 err = "--superchunk " + std::to_string(S) + " exceeds chunk*K = " + std::to_string(Tmax * K) +
                       ": one expert's token list must fit the staged intermediate";
+                return false;
+            }
+            if (nc_moe_partials_mode() != NcMoePartials::off) {
+                err = "--superchunk cannot run with STRATA_NC_MOE_PARTIALS: a layer-major visit rebases its task "
+                      "rows per batch, so one token's routed partials can straddle two launches";
                 return false;
             }
         }
@@ -5690,6 +6525,40 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         if (!(g.d_latent_cpu_in = g.dev_alloc<float>((size_t)Tmax * L, err))) return false;
         if (!(g.d_latent_normed = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * L, err))) return false;
         if (!(g.d_moe_inter     = g.dev_alloc<__nv_bfloat16>((size_t)Tmax * K * I, err))) return false;
+        // STRATA_NC_MOE_PARTIALS: the deterministic accumulation table, one per card that owns a MoE layer, reused by
+        // every layer and every launch on the stream. Only a card whose block span holds a MoE layer ever dispatches
+        // one, so only that card pays; a card with dense blocks alone gets no table, its pointer stays null, and every
+        // kernel there stays on its atomic path. That is what makes a two-card run affordable: one table per card.
+        bool card_runs_moe = false;
+        for (int b = placement_.block_start[(size_t)gi]; b < placement_.block_end[(size_t)gi]; ++b) {
+            if (cfg_.blocks[(size_t)b].ffn == FfnKind::MOE) { card_runs_moe = true; break; }
+        }
+        // The MTP head is its own MoE layer set and always runs on the head card, whatever blocks that card owns.
+        if (cfg_.has_mtp && opts.load_mtp && gi == n_gpus - 1) card_runs_moe = true;
+        if (nc_moe_partials_mode() != NcMoePartials::off && card_runs_moe) {
+            // Allocated here on purpose: the table must be charged before the expert pool is sized, because the pool
+            // is greedy (slots = budget / per-layer expert bytes) and would otherwise plan slots the table then takes
+            // and fail the allocation late. The consequence is that the table is a charge on the EXPERT-RESIDENCY
+            // budget, not on the post-load free VRAM: the pool simply plans that many fewer slots, which is why the
+            // cheap fit test here can only guard the allocation itself and the residency cost is reported at the
+            // pool instead. See the STRATA_NC_MOE_PARTIALS report block next to slots_per_layer.
+            const uint64_t tab_b = (uint64_t)Tmax * (uint64_t)K * (uint64_t)L * sizeof(float);
+            const uint64_t map_b = (uint64_t)Tmax * (uint64_t)K * sizeof(int32_t);
+            const uint64_t reserve_b = (uint64_t)(opts.vram_reserve_gib * 1024.0 * 1024.0 * 1024.0);
+            size_t pre_b = 0, pre_tot_b = 0;
+            NC_CUDA_CHECK(cudaMemGetInfo(&pre_b, &pre_tot_b));
+            if ((uint64_t)pre_b < tab_b + map_b + reserve_b) {
+                err = "STRATA_NC_MOE_PARTIALS: the " + std::to_string(tab_b >> 20) + " MiB partial table plus its " +
+                      std::to_string(map_b >> 20) + " MiB task map plus the " + std::to_string(reserve_b >> 20) +
+                      " MiB reserve do not fit GPU " + std::to_string(g.dev_id) + "'s free " +
+                      std::to_string(pre_b >> 20) + " MiB at chunk " + std::to_string(Tmax) +
+                      "; drop --chunk or leave the switch off";
+                return false;
+            }
+            if (!(g.d_moe_partials  = g.dev_alloc<float>((size_t)Tmax * K * L, err))) return false;
+            if (!(g.d_task_of_pair  = g.dev_alloc<int32_t>((size_t)Tmax * K, err))) return false;
+            g.moe_partials_on = (nc_moe_partials_mode() == NcMoePartials::on);
+        }
 
         // S*K entries, not chunk*K: a layer-major visit routes S rows at once, about 0.43*S*K of them distinct.
         if (!(g.d_w1_ptrs  = g.dev_alloc<const uint8_t*>(sT * K, err))) return false;
@@ -5741,6 +6610,9 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         NC_CUDA_CHECK(cudaMallocHost(&g.h_task_tok, (size_t)sT * K * sizeof(int32_t)));
         NC_CUDA_CHECK(cudaMallocHost(&g.h_task_wt, (size_t)sT * K * sizeof(float)));
         NC_CUDA_CHECK(cudaMallocHost(&g.h_groups, (size_t)sT * K * sizeof(GpuExpertGroup)));
+        // STRATA_NC_MOE_PARTIALS: this card's task-row map, sized from the same resolved Tmax as its device copy.
+        if (nc_moe_partials_mode() != NcMoePartials::off)
+            g.h_task_of_pair.assign((size_t)Tmax * (size_t)K, (int32_t)-1);
         if (impl_->sc_tokens > 0) {
             // One batch of rebased groups plus its S-local task ids and weights; sized by the chunk*K rows
             // d_moe_inter can hold, because a batch never runs more groups than that (design 3.3).
@@ -5759,6 +6631,77 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         NC_CUDA_CHECK(cudaMallocHost(&g.h_group_pkt, (size_t)GpuCtx::GROUP_PKT_RING * sizeof(GpuGroupPacket)));
         NC_CUDA_CHECK(cudaEventCreateWithFlags(&g.ev_router, cudaEventDisableTiming));
         NC_CUDA_CHECK(cudaEventCreateWithFlags(&g.ev_h2d_groups, cudaEventDisableTiming));
+        // Level-2 stage timers, created only when the level asks for them: a level 0/1 load allocates no event, so
+        // its default path is byte-identical (rule 12). CUDA_ERROR_NOT_SUPPORTED would arrive here as -209
+        // (HIP_ERROR_NotSupported) on a card whose event timing is unavailable.
+        if (impl_->stream_stats.perf) {
+            for (int i = 0; i < GpuCtx::TRUNK_PAIRS * 2; ++i)
+                NC_CUDA_CHECK(cudaEventCreate(&g.ev_trunk[i]));
+            for (int i = 0; i < GpuCtx::MOE_PAIRS * 2; ++i)
+                NC_CUDA_CHECK(cudaEventCreate(&g.ev_moe[i]));
+            // The DSA and WY pairs are sized from this card's own placement, not from a fixed 32: two pairs per DSA
+            // block plus one per GDP block, so an explicit --split that moves all eight DSA blocks onto one card
+            // cannot outgrow the pool. cudaEventCreate with timing enabled: the events above disable it.
+            {
+                int need = 0;
+                for (int b = placement_.block_start[(size_t)gi]; b < placement_.block_end[(size_t)gi]; ++b) {
+                    const auto& spec = impl_->blocks[(size_t)b].spec;
+                    need += (spec.mixer == MixerKind::DSA_MQA) ? 2 : ((spec.mixer == MixerKind::GDP) ? 1 : 0);
+                }
+                if (need > GpuCtx::DSAWY_SLOTS_MAX) {
+                    if (!opts.quiet)
+                        std::fprintf(stderr, "[nc] STRATA_NC_STREAM_STATS=%d needs %d DSA/WY pairs on card %d but the "
+                                             "pool holds %d: DSA and WY stages stay off for this boot\n",
+                                     nc_stream_stats_level(), need, g.dev_id, (int)GpuCtx::DSAWY_SLOTS_MAX);
+                    need = 0;
+                }
+                int slot = 0;
+                for (int b = placement_.block_start[(size_t)gi]; b < placement_.block_end[(size_t)gi]; ++b) {
+                    const auto& spec = impl_->blocks[(size_t)b].spec;
+                    if (spec.mixer == MixerKind::DSA_MQA) {
+                        g.dsawy[slot].layer = b; g.dsawy[slot].role = GpuCtx::DSAWY_IDX; ++slot;
+                        g.dsawy[slot].layer = b; g.dsawy[slot].role = GpuCtx::DSAWY_MQA; ++slot;
+                    } else if (spec.mixer == MixerKind::GDP) {
+                        g.dsawy[slot].layer = b; g.dsawy[slot].role = GpuCtx::DSAWY_WY; ++slot;
+                    }
+                }
+                for (int i = 0; i < need * 2; ++i) NC_CUDA_CHECK(cudaEventCreate(&g.ev_dsawy[i]));
+                g.dsawy_n = need;
+            }
+            // STRATA_NC_DSA_PROBE: the per-call ring of gate 0 item 4, sized from the calls one layer issues at this
+            // chunk width, T / IDX_TILE: two pairs per call is 512 pairs (1024 events) at 8k and 1024 pairs (2048
+            // events) at 16k, which is the size the split needs. Created only when the variable names this block.
+            {
+                const int pb = nc_dsa_probe_block();
+                const bool owns = pb >= placement_.block_start[(size_t)gi] && pb < placement_.block_end[(size_t)gi] &&
+                                  impl_->blocks[(size_t)pb].spec.mixer == MixerKind::DSA_MQA;
+                if (owns) {
+                    const int calls = (Tmax + GpuCtx::IDX_TILE - 1) / GpuCtx::IDX_TILE;
+                    const int pairs = std::min(calls * 2, 4096);
+                    g.ev_probe = (cudaEvent_t*)std::calloc((size_t)pairs * 2, sizeof(cudaEvent_t));
+                    if (g.ev_probe == nullptr) {
+                        std::fprintf(stderr, "[nc] STRATA_NC_DSA_PROBE=%d: the %d-pair ring did not allocate: probe "
+                                             "off\n", pb, pairs);
+                    } else {
+                        int made = 0;
+                        for (; made < pairs * 2; ++made)
+                            if (cudaEventCreate(&g.ev_probe[made]) != cudaSuccess) break;
+                        if (made < pairs * 2) {
+                            for (int i = 0; i < made; ++i) cudaEventDestroy(g.ev_probe[i]);
+                            std::free(g.ev_probe);
+                            g.ev_probe = nullptr;
+                            std::fprintf(stderr, "[nc] STRATA_NC_DSA_PROBE=%d: only %d of %d events were created: "
+                                                 "probe off\n", pb, made, pairs * 2);
+                        } else {
+                            g.probe_pairs = pairs;
+                        }
+                    }
+                }
+            }
+            g.trunk_pair_n = 0;
+            g.moe_pair_n = 0;
+            g.stage_ev_inited = true;
+        }
         for (int ri = 0; ri < GpuCtx::CPU_OUT_RING; ++ri) {
             NC_CUDA_CHECK(cudaMallocHost(&g.h_latent_cpu_ring[ri], (size_t)Tmax * L * sizeof(float)));
             NC_CUDA_CHECK(cudaEventCreateWithFlags(&g.cpu_ring_ev[ri], cudaEventDisableTiming));
@@ -5992,6 +6935,18 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
         placement_.dense_gib[(size_t)(n_gpus - 1)] += (double)used_b / (1024.0 * 1024.0 * 1024.0);
     }
 
+    // --nc-read-ring: decided ONCE here, before the per-card loop that charges and allocates the cold stage,
+    // because a card must not allocate its own payload buffers when the ring will hold that payload instead.
+    // A layer that reads from another GGUF directory (the MTP head's own file) keeps the synchronous read, and it
+    // stages inline into slot 0 of whatever ring exists: arming the ring only when EVERY MoE layer reads this
+    // directory is what keeps that inline staging and the piped batches off one buffer, with no branch mid-request.
+    // The test is taken from the load state, not from loaded expert weights: no expert layer is loaded at this
+    // point (both loads run further down), and the one MoE layer whose weights can come from another file is the
+    // MTP head, which impl_->has_mtp_gguf names exactly.
+    const bool every_moe_here = !(opts.load_mtp && impl_->has_mtp_gguf);
+    const bool ring_wanted = opts.read.slots > 0 && impl_->max_eb_total > 0 && impl_->sc_tokens <= 0 &&
+                             !opts.elastic && every_moe_here;
+
     // Allocate reusable FP8/K-quant prefill dequant scratch (sm_80+), Turing sm_75 FP16-TC scratch, or Pascal sm_61 FP32-SIMT scratch + promo ring
     for (int gi = 0; gi < n_gpus; ++gi) {
         auto& g = impl_->gpus[(size_t)gi];
@@ -6133,17 +7088,35 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             const int floor_sl = std::max(4, cfg_.num_experts_per_tok);
             const int cslots = std::min(std::max((int)((32ULL << 20) / impl_->max_eb_total), floor_sl), 32);
             const size_t max_tk = (size_t)Tmax * (size_t)cfg_.num_experts_per_tok;
+            // --nc-read-ring: the ring replaces this card's payload buffers with one shared ring, charged once
+            // by the creation block further down, so only the per-card tables and the single inline batch are
+            // charged here (plan 3.3, d5). With the ring off this is today's two payload buffers, byte for byte.
+            const bool ring_on = ring_wanted;
+            // STRATA_NC_COLD_STAGE_DEPTH: the deeper ring is this card's own staging. Under the read ring the
+            // device buffer is the ring's own two-slot mapping (batch & 1), nothing indexes above slot 1, so the
+            // depth stays 2 there instead of allocating buffers no consumer would use.
+            g.cold_stage_depth = ring_on ? GpuCtx::COLD_STAGE_BUFS : nc_cold_stage_depth();
             {
-                const uint64_t cold_b = (uint64_t)GpuCtx::COLD_STAGE_BUFS *
-                    ((uint64_t)cslots * (uint64_t)impl_->max_eb_total +
-                     (uint64_t)max_tk * sizeof(GpuExpertGroup) +
+                const uint64_t tables_b = (uint64_t)g.cold_stage_depth *
+                    ((uint64_t)max_tk * sizeof(GpuExpertGroup) +
                      (uint64_t)max_tk * sizeof(int32_t) +
                      (uint64_t)max_tk * sizeof(float));
-                if (!impl_->host_budget.charge(cold_b, "the pinned cold staging buffers", err)) return false;
+                // One batch's payload either way: the ring's two-batch ping-pong pair, or this card's own
+                // buffers plus the single inline batch that the off arm and a decode call stage through.
+                const uint64_t payload_b = ring_on
+                    ? (uint64_t)cslots * (uint64_t)impl_->max_eb_total
+                    : (uint64_t)g.cold_stage_depth * (uint64_t)cslots * (uint64_t)impl_->max_eb_total;
+                if (!impl_->host_budget.charge(tables_b + payload_b,
+                                               "the pinned cold staging buffers", err)) return false;
             }
             bool ok_cold = true;
-            for (int bi = 0; bi < GpuCtx::COLD_STAGE_BUFS && ok_cold; ++bi) {
-                ok_cold = cudaMallocHost(&g.h_cold_stage[bi], (size_t)cslots * impl_->max_eb_total) == cudaSuccess &&
+            if (ring_on) {
+                ok_cold = cudaMallocHost(&g.h_cold_inline, (size_t)cslots * impl_->max_eb_total) == cudaSuccess;
+                if (!ok_cold) err.clear();
+            }
+            for (int bi = 0; bi < g.cold_stage_depth && ok_cold; ++bi) {
+                const bool h_payload = !ring_on && cudaMallocHost(&g.h_cold_stage[bi], (size_t)cslots * impl_->max_eb_total) == cudaSuccess;
+                ok_cold = (ring_on || h_payload) &&
                           cudaMallocHost(&g.h_cold_groups[bi], max_tk * sizeof(GpuExpertGroup)) == cudaSuccess &&
                           cudaMallocHost(&g.h_cold_tok[bi], max_tk * sizeof(int32_t)) == cudaSuccess &&
                           cudaMallocHost(&g.h_cold_wt[bi], max_tk * sizeof(float)) == cudaSuccess &&
@@ -6172,6 +7145,65 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
                 g.cold_stage_slots = cslots;
                 g.cold_stage_min_t = cold_min_t;
             }
+        }
+    }
+
+    // --nc-read-ring: ONE ring, one stager and W readers for the whole load, charged once here, after the per-card
+    // loop and before the derived arena cap below, so the arena shrinks by exactly the ring's size (plan 3.3).
+    // Ring 0 allocates nothing, starts no thread and opens no fd: the block is skipped entirely.
+    impl_->read_pipeline_serv.assign(impl_->gpus.size(), -1);
+    // The layer-major super-chunk visit keeps its own synchronous staging and its own payload buffers, so the
+    // ring is not created beside it: the two consumers would have to share one slot layout (plan 3.4, f12).
+    if (opts.read.slots > 0 && impl_->sc_tokens > 0 && !opts.quiet) {
+        std::fprintf(stderr, "[nc] read pipeline: not armed, the super-chunk visit stages its own cold experts\n");
+    }
+    // --elastic borrows the expert pool between VRAM and host pages on its own schedule, so the ring's slot
+    // credits would not describe the buffers it hands the readers (plan f12: fall through, do not refuse).
+    if (opts.read.slots > 0 && opts.elastic && !opts.quiet) {
+        std::fprintf(stderr, "[nc] read pipeline: not armed, --elastic keeps the synchronous read\n");
+    }
+    if (opts.read.slots > 0 && !every_moe_here && !opts.quiet) {
+        std::fprintf(stderr,
+                     "[nc] read pipeline: not armed, an MoE layer reads another GGUF directory (MTP head)\n");
+    }
+    if (ring_wanted) {
+        std::vector<int> serv_devs;
+        int serv_cslots = 0;
+        for (size_t gi = 0; gi < impl_->gpus.size(); ++gi) {
+            const GpuCtx& g = impl_->gpus[gi];
+            if (g.cold_stage_slots <= 0) continue;
+            impl_->read_pipeline_serv[gi] = (int)serv_devs.size();
+            serv_devs.push_back(g.dev_id);
+            serv_cslots = g.cold_stage_slots;
+        }
+        if (serv_devs.empty()) {
+            err = "read pipeline: no card has a cold staging buffer to read into; drop --nc-read-ring or set "
+                  "STRATA_PCIE_COLD_PREFILL=1";
+            return false;
+        }
+        const int ring = std::min(opts.read.slots, NC_RING_MAX_SLOTS);
+        const uint64_t ring_b = (uint64_t)ring * (uint64_t)serv_cslots * (uint64_t)impl_->max_eb_total;
+        if (!impl_->host_budget.charge(ring_b, "the cold-read ring", err)) return false;
+        impl_->read_pipeline = std::make_unique<NcReadPipeline>();
+        std::string rp_err;
+        if (!impl_->read_pipeline->init(opts.read, impl_->max_eb_total, serv_cslots, serv_devs,
+                                        &impl_->gguf, rp_err)) {
+            err = "read pipeline: " + rp_err;
+            impl_->read_pipeline.reset();
+            return false;
+        }
+        impl_->read_pipeline_slots = impl_->read_pipeline->depth();
+        if (!opts.quiet) {
+            std::fprintf(stderr,
+                         "[nc] read pipeline: ring R=%d readers=%d direct=%d repack=%d slot=%.2f MiB ring=%.2f MiB\n",
+                         impl_->read_pipeline->depth(), impl_->read_pipeline->readers(),
+                         impl_->read_pipeline->odirect() ? 1 : 0, impl_->read_pipeline->repack() ? 1 : 0,
+                         (double)impl_->read_pipeline->slot_bytes() / 1048576.0,
+                         (double)impl_->read_pipeline->ring_bytes() / 1048576.0);
+        }
+        if (impl_->read_pipeline->odirect() && !impl_->gguf.odirect_any() && !opts.quiet) {
+            std::fprintf(stderr, "[nc] read pipeline: O_DIRECT unavailable: errno %d, using buffered pread\n",
+                         impl_->gguf.odirect_errno());
         }
     }
 
@@ -6483,11 +7515,33 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             avail_b = (avail_b > gran) ? (avail_b - gran) : 0;
         }
         int slots_per_layer = 0;
+        size_t sum_eb = 0;
         if (!gpu_moes.empty()) {
-            size_t sum_eb = 0;
             for (auto& pr : gpu_moes) sum_eb += pr.first->eb.total();
             if (sum_eb > 0) slots_per_layer = (int)(avail_b / sum_eb);
             slots_per_layer = std::min(slots_per_layer, cfg_.num_experts);
+        }
+        // STRATA_NC_MOE_PARTIALS residency report. The table was charged to this card before this point, so it is
+        // already out of avail_b and the pool planned fewer slots because of it; there is no MiB left to test against
+        // a gate, and testing against the post-load free VRAM cannot work either, because the pool is greedy and
+        // leaves about the reserve whatever the table size. What the table really costs is expert slots, so that is
+        // what is reported: the slots this card would have planned without the table, against the ones it does.
+        // Gated on the table being resident, not on the accumulate flag: the "reserve" arm allocates the same table
+        // and pays the same residency, so it needs the same report.
+        if (g.d_moe_partials != nullptr && sum_eb > 0) {
+            const uint64_t tab_b = (uint64_t)Tmax * (uint64_t)K * (uint64_t)L * sizeof(float);
+            const uint64_t map_b = (uint64_t)Tmax * (uint64_t)K * sizeof(int32_t);
+            // avail_b already excludes the table and the map, so the counterfactual is that budget plus them back.
+            const size_t without_b = avail_b + (size_t)tab_b + (size_t)map_b;
+            const int slots_without = (int)std::min<size_t>(without_b / sum_eb, (size_t)cfg_.num_experts);
+            if (!opts.quiet)
+                std::fprintf(stderr, "[nc] STRATA_NC_MOE_PARTIALS=%s: %llu MiB partial table plus %llu MiB task map "
+                                     "on card %d costs %d of %d expert slots per MoE layer (%d planned, %d without "
+                                     "the table); %llu MiB of expert budget left over\n",
+                             (nc_moe_partials_mode() == NcMoePartials::on) ? "1" : "reserve",
+                             (unsigned long long)(tab_b >> 20), (unsigned long long)(map_b >> 20), g.dev_id,
+                             slots_without - slots_per_layer, slots_without, slots_per_layer, slots_without,
+                             (unsigned long long)((avail_b % (sum_eb ? sum_eb : 1)) >> 20));
         }
         if (opts.elastic && !gpu_moes.empty() && slots_per_layer > 0) {
             size_t total_exp_bytes = 0;
@@ -6549,6 +7603,7 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             placement_.expert_vram_gib[(size_t)gi] += (double)((size_t)mp->vram_slots * mp->eb.total()) / (1024.0 * 1024.0 * 1024.0);
             placement_.peer_expert_vram_gib += (double)((size_t)mp->peer_vram_slots * mp->eb.total()) / (1024.0 * 1024.0 * 1024.0);
         }
+
     }
     placement_.total_vram_experts = total_vram_exp;
     placement_.total_peer_experts = total_peer_exp;
@@ -7093,9 +8148,37 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
         }
     }
 
+    // --nc-read-ring: the request-time switch is sampled ONCE here and never mid-request, because the two read
+    // paths number the device buffers differently (the cur toggle versus batch & 1) and a request boundary is
+    // the one safe point: the head's logits copy drains g.stream before a forward returns, so both buffers are
+    // idle there (plan 6, u4b).
+    // A single-token call reads inline and never submits: the ring's batch counter is opened (and the previous
+    // arm's outstanding copies drained) by the reset below, so a piped batch can only follow one. That also keeps
+    // the two arms from ever sharing the counter, which is what an off arm's inline staging into slot 0 would do.
+    // STRATA_NC_MXFP4_FIXED_TRIP is sampled at the same point and for the same reason as read_pipeline_wanted
+    // above: once per forward, never per launch and never in a function-static (plan 5.2.1).
+    impl_->mxfp4_fixed_trip = nc_mxfp4_fixed_trip_from_env();
+
+    if (impl_->read_pipeline && T > 1) {
+        impl_->read_pipeline_wanted = opts_.read_pipeline;
+        impl_->read_pipeline->reset_epoch();
+        impl_->read_short_base = impl_->read_pipeline->short_reads();
+        impl_->read_fallback_base = impl_->read_pipeline->pread_fallbacks();
+        impl_->stream_stats.read_pipe_on = opts_.read_pipeline && impl_->read_pipeline->armed();
+        impl_->stream_stats.read_pipe_depth = impl_->read_pipeline->depth();
+        impl_->stream_stats.read_pipe_readers = impl_->read_pipeline->readers();
+        impl_->stream_stats.read_pipe_direct = impl_->read_pipeline->odirect();
+        impl_->stream_stats.read_pipe_repack = impl_->read_pipeline->repack();
+    } else if (!impl_->read_pipeline) {
+        impl_->read_pipeline_wanted = false;
+    }
+
     // STRATA_NC_STREAM_STATS: accumulators span one request (reset_stats() at its start) and one line is
     // printed per prefill chunk. A decode call (T == 1) ends the request window and stays silent.
     const bool stream_stats_on = impl_->stream_stats.enabled && T > 1;
+    // Level 2 stage timers are a prefill instrument: a decode step records nothing and pays no drain, exactly as
+    // the [nc-stream] line itself is silent there.
+    const bool stage_on = impl_->stream_stats.perf && T > 1;
     double stream_stats_t0 = 0.0;
     if (stream_stats_on) {
         if (!impl_->stream_stats.active) impl_->stream_stats.begin(stats_);
@@ -7105,9 +8188,14 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
     }
 
     const bool do_dump = !opts_.dump_taps_dir.empty() && !impl_->taps_dumped;
+    // --decode-chunk: inside one verify window (T <= nc_verify_legacy_rows) the loop bound is the decode width, so a
+    // window wider than the prefill chunk runs as rows instead of being split into single-row forwards. The width is
+    // never below the resolved chunk, so no window is ever split. Prefill (T > 6) keeps the prefill chunk.
+    const int fwd = (T <= nc_verify_legacy_rows) ? nc_decode_verify_width(opts_.decode_chunk, opts_.max_chunk)
+                                                 : opts_.max_chunk;
     int done = 0;
     while (done < T) {
-        int chunk = std::min(T - done, opts_.max_chunk);
+        int chunk = std::min(T - done, fwd);
         if (!impl_->ensure_kv_mapped(cur_pos_ + chunk, cfg_, opts_, stats_, err)) return false;
         bool is_last_chunk = (done + chunk == T);
         const int H = cfg_.dim;
@@ -7190,6 +8278,9 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
 
                 const bool pb = cfg_.is_gguf;
                 const bool dec_q8 = (chunk <= 6 && impl_->is_gguf);
+                // Level 2: the block span opens here, after the cross-card bridge copy above, and closes at the
+                // block's last trunk point below, before any MoE hand-over.
+                if (stage_on) g.trunk_span_begin(b);
                 // Everything up to the host wait on ev_router: router, mixer, wide write and the dense / shared FFN.
                 auto pre_dispatch = [&]() {
                     if (spec.ffn == FfnKind::MOE) {
@@ -7207,10 +8298,10 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                                          chunk, H, R, cfg_.norm_eps, g.stream, pb, attn_q8);
                     if (spec.mixer == MixerKind::GDP) {
                         impl_->run_gdp_mixer(g, bw.gdp, impl_->gdp_states[(size_t)spec.gdp_idx],
-                                             cfg_, g.d_normed, g.d_mixer_out, chunk, attn_q8);
+                                             cfg_, g.d_normed, g.d_mixer_out, chunk, attn_q8, b);
                     } else {
                         impl_->run_dsa_mixer(g, bw.dsa, impl_->dsa_caches[(size_t)spec.dsa_idx],
-                                             cfg_, g.d_normed, g.d_mixer_out, cur_pos_, chunk, attn_q8);
+                                             cfg_, g.d_normed, g.d_mixer_out, cur_pos_, chunk, attn_q8, b);
                     }
 
                     nc_wide_write(g.d_streams, g.d_mixer_out, nullptr,
@@ -7260,7 +8351,14 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                         return false;
                 }
 
+                // The block's own last trunk point, before the MoE hand-over: a dense block records its span here
+                // too, which is why this cannot move inside the MoE branch below.
+                if (stage_on) g.trunk_span_end();
+
                 if (spec.ffn == FfnKind::MOE) {
+                    // Level 2: one stage pair around the whole hand-over, so it also contains the cold streamed
+                    // experts, the peer join and the CPU pool work that run inside these two calls (4.2).
+                    const int moe_slot = stage_on ? g.moe_stage_begin() : -1;
                     // A failed expert read aborts here, before cur_pos_ += chunk, and poisons the state: the
                     // chunk already wrote KV rows, so no later request may reuse them.
                     if (!impl_->sync_and_dispatch_moe(g, bw.moe, cfg_, chunk,
@@ -7269,10 +8367,37 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                         !impl_->finish_moe_routed(g, bw.moe, cfg_, g.d_routed_out, chunk, stats_, moe_plan, err)) {
                         impl_->forward_poisoned = true;
                         impl_->forward_poison_pos = cur_pos_;
+                        // --nc-read-ring, plan f7: the ring's queued batches belong to a forward that is over.
+                        // Dropping them now stops the readers from staging experts nobody will consume, and the
+                        // credit events it waits on drain the H2D copies this forward already enqueued.
+                        if (impl_->read_pipeline) impl_->read_pipeline->reset_epoch();
                         if (err.find(" at position ") == std::string::npos) {
                             err += " (at position " + std::to_string(cur_pos_) + ")";
                         }
                         return false;
+                    }
+                    if (moe_slot >= 0) {
+                        g.moe_stage_end(moe_slot);
+                        // Group and row shape come from the plan's own counters, never from a timer: what has to
+                        // be tested is ms per row at a known group width, and the width is already in the plan.
+                        // The packet path stages groups into h_group_pkt, so h_groups would be stale there.
+                        int max_g = 0;
+                        if (!moe_plan.use_group_pkt)
+                            for (int i = 0; i < moe_plan.n_gpu_groups; ++i)
+                                max_g = std::max(max_g, g.h_groups[i].count);
+                        int n_cpu = (int)moe_plan.cpu_groups.size();
+                        for (auto& w : moe_plan.cpu_windows) n_cpu += (int)w.size();
+                        NcMoeStageRecord rec;
+                        rec.dev = g.dev_id;
+                        rec.slot = moe_slot;
+                        rec.layer = b;
+                        rec.groups = moe_plan.n_gpu_groups;
+                        rec.rows = moe_plan.n_gpu_tasks;
+                        rec.max_g = max_g;
+                        rec.cold = (int)moe_plan.cold_pcie.size();
+                        rec.peer = moe_plan.n_peer_groups;
+                        rec.cpu_groups = n_cpu;
+                        impl_->stream_stats.moe_stages.push_back(rec);
                     }
                     nc_wide_write(g.d_streams, g.d_routed_out, g.d_shared_out,
                                   bw.ffn_conn.d_write_logit, bw.ffn_conn.d_ret_logit,
@@ -7383,6 +8508,12 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
                 NC_CUDA_CHECK(cudaStreamSynchronize(gl.stream));
             }
         }
+
+        // Level 2: one read-out per chunk, so the 32-pair sets hold one chunk's blocks and MoE layers however wide
+        // the request is. This sits INSIDE the loop because the DSA and WY pairs are keyed by block: a drain after
+        // the loop would read only the last chunk's records. It costs its own drain, which [nc-trunk] prints.
+        // Zeroing the pair records is part of the contract, so the next chunk starts empty.
+        if (stage_on) impl_->print_stage_stats();
     }
     if (stream_stats_on) {
         impl_->stream_stats.tokens += (uint64_t)T;
@@ -7406,6 +8537,7 @@ bool NcEngine::forward_superchunk(const int* token_ids, int T, bool need_full_lo
     const int R = cfg_.num_residuals;
     const int n_gpus = (int)impl_->gpus.size();
     const bool stream_stats_on = impl_->stream_stats.enabled && T > 1;
+    const bool stage_on = impl_->stream_stats.perf && T > 1;
     double stream_stats_t0 = 0.0;
     if (stream_stats_on) {
         if (!impl_->stream_stats.active) impl_->stream_stats.begin(stats_);
@@ -7505,6 +8637,9 @@ bool NcEngine::forward_superchunk(const int* token_ids, int T, bool need_full_lo
                 Impl::MoeDispatchPlan moe_plan;
                 const bool pb = cfg_.is_gguf;
                 const bool moe = (spec.ffn == FfnKind::MOE);
+                // Level 2: the block span opens after the cross-card bridge copies above and closes on the blank
+                // line after Pass A ends, which is the block's last trunk point for a dense block too.
+                if (stage_on) g.trunk_span_begin(b);
 
                 // Pass A: attention, mixer, residual write and the shared/dense FFN, one sub-chunk at a time and
                 // at exactly today's width, with pos_start = base + c0 so each sub-chunk appends its own KV
@@ -7570,16 +8705,42 @@ bool NcEngine::forward_superchunk(const int* token_ids, int T, bool need_full_lo
                     }
                 }
 
+                // Level 2: Pass A is over, so this is the block's last trunk point. It sits before the
+                // if (!moe) continue below, which is that test and cannot carry the record.
+                if (stage_on) g.trunk_span_end();
+
                 if (!moe) continue;
                 impl_->commit_moe_router_superchunk(g, cfg_, S_cur);
                 // Pass B/C: one routing copy and one expert visit for all S_cur rows, then the up_proj per
                 // sub-chunk at today's width. sync_and_dispatch_moe is told the batch's row offset in the
                 // routing set (0: the first sub-chunk window here) and its window width (sub).
+                const int moe_slot = stage_on ? g.moe_stage_begin() : -1;
                 if (!impl_->sync_and_dispatch_moe(g, bw.moe, cfg_, S_cur, false, opts_.promote_thresh,
                                                   stats_, moe_plan, err, S_cur, 0, sub) ||
                     !impl_->finish_moe_routed(g, bw.moe, cfg_, g.d_routed_out, sub,
                                               stats_, moe_plan, err, S_cur)) {
                     return sc_fail(err);
+                }
+                if (moe_slot >= 0) {
+                    g.moe_stage_end(moe_slot);
+                    // A layer-major visit rebases its expert groups per batch from the S-wide staging, so the
+                    // widest group of the visit is read from that staging rather than from a timer.
+                    int max_g = 0;
+                    for (int i = 0; i < moe_plan.n_gpu_groups; ++i)
+                        max_g = std::max(max_g, g.h_groups[i].count);
+                    int n_cpu = (int)moe_plan.cpu_groups.size();
+                    for (auto& w : moe_plan.cpu_windows) n_cpu += (int)w.size();
+                    NcMoeStageRecord rec;
+                    rec.dev = g.dev_id;
+                    rec.slot = moe_slot;
+                    rec.layer = b;
+                    rec.groups = moe_plan.n_gpu_groups;
+                    rec.rows = moe_plan.n_gpu_tasks;
+                    rec.max_g = max_g;
+                    rec.cold = (int)moe_plan.cold_pcie.size();
+                    rec.peer = moe_plan.n_peer_groups;
+                    rec.cpu_groups = n_cpu;
+                    impl_->stream_stats.moe_stages.push_back(rec);
                 }
                 for (int c0 = 0; c0 < S_cur; c0 += sub) {
                     const int cw = std::min(sub, S_cur - c0);
@@ -7641,10 +8802,14 @@ bool NcEngine::forward_superchunk(const int* token_ids, int T, bool need_full_lo
                 NC_CUDA_CHECK(cudaStreamSynchronize(gl.stream));
             }
         }
+
+        // Level 2: one read-out per super-chunk visit, which is the unit the pair sets are sized for.
+        if (stage_on) impl_->print_stage_stats();
     }
     if (stream_stats_on) {
         impl_->stream_stats.tokens += (uint64_t)T;
         impl_->print_stream_stats(T, nc_mono_ms() - stream_stats_t0, stats_);
+        impl_->print_stage_stats();
     }
     return true;
 }
@@ -7671,10 +8836,16 @@ bool NcEngine::step_mtp_impl(int last_token, int depth, const NcSamplingParams* 
         return false;
     }
     out_tokens.clear();
-    depth = std::min(depth, std::min(nc_max_verify_drafts_live, std::max(0, opts_.max_ctx - cur_pos_ - 1))); // history holds 1 + nc_max_verify_drafts_live = 6 positions
-    const bool have_lookup = (impl_->suffix_drafter && opts_.lookup_min_match > 0 &&
-                              nc_max_verify_drafts(opts_.lookup_max_t, opts_.max_chunk) >= 1);
-    depth = nc_max_verify_drafts(depth, opts_.max_chunk);   // --chunk 1: 0, plain decode
+    // --decode-chunk: the width a decode verify pass actually runs at, the same value forward_tokens' loop bound uses.
+    // The three caps below read it, so a wider pass is not left planning against a chunk-width cap of 0, and it is
+    // never narrower than the window, so a window is never split.
+    const int vchunk = nc_decode_verify_width(opts_.decode_chunk, opts_.max_chunk);
+    const int geom = std::min(nc_max_verify_drafts_live, std::max(0, opts_.max_ctx - cur_pos_ - 1)); // history holds 1 + nc_max_verify_drafts_live = 6 positions
+    depth = std::min(depth, geom);
+    const int dec_w = (opts_.decode_verify > 0) ? nc_resolve_verify_drafts(opts_.decode_verify, vchunk) : 0;
+    const int look_d = std::max(nc_max_verify_drafts(opts_.lookup_max_t, vchunk), dec_w);
+    const bool have_lookup = (impl_->suffix_drafter && opts_.lookup_min_match > 0 && look_d >= 1);
+    depth = std::max(nc_max_verify_drafts(depth, vchunk), std::min(dec_w, geom));   // --chunk 1: 0, plain decode
     int req_depth = depth;
     if (opts_.mtp_adaptive && impl_->mtp.loaded && depth > 1) {
         req_depth = std::clamp(impl_->mtp_eff_depth, 0, depth);
@@ -7710,7 +8881,7 @@ bool NcEngine::step_mtp_impl(int last_token, int depth, const NcSamplingParams* 
     bool used_lookup = false;
     if (have_lookup) {
         impl_->sync_suffix_and_append(active_tokens_, last_token);
-        const int max_l = std::clamp(nc_max_verify_drafts(opts_.lookup_max_t, opts_.max_chunk), 1, nc_max_verify_drafts_live);
+        const int max_l = std::clamp(look_d, 1, nc_max_verify_drafts_live);
         int32_t lbuf[5] = {};
         const int ln = impl_->suffix_drafter->propose(max_l, lbuf);
         const int min_accept_len = (impl_->mtp.loaded && depth >= 2) ? 2 : 1;

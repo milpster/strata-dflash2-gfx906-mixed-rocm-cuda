@@ -1,0 +1,551 @@
+W3 RUN ORDER, window 20261230_w3_prefill_measured_wave
+Prepared 2026-12-30 by the W3 preparation lane (Fixer) from
+journal/nemochonk_w3_window_plan_draft_20261229.md sections 2-6, and from the W2 harness at
+out/nemochonk_window_20261229_nemochonk_superchunk_stream_stats_and_rocblas_table_w2.
+Nothing in this file has been run. No boot, no lock write, no GPU execution, no prod 8009 contact by this lane.
+
+COMPANION FILES IN THIS DIRECTORY (this lane wrote only these)
+  W3_RUN_ORDER.txt                    this file
+  W3_PREBOOT_TEMPLATE.txt             the preboot fields run_boot.sh really produces, plus the per-leg arm block
+  check_leg.sh                        per-leg arm-evidence gate, called by run_leg_arm.sh
+  run_leg_arm.sh                      run_leg.sh wrapper that refuses a leg whose env does not match its boot
+  slice_leg_stats_w3.py               leg-scoped [nc-stream]/[nc-trunk]/[nc-moe] extraction with log_off0 fixed
+  run_engine_free_slot.sh             P0 drive + repack, D0 dense kernel, HHS shape pick, one engine-free slot
+  nc_hhs_shape_pick_w3.py             rocBLAS f16 HHS shape pick at M=8192 and the 120k tail M=5317
+  run_lock_w3.sh                      lock open/close and prod 8009 preflight/postflight, verbatim records
+  preboot_extra_w3.sh                 <boot>_launcher_preflight.txt and <boot>_boot_state.txt, the two halves of
+                                      the preboot record run_boot.sh does not write
+  build_measured_wave_requests_w3.py  the 25 measured-wave request JSONs this run order names, built and on disk
+The build lane's files (RUN_ORDER_W3.txt, PREBOOT_TEMPLATE_W3.txt, W3_BUILD_NOTES.txt, w3_env.sh,
+build_requests_w3.py, run_quality_slot.sh, run_boot.sh, run_boot_checked.sh, check_boot.sh, run_build_gates.sh,
+run_gate_monitor.sh, run_stop.sh, run_scope_snapshot.sh, run_state_snapshot.sh, run_leg.sh, slice_stream_stats.py,
+compare_greedy.py, build_legs_table_w3.py, analyze_leg_w3.py, analyze_gpu_w3.py, run_gpu_sampler.py,
+build_prompt_span.py, prep_w3_harness.py) are NOT modified here. This file governs the order of runs; where it and
+RUN_ORDER_W3.txt disagree, section 9 states the difference and why.
+
+================================================================================================
+0. FOUR FINDINGS. READ BEFORE THE FIRST BOOT. F1, F3 and F4 still change a boot; F2 was corrected at R3-2 and
+   now says the F3 arm LOADS.
+================================================================================================
+Found by reading the engine source and the exact built binary at HEAD 84d8e9b0f7 plus the working tree
+(engine tree digest 4534d9fe..., FINAL binary sha
+9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4, built 01:51: strings on that file, and the
+getenv sites in engine/src/nemochonk). They change the boot matrix. The three earlier builds of the same evening
+(cba9f9b4..., dd5d8f65..., f25b1e3d...) are SUPERSEDED history: an earlier issue of this section quoted f25b1e3d,
+which is no longer the binary and must not be booted or quoted.
+
+F1  STRATA_NC_READ_PIPELINE IS LOAD-TIME, NOT REQUEST-TIME. The draft's B2 same-boot off/on A/B cannot exist.
+    Evidence: its only getenv is nc_main.cpp:1185, inside argument parsing. The site at nc_engine.cu:7860-7868
+    assigns impl_->read_pipeline_wanted = opts_.read_pipeline, and opts_ is the engine's member set at load; there
+    is no setter, no request-body key and no header carrying it (grep for "X-NC", for a body field, and for a
+    second getenv all return nothing). Setting the variable between two curls of one boot changes nothing and
+    would produce two identical legs that read as "the ring does nothing".
+    Consequence: B2 becomes TWO class-22 boots, one with the pipeline off and one with it on. That keeps the
+    plan's intent (both arms at the same 22 GiB ledger, the ring allocated in both, so arena cap and residency are
+    identical) and loses only the within-boot alternation. The cost is a page-cache and box-state confound; each
+    boot therefore opens with a warm-up leg, and the gate reads read_bytes and streamed_experts per chunk rather
+    than wall alone.
+
+F2  CORRECTED AT R3-2: STRATA_NC_MOE_PARTIALS LOADS ON THIS WINDOW'S TWO-CARD SHAPE. The refusal this finding
+    quoted is not in the tree. Evidence: the shape gate at nc_engine.cu:6100-6127 (tree) refuses only a peer expert
+    tier (:6108), K-quant routed experts (:6122) and, at :6403-6407, a super-chunk; the partial table and its task
+    map are allocated and charged PER CARD (:6538-6561), so a two-card run pays 240.3 MiB on each card that owns a
+    MoE layer, not 480.6 on one; and the residency report prints per card (:7531-7545). The determinism lane that
+    owns the arm says the same in writing (journal/nemochonk_determinism_implementation_20261229.md, section "F3 ON
+    THIS BOX: TWO RADEON VII" and its OPEN ISSUES): multi-GPU is supported, the earlier >1-GPU refusal was wrong for
+    this box, and the still-refused list is --superchunk, --peer-device/--peer-auto and K-quant routed experts.
+    Consequence: both F3 boots are SCHEDULED as live arms at chunk 8192 with reserve 1.0, which loads safely. The
+    quantity the arm moves is EXPERT RESIDENCY, not headroom. Headroom tracks the RESERVE and not the table, because
+    the expert pool is greedy and always leaves under one 44.625 MiB slot-set of budget (MEASURED: 14 x 3.1875 MiB,
+    confirmed by the load line's own 7.15 GiB / 164 slots = 44.64), so post-load headroom stays about 932 MiB on
+    card2 and 967 MiB on card3 whatever the table does (W2 b1x_control_determinism_boot_console.txt:2).
+    The residency arithmetic, per card, at 14 MoE layers and 3.188 MiB per expert instance (MEASURED, 20.16 GiB over
+    6475 streamed experts, W2 b2_s0_engine.log):
+      chunk 8192   240.3 MiB = 5.38 slot-sets = 75.4 expert instances = 5.38 slots per MoE layer
+      chunk 16384  480.6 MiB = 10.77 slot-sets = 150.8 expert instances = 10.77 slots per MoE layer
+    So record THREE numbers and never headroom: the "costs <d> of <s> expert slots per MoE layer" figure of the
+    per-card residency report (nc_engine.cu:7537-7544), the slots/MoE figure of the "GPU N ...: experts=...
+    (<s>/512 slots/MoE = <p>%)" load line, and the host-only resident count of the "Host expert budget:" line.
+    Expected at chunk 8192: about 159 slots/MoE on GPU0 and about 139 on GPU1 against the 164 and 144 anchor.
+    A one-card boot would measure F3 and is not comparable to anything else here (residency and the layer split both
+    move), so it is not in the matrix.
+    WITHDRAWN CLAIM, permanently: an earlier issue of this file and of the plan said the fit test REFUSES a too-large
+    chunk, i.e. chunk 16384. There is NO 512 MiB post-load gate IN THE ENGINE and an engine-side MiB gate could not
+    tell the chunks apart, because the greedy pool always leaves under one 44.6 MiB slot-set per card. (The
+    launcher's own 512 MiB per-card gate, section 5, is separate and stays: it measures the card after the load, and
+    since headroom tracks the reserve it passes on every chunk at reserve 1.0.) What the switch has is an
+    ALLOCATION GUARD before the table is allocated (nc_engine.cu:6545-6557: cudaMemGetInfo at :6549, refuse at
+    :6550-6556 when table, map and reserve do not fit the card's free VRAM), which catches an allocation failure
+    only. Nothing here depends on the withdrawn claim: the window runs chunk 8192 and quotes no refusal for any
+    chunk.
+
+F3  THE FP16 PROMPT GEMM RANGE GATE (draft G3, "count above 65504 == 0") CANNOT BE READ FROM THIS BINARY.
+    Evidence: nc_kquant_kernels.cu:1464-1476 prints the arming line and :1495 prints the scratch-undersized error;
+    there is no 65504 print in that file. The 65504 occurrences elsewhere in the tree belong to unrelated kernels.
+    Consequence: G3 is REPLACED, not silently waived. The substitutes are (a) the arming line naming the dtype
+    actually taken, (b) an empty scratch-undersized scan, (c) the finiteness scan the quality instrument already
+    performs over both final_norm dumps, and (d) the QS2 verdict against the C0 floor. That is weaker than a
+    per-shape max|D| and the window summary must say so.
+
+F4  --nc-read-cpu-threads DOES NOT EXIST. The flag is --nc-read-threads N (alias STRATA_NC_READ_THREADS), clamped
+    1..8, default 4 (nc_main.cpp:150-152, :970-978, :1152-1160). This order uses --nc-read-threads 7 as asked, and
+    records two things beside it: the A1 design chose 4 because "4 is where the measured drive rate goes flat"; and
+    7 readers compete with the 7-thread CPU expert pool inside the same 7-CPU mask (design q5). If seven readers
+    lose to four, contention is the first hypothesis, not a defect.
+
+Two more facts that shape the matrix and are not defects:
+  - STRATA_NC_STREAM_STATS_DECODE, STRATA_NC_MXFP4_GROUP_TOKENS and STRATA_NC_STAGE_HOST_MISS are ARM_ABSENT in
+    this binary (strings on the exact file). Q5 and the width half of Q3 are NOT MEASURED; the decode timer does
+    not exist, so Q6 is answered only as tok/s and read volume per token.
+  - The timer emits [nc-trunk] and [nc-moe] only. There is no [nc-cpu] and no [nc-layer] line, so draft 5.5's
+    cpu_phase_us and group-histogram rows are NOT MEASURED and B1's arithmetic gate is judged on
+    [nc-trunk] + [nc-moe] against chunk_wall_ms.
+
+================================================================================================
+1. FIXED CONSTRAINTS. Operator-set; none moves without operator sign-off.
+================================================================================================
+port            8010 only. 8009 is read-only: health plus one real completion before the first boot and after the
+                last stop. This lane never stops or restarts 8009. No 8101.
+cards           card2 (0000:04:00.0) and card3 (0000:09:00.0), launcher default.
+cpus            taskset -c 0-2,4-7 from the launcher (NC_CPUSET default), 7 CPU threads, core 3 left to card2's
+                irq. Do not override.
+stop path       journal/stop_dflash2_probe_window_20261227.sh ONLY, through run_stop.sh, which copies
+                run/nemochonk-probe-8010.log to <boot>_engine.log first because the launcher truncates that log.
+                Never pkill -f and never pgrep -f. Stop and boot are separate invocations.
+lock            /mnt/srcds/Strata/run/gfx906-window-owner.lock, ownership protocol from W2, driven by
+                run_lock_w3.sh. At open it must read owner=none; copy to lock_before.txt before writing anything.
+gates, live     MemAvailable floor 2048 MiB (NC_ABORT_FLOOR_MIB; the monitor samples every 10 s)
+                VRAM post-load headroom 512 MiB per card
+                --vram-reserve-gb 1.0 on EVERY boot in this window, the DEC boot included (R3-1, Oracle): headroom
+                tracks the reserve, and 0.4 measured 316/352 MiB (W2 b5b, killed by this very gate; the figure is on
+                record in journal/nemochonk_vram_packing_300mb_and_256k_ctx_plan_20261229.md section 1.4, its raw
+                b5b files are not in this tree). 0.375 is lower still and is not run here, and not silently
+                card2 kernel lines 105 at open; any change during the window is a stop, not a note
+                GPU resets 0, queue resets 0, zero "ring page0 timeout" / "device lost from bus" / soft lockup.
+                A device lost is a REBOOT, not a retry.
+                engine VmSwap 0 kB AND scope memory.swap.current 0, with memory.peak beside them
+                oom_kill 0 in the scope's memory.events
+                cached_tokens 0 on every measured probe leg
+                every speed number carries VmHWM, min MemAvailable, swap peak, per-card VRAM peak, max_rss
+regime          unchanged: out/window_binaries_20261227/nemochonk_regime_chunks.json, 3 blocks of exactly 120000
+                tokens, 3 cycles, each cycle 120000 infill then 2000 generation, --temperature 0 --seed 1
+                --reasoning-effort none --stream, no reset, prompt_fits and prefix-reuse gates on, driven by
+                tools/nemochonk_benchmark_regime.py with --require-gates. The window does not shorten it and does
+                not change --infill-tokens, --max-tokens or --cycles.
+quality         the temp-0 sha is not a gate (operator rule 72, and W2's control failed its own pair twice). Its
+                replacements are the baseline-versus-baseline spread control inside each boot and the WikiText
+                instrument tools/nemochonk_rounding_quality_gate.py, corpus already pinned in
+                out/qgate_w3/manifest.json (corpus sha bbf94c53a05abe9ee670d3b6343608095822c85e26de37c70b24fc571964574a).
+
+================================================================================================
+2. THE BINARY AND ITS ARM SET. Verified against the exact file, not against the tree.
+================================================================================================
+bin       /mnt/srcds/land-nemochonk/merge/out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk
+sha256    9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4, build 4, 2026-12-30 01:51, the FINAL
+          binary (W3_BUILD_NOTES.txt: build 4 of 4, sources last touched 01:31)
+commit    84d8e9b0f7531bdf529bbf56ff4fd1b922c52be9, built from the WORKING TREE at engine tree digest
+          4534d9fe... (held identical before, during and after the build and through the unit-test build)
+          SUPERSEDED HISTORY, not operative: cba9f9b4... (build 1, 23:47), dd5d8f65... (build 2, 23:57) and
+          f25b1e3d... (build 3, 00:02, quoted by an earlier issue of this section) must not be booted or quoted.
+          Re-run run_build_gates.sh immediately before the first boot; if G2.1_engine_tree_digest is not
+          4534d9fe..., the binary is stale and the boot does not happen.
+rollback  out/window_binaries_20261229_superchunk/standalone_gfx906_build/strata-nemochonk
+          sha 9156b1205de9bca80753881ba910275325826396f730f7bc2557dca4bbb9be7b, HISTORICAL reference only,
+          never the other arm of an A/B.
+
+  switch                                load/request   default   used in this window
+  STRATA_NC_STREAM_STATS 0..3           load           unset     every boot (=1); B1 (=2); B1b (=3)
+  STRATA_NC_MOE_PROBE                   load           0         B1b only
+  --nc-read-ring N                      load           0         B2 both boots (6)
+  --nc-read-threads N                   load           4         B2 both boots (7)
+  --nc-read-direct / --nc-read-repack   load           1 / 1     B2 both boots (1 / 1); norepack boot (repack 0)
+  --nc-read-pipeline 0|1                LOAD (F1)      1         B2 off boot 0, on boot 1
+  STRATA_NC_F16_PROMPT_GEMM 0|1|2       load           0         B6 D-a boot (=1), D-b2 boot (=2)
+  STRATA_NC_MOE_PARTIALS 0|1|reserve    load           0         F3 boot 1 (=1), F3 boot 2 (=reserve)
+  STRATA_NC_ATOMICS_PIN                 load           ON        default everywhere; =0 only on DET
+  STRATA_NC_DSA_ORDERED_TOPK            load           ON        default everywhere; =0 only on DET
+  STRATA_NC_CPU_STATIC_TILES            load           ON        default everywhere; =0 only on DET
+  ABSENT: STRATA_NC_MXFP4_GROUP_TOKENS, STRATA_NC_STAGE_HOST_MISS, STRATA_NC_STREAM_STATS_DECODE
+
+================================================================================================
+3. BOOT CLASSES. A leg is comparable only to a leg of the same class.
+================================================================================================
+class 20   NC_HOST_TOTAL_GB=20, experts 22, chunk 8192, ctx 262144, promote 3, reserve 1.0, ring off, S=0.
+           Byte-identical to W1/W2's class, so its legs read against W2's 87.88 (8k) and 103.94 (16k) with the
+           spread stated. Boots: B0, B1, B1b, B6 D-a, B6 D-b2, F3 x2, DET.
+class 22   as class 20 except NC_HOST_TOTAL_GB=22 and --nc-read-ring 6 in NC_EXTRA_ARGS, readers 7, O_DIRECT on,
+           repack in the readers. Boots: B2 off, B2 on, B2 norepack. Comparable ONLY to each other.
+class 20k  as class 20 except --chunk 1024, and reserve STAYS 1.0 (R3-1): the decode plan's 0.375 is below this
+           window's 512 MiB live gate, because headroom tracks the reserve (0.4 measured 316/352 MiB, W2 b5b, killed
+           by that gate; recorded in the VRAM-packing journal section 1.4, raw files not in this tree). Boot: DEC.
+           Its residency anchor is the 20261228 window, which was also chunk 1024 at reserve 1.0 (vram_experts
+           6216/14336, host arena 18.30 GiB, headroom 953/952 MiB), so it is not comparable to class 20 either, but it
+           is now a closer match to its own anchor than 0.375 was.
+class R    NC_CTX=393216, chunk 8192, total 20, experts 22, ring off, S=0. Boot: REG. Cycle 3's prompt is about
+           364000 tokens, which is why the ctx rises and why this cannot share a boot with the 262144 legs.
+
+Measured anchor for class 20 (W2 b2_s0_engine.log): "Host expert budget: 16.15 GiB | host-only 3549/10024
+resident (11.05 GiB) | vram copies 1640/4312 (5.10 GiB, promotion source) | arena 16.15 GiB total | streamed 6475
+experts (20.16 GiB) | total 20.00 / 20.00 GiB", vram_experts 4312/14336.
+Expected class-22 load line, from the engine's own arithmetic (ring charge 6 x cslots 10 x 3.1875 MiB): "[nc] read
+pipeline: ring R=6 readers=7 direct=1 repack=1 slot=31.88 MiB ring=191.25 MiB", then a total of 22.00 / 22.00 GiB,
+arena about 18.09 GiB, host-only resident ABOVE 3549 and streamed BELOW 6475. Any of those three moving the other
+way discards the boot, because residency moved in a way the plan did not intend.
+
+================================================================================================
+4. COMMON ENVIRONMENT, EVERY BOOT
+================================================================================================
+  cd /mnt/srcds/land-nemochonk/merge
+  source out/nemochonk_window_20261230_w3_prefill_measured_wave/w3_env.sh
+w3_env.sh sets exactly plan 5.1: NC_PROBE=0 NC_CTX=262144 NC_PROMOTE=3 NC_VRAM_RESERVE_GB=1.0 NC_HOST_TOTAL_GB=20
+NC_MEMORY_MAX_GB=22 NC_MEMORY_MIN_GB=22 NC_MEMORY_SWAP_MAX_GB=0 NC_MEMAVAIL_MIN_MIB=16384
+NC_EXTRA_ARGS='--host-experts-gb 22 --chunk 8192' NC_SUPERCHUNK=0 NC_ABORT_FLOOR_MIB=2048
+STRATA_NC_STREAM_STATS=1, and unsets CUDA_VISIBLE_DEVICES, STRATA_NC_ROCBLAS_TUNING and STRATA_NC_ROCBLAS_VERBOSE.
+LD_LIBRARY_PATH and HSA_OVERRIDE_GFX_VERSION come from the launcher (start_dflash2_probe_window_20261227.sh
+:206-208). Never export them in front of it.
+
+Every boot is: run_boot_checked.sh, then a warm-up leg, then the measured legs through run_leg_arm.sh, then
+run_stop.sh, then run_scope_snapshot.sh. check_boot.sh gates the load; check_leg.sh gates each leg.
+
+================================================================================================
+5. THE BOOTS, IN EXECUTION ORDER, WITH COST, GATES AND THE QUESTION EACH ANSWERS
+================================================================================================
+Cost units, every figure MEASURED on this box: boot and load 40.5-43.4 s inside a 52-57 s boot wall plus about
+20 s of gate and scope snapshots = 95 s; 8k probe leg (8229 ptok, 16 tg) 93.7-109.2 s; 16k probe leg (16421 ptok)
+158.0-190.0 s; stop and verify 60 s. A class-20 boot with a warm-up, one 16k leg, one 8k leg and a stop = 517 s.
+
+--- 1  QS1  quality C0 floor. Not a leg: 12 cold engine processes, no serving engine.
+   command  run_quality_slot.sh qs1
+   env      the tool's own: --bin <W3 bin> --host-total-gb 20 --chunk 8192, S=0, ctx 4096, 6 windows, with
+            STRATA_QGATE_HEAD_THREADS=8 pinned for every pass so the head's cost cannot drift mid-window
+   cost     26-30 min (17-20 min of dumps at 85-98 s each plus 9.3 min of head passes at 46.5 s)
+   gates    --selftest PASS first (identical arms: dPPL 0, KL 0, top-1 100 percent). Corpus manifest present with
+            sha bbf94c53... The tool's four file shas recorded in W3_BUILD_NOTES.txt or committed before the slot.
+            A failing selftest makes QS1 and QS2 NOT MEASURED and removes every quality claim from the window.
+   decides  Q7, and it warms the page cache for every later timing boot. If the clock shorts it, --windows 2 is the
+            only permitted reduction and it is recorded as REDUCED with its count. That reduction is legitimate for
+            the C0 floor and NOT for any a2 verdict (2048 rows cannot clear the 99.90 top-1 bar).
+
+--- 2  P0 + D0 + HHS pick. Engine-free; one slot script; no engine process.
+   command  run_engine_free_slot.sh
+   does     (a) out/nemochonk_io_investigation_20261229/idle_disk_read_scaling.py at 1, 2, 4, 8 threads with
+                POSIX_FADV_DONTNEED between legs; stdout kept in this directory
+            (b) mxfp4_repack_bench (already built, 20.3 KB, no rebuild)
+            (c) nc_dense_gfx906 --check on HIP_VISIBLE_DEVICES=0 then 1, then --compare on each with --json,
+                --shapes default (smoke plus the six M=8192 shapes)
+            (d) --guard and --chain on device 0 only, after both --check runs pass
+            (e) nc_hhs_shape_pick_w3.py: the rocBLAS HHS pick per shape at M=8192 and at the 120k tail M=5317,
+                with the corrected key order (N_ours, M_ours, K)
+   env      LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib, HSA_OVERRIDE_GFX_VERSION=9.0.6,
+            and CUDA_VISIBLE_DEVICES UNSET (W2's W0 lesson: an empty value reads as "no devices" and every HIP
+            call fails with status 6)
+   cost     6 min drive + 1 min repack + 5 min dense = about 12 min. The draft's 11 min covered neither (d) nor (e).
+   gates    MemAvailable >= 8192 MiB and both cards under 1 GiB before the slot; per-card VRAM peak recorded during
+            the slot; this is a different process from the engine, so its memory is its own.
+            A --check FAIL on either device records the shape and drops the timing arm for that shape: no timing
+            number is written for a shape that failed validation, and --compare runs only after both --check PASS.
+   decides  Q4 at tool level; converts the draft's PROVISIONAL 1,326 / 2,098 MiB/s drive pair into a same-day
+            measurement before any ring leg is judged; and gives Q8's rate-identity gate its per-shape dot2 verdict.
+
+--- 3  B0  reference boot, class 20. The W3 build's own baseline and the f16 arm's OFF side.
+   command  NC_BIN=$W3 NC_BIN_COMMIT=$W3_COMMIT
+            run_boot_checked.sh b0_ref $W3 $W3_COMMIT 0 20.00 0
+   legs     lw3_ref_8k_a   900 b0_ref   warm-up, NOT a baseline (a first request after load pays more read per chunk)
+            lw3_ref_16k_a  900 b0_ref
+            lw3_ref_8k_b   900 b0_ref   the spread control: this pair is the baseline-versus-baseline replacement
+                                          for the temp-0 sha gate
+   env      class 20, STRATA_NC_STREAM_STATS=1, every arm env UNSET. F1, F4 and the CPU static tiles are ON by
+            default inside this binary, which is exactly what "the W3 baseline" means here.
+   cost     95 + 100 + 162 + 100 + 60 = 517 s = 8.6 min
+   gates    both 8k legs and the 16k leg land inside the history band (8k 87-104 tok/s, 16k 101-115), or the
+            deviation is recorded and quoted beside every later number. The two 8k legs give the within-boot spread
+            (W1 measured 1.27x on one boot), so a delta inside that spread is a measured null.
+            Level-1 byte identity: this boot's [nc-stream] field list must equal W2's lw4b_8k_stream_stats.txt
+            field list; no field added or removed at level 1 (timer design 6.4 gate 1).
+            compare_greedy.py lw3_ref_8k_a lw3_ref_8k_b runs for cached_tokens and the content sha only; its
+            IDENTICAL/DIFFERENT verdict is INFORMATIONAL and never a gate.
+   decides  the W3 baseline every question quotes, and it is B6's control arm (its env is the arm's off state).
+
+--- 4  B1  timer boot, class 20, level 2. Attribution only: never a tok/s claim.
+   command  STRATA_NC_STREAM_STATS=2; run_boot_checked.sh b1_timer $W3 $W3_COMMIT 0 20.00 0
+   legs     lw3_t_8k_L2   900 b1_timer
+            lw3_t_16k_L2  900 b1_timer
+   cost     95 + 100 + 162 + 60 + 56 of drain = 473 s = 7.9 min
+   gates    arithmetic sanity, printed with the data: for one card, the sum of [nc-moe] stage_ms plus the sum of
+            [nc-trunk] trunk_ms must not exceed that chunk's chunk_wall_ms. If it does, the instrumentation is
+            wrong, not the engine. drain_ms is printed and is part of the level-2 cost, never hidden.
+            A [nc-moe] row whose kernel_ms and host_gap_ms read -1 is CORRECT here (level 3's per-launch ring was
+            not implemented): a stage_ms is never a kernel time.
+            No [nc-cpu] and no [nc-layer] row will appear; their absence is expected and is not a failure.
+   decides  Q2: the MoE expert stage's share of the chunk, per layer, with groups, rows and max_g. This is the
+            denominator every wider-MXFP4 multiplier rests on and it does not exist yet.
+
+--- 5  B1b timer boot, class 20, level 3. Its own boot because the level is load-time.
+   command  STRATA_NC_STREAM_STATS=3 STRATA_NC_MOE_PROBE=0
+            run_boot_checked.sh b1b_timer_l3 $W3 $W3_COMMIT 0 20.00 0
+   legs     lw3_t_8k_L3  900 b1b_timer_l3
+   cost     95 + 100 + 60 + 28 = 283 s = 4.7 min
+   gates    same arithmetic gate; plus the level-3 line must name the probe block it sampled. A probe named below
+            level 2 prints one warning and stays off, which is itself the evidence for a misconfigured boot.
+   decides  the sampled trunk split on one pinned call. If it prints nothing beyond level 2, that is a result and
+            Q2's per-launch detail is recorded NOT MEASURED.
+
+--- 6  B2  read ring, class 22, TWO boots (finding F1). The wave's headline.
+   boot A  NC_HOST_TOTAL_GB=22
+           NC_EXTRA_ARGS='--host-experts-gb 22 --chunk 8192 --nc-read-ring 6'
+           STRATA_NC_READ_THREADS=7 STRATA_NC_READ_DIRECT=1 STRATA_NC_READ_REPACK=1 STRATA_NC_READ_PIPELINE=0
+   boot B  identical except STRATA_NC_READ_PIPELINE=1, tag b2_ring_on
+   Both boots: NC_VRAM_RESERVE_GB stays 1.0 from w3_env.sh, so the only thing that moves between them is the
+   pipeline. Any other difference (readers, direct, repack, reserve, chunk) makes the A/B void.
+   runner   run_boot_checked.sh b2_ring_off $W3 $W3_COMMIT 0 22.00 6, then preboot_extra_w3.sh b2_ring_off
+   legs per boot, the off boot
+           lw3_r_off_8k_warm   warm-up, not measured
+           lw3_r_off_16k_a     16k, measured
+           lw3_r_off_16k_b     second 16k, measured: the pair is what the gate reads
+           lw3_r_off_8k        measured
+   legs per boot, the on boot (same requests, tag prefix on)
+           lw3_r_on_8k_warm    warm-up, not measured
+           lw3_r_on_16k_a / lw3_r_on_16k_b / lw3_r_on_8k
+   Both boots read the SAME request files modulo the tag nonce, so the arms differ by the switch only.
+   cost    per boot 95 + 100 + 162 + 162 + 100 + 60 = 679 s = 11.3 min; two boots 22.6 min
+   gates   load line, all three parts: total 22.00 / 22.00 GiB; arena about 18.09 GiB; host-only resident ABOVE
+           3549 and streamed BELOW 6475. The ring row must read R=6 readers=7 direct=1 repack=1 slot=31.88 MiB
+           ring=191.25 MiB and must NOT say "read pipeline: not armed".
+           Q1 gate to continue: the on arm is at least 5 s lower on chunk_wall_ms AND read_bytes and
+           streamed_experts stay within 0.1 percent across arms. A byte mismatch invalidates the leg regardless of
+           its wall (it catches the epoch bug, a wrong slot map and a double-counted batch at once).
+           cold_read_ms collapsing on the on arm is the DESIGN working, not a faster drive: quote reader_read_ms
+           plus read_wait_ms and never read_share_pct or active_MiBps, both of which invert.
+   decides Q1: whether the cold read term responds, by how much, with the on-arm term broken out.
+   OPTIONAL THIRD BOOT, dropped first if the clock is short: BOOT TAG b2_ring_norepack, leg lw3_r_norepack_16k,
+   needs --nc-read-repack 0, which is
+   load-time, so it is its own class-22 boot (its request file already exists, leg_lw3_r_norepack_16k.json). It
+   measures how much of the gain is the repack moving into the readers. Absent it, record the repack share as
+   NOT MEASURED; Q1 does not need it.
+
+--- 7  B6  FP16 prompt GEMM, class 20, the wave's only rounding arm. Two boots plus B0 as the control.
+   boot D-a   STRATA_NC_F16_PROMPT_GEMM=1
+              run_boot_checked.sh b6_f16_da $W3 $W3_COMMIT 0 20.00 0
+   boot D-b2  STRATA_NC_F16_PROMPT_GEMM=2
+              run_boot_checked.sh b6_f16_db2 $W3 $W3_COMMIT 0 20.00 0
+   legs per boot, mirrored inside the boot, 16k only
+              w3_throw_da / w3_throw_db2   300 <boot>   stamped throwaway, discarded: it pays the cold first read
+              lw3_f16_da_16k_1  and lw3_f16_da_16k_2     the boot's own mirrored pair
+              lw3_f16_db2_16k_1 and lw3_f16_db2_16k_2    likewise on the D-b2 boot
+   No 8k leg in B6: the arm's plan states its effect grows with M, the 16k pair is where it must show, and each 8k
+   leg costs 100 s that the clock needs elsewhere. B0's 8k pair is the class-20 8k reference if one is wanted.
+   env        class 20 plus the value. STRATA_NC_ROCBLAS_TUNING stays UNSET for every B6 leg at every value: the
+              arm's plan calls the table a regression risk for it, not a win. STRATA_NC_ATOMICS_PIN stays at its
+              default ON, which is the arm's stated precondition.
+   cost       per boot 95 + 100 + 162 + 162 + 60 = 579 s = 9.7 min; two boots 19.3 min
+   gates      before any number: the arming row names the dtype actually taken (D-a "f16 operands, f16 C", D-b2
+              "f16 operands, f32 C"); NO "[nc] ERROR: f16 prompt GEMM arm ... scratch undersized" row in any chunk,
+              because that print is the only signal C was left stale and one occurrence fails the leg.
+              The range gate is replaced per F3. A decode change in either boot means the arm reached further than
+              designed (M <= 6 must keep the q8_1 GEMV path) and the leg is a bug report, not a result.
+   decides    Q8's wall half; QS2 decides its quality half. State the resolution limit up front: a 3-6 percent
+              effect against a within-boot spread of up to 1.27x is only readable across mirrored pairs, and a leg
+              inside the spread is a measured null, not a gain.
+
+--- 8  F3  deterministic MoE partials, class 20. Scheduled, and it LOADS (finding F2 at R3-2, plan W14).
+   boot 1   STRATA_NC_MOE_PARTIALS=1        run_boot_checked.sh f3_partials_on $W3 $W3_COMMIT 0 20.00 0
+   boot 2   STRATA_NC_MOE_PARTIALS=reserve  run_boot_checked.sh f3_partials_reserve $W3 $W3_COMMIT 0 20.00 0
+   legs     f3_on_8k_warm (warm-up), f3_on_16k_a, f3_on_16k_b on boot 1; f3_res_8k_warm, f3_res_16k_a,
+            f3_res_16k_b on boot 2. The reserve boot is the control and is never the default, because the table's
+            240.3 MiB per card moves expert residency, which is the largest known mechanism of the bug it removes.
+   cost     95 + 100 + 162 + 162 + 60 = 679 s = 11.3 min per boot, two boots 22.6 min. About 90 s each only if a
+            boot refuses at load before any expert is read, which is no longer the expected case (F2 at R3-2).
+   gates    the boot must print the per-card residency report, once for each card that owns a MoE layer, in the
+            tree's wording (nc_engine.cu:7537-7544): "[nc] STRATA_NC_MOE_PARTIALS=1: <T> MiB partial table plus <M>
+            MiB task map on card <N> costs <d> of <s> expert slots per MoE layer (<p> planned, <s> without the
+            table); <b> MiB of expert budget left over". The reserve boot prints it with =reserve, because the
+            report is gated on the table being resident (:7531), not on the accumulate flag. Absent that line the
+            boot refused or never armed: record the log verbatim, mark the arm NOT MEASURED, and do not retry a
+            different shape inside this window.
+            THREE NUMBERS ARE RECORDED, and headroom is NOT one of them: the "costs <d> of <s> expert slots per MoE
+            layer" figure of that report, the slots/MoE figure of the "GPU N ...: experts=... (<s>/512 slots/MoE =
+            <p>%)" load line, and the host-only resident count of the "Host expert budget:" line, on each boot. If the
+            boot printed the ALLOCATION GUARD message instead, that text is the record and the arm is NOT MEASURED.
+            Expected at chunk 8192: 5.38 slots per MoE layer (240.3 MiB / 44.625 MiB slot-set), reading as about 159
+            slots/MoE on GPU0 and about 139 on GPU1 against the 164 and 144 anchor (host-only 3549/10024, W2
+            b2_s0_engine.log). Headroom stays about 932 / 967 MiB because headroom tracks the reserve and the greedy
+            pool absorbs the table (W2 b1x_control_determinism_boot_console.txt:2): a headroom move is not the cost.
+            The partial-equality gate is the same-binary comparison against the reserve boot with max abs diff 0 on
+            the gathered layer output, and the atomicAdd order caveat is stated in the same paragraph.
+   decides  the determinism arm's own cost and validity. It is never a speed claim: F1, F4 and the tiles are
+            already on in every other leg, so this boot isolates the third fix alone.
+
+--- 9  DET  determinism opt-out control, class 20. What the default-ON triple costs.
+   command  STRATA_NC_DSA_ORDERED_TOPK=0 STRATA_NC_ATOMICS_PIN=0 STRATA_NC_CPU_STATIC_TILES=0
+            run_boot_checked.sh det_optout $W3 $W3_COMMIT 0 20.00 0
+   legs     lw3_det_8k_warm (warm-up), lw3_det_16k, lw3_det_8k
+   cost     95 + 100 + 162 + 100 + 60 = 517 s = 8.6 min
+   gates    the boot must print no arming or refusal row for any of the three. Content shas are NOT the gate: the
+            rule-55 bug is open, so a differing sha is not attributable to this arm. Judge on wall and memory, and
+            write the comparison against B0's pair with both spreads stated.
+   decides  whether the three operator-mandated defaults cost measurable prefill time. A delta inside the spread is
+            a measured null and is written as one.
+
+--- 10 DEC  decode step A, class 20k: --lookup 3 --lookup-max-t 5 at 8k and 80k, chunk 1024.
+   command  NC_EXTRA_ARGS='--host-experts-gb 22 --chunk 1024 --lookup 3 --lookup-max-t 5'
+            NC_VRAM_RESERVE_GB=1.0 NC_CTX=262144
+            run_boot_checked.sh dec_stepA $W3 $W3_COMMIT 0 20.00 0
+   reserve  1.0, not the decode plan's 0.375 (R3-1, Oracle). 0.375 is below this window's 512 MiB per-card
+            post-load headroom gate, which the launcher itself enforces: headroom tracks the reserve, and W2's b5b
+            at 0.4 measured 316/352 MiB and was killed by that gate (VRAM-packing journal section 1.4; the raw b5b
+            files are not in this tree). The cost is stated: less VRAM for the expert pool, so vram_experts and the
+            host arena move and this boot is compared to itself and to the 20261228
+            decode boot, which also ran chunk 1024 at reserve 1.0 (and measured 953/952 MiB of headroom). A 0.375
+            decode boot is a separate boot with an explicitly lowered gate and operator sign-off; it is not in
+            this matrix.
+   legs     lw3_dec_8k_1024   8k prompt, max_tokens 1024, temperature 0, seed 1, stream
+            lw3_dec_80k_512    80k prompt, max_tokens 512, same sampling
+            Both request files are built by build_measured_wave_requests_w3.py in this directory. The 80k prompt is
+            cut from block 0 at exact_span_end with the engine's own Tekken rule, the same recipe as the 20261228
+            window's prompt_80k.json (80005 tokens, verified with the project tokenizer).
+   env      class 20k, STRATA_NC_STREAM_STATS=1
+   cost     95 + (110 prefill + 205 decode) + (1070 prefill + 100 decode) + 60 = 1640 s = 27.3 min
+            Prefill 74.8 tok/s and decode 8.66 tok/s at 80k are MEASURED (20261228 window at chunk 1024);
+            5-8.7 tok/s at 8k is the W2 range.
+   gates    cached_tokens 0 on both. The [nc-decode] row does NOT exist in this binary, so misses per token,
+            promotion volume per token and the per-call phase split are NOT MEASURED. What exists is read_bytes per
+            token and vram hit percent from the [nc-stream] and [nc-http] rows, and the record says exactly that:
+            Q6 is answered as tok/s and read volume per token at two depths, and no more.
+            A --lookup draft that never fires is a result, not a failure: the suffix lookup rarely fires on prose,
+            and these two depths are what show it.
+   decides  Q6 partially, and gives the decode work its first decode tok/s at 80k depth on this binary.
+
+--- 11 QS2  quality for the rounding arm that existed. Only after the last timing boot is closed.
+   command  run_quality_slot.sh qs2 a1_rate     (D-a, the variant B6 timed)
+            run_quality_slot.sh qs2 a1          (D-b2, the numeric control)
+   cost     13-15 min per arm for P1, plus P2 and P3
+   gates    each arm needs its own arm-live evidence or the verdict is vacuous: binary_mentions_env must find the
+            arm's env name, and the evidence regexes must match the stderr dtype row. A leg whose arm left no trace
+            is NOT MEASURED, never PASS.
+            Bars are provisional until C0 ran: T' = max(T, 3 N0), and every verdict names the bar it used. A bar the
+            floor cannot meet is INCONCLUSIVE, never PASS and never an arm failure.
+   decides  Q8's quality half. Report which variant delivered the wall (D-a) and which the verdict (a1_rate for
+            D-a, a1 for D-b2), in the same sentence, never implying one number came from both.
+
+--- 12 REG  the operator's regime, own boot, class R.
+   command  NC_CTX=393216 NC_EXTRA_ARGS='--host-experts-gb 22 --chunk 8192'   (ring off, S=0)
+            run_boot_checked.sh reg $W3 $W3_COMMIT 0 20.00 0
+            then, with the engine's own pid:
+            python3 tools/nemochonk_benchmark_regime.py --url http://127.0.0.1:8010
+              --engine-pid $(tr -dc 0-9 < run/nemochonk-probe-8010.pid | head -c 12)
+              --chunk-file out/window_binaries_20261227/nemochonk_regime_chunks.json
+              --cycles 3 --infill-tokens 120000 --max-tokens 2000 --temperature 0 --seed 1
+              --reasoning-effort none --stream --max-ctx 393216 --require-gates
+              --out-dir out/nemochonk_window_20261230_w3_prefill_measured_wave/regime
+   cost     3 x (120000 / 106.6 + 2000 / 4.85..8.66) = 4071-4614 s, plus boot and teardown = 85 min
+   gates    cycles 2 and 3 must show the cached prefix (cached_tokens about the previous prompt's token count). A
+            cycle whose prefix does not come back is a reset failure and the leg is INVALID, not merely slow.
+            blocks_distinct, prompt_fits at depth, and memory sampled per cycle by the tool.
+   cutoff   do NOT start this boot with less than 110 min before window_end. A regime started late is a lost run:
+            its three cycles cannot be resumed. Record NOT RUN with the remaining clock and schedule it separately.
+   decides  nothing in this wave acts on it. It is the operator's record number and the only decode data at 120k
+            depth that will exist.
+
+================================================================================================
+6. ORDER, WALL, DROP ORDER
+================================================================================================
+   1  QS1                                       30.0
+   2  P0 + D0 + HHS pick                        12.0
+   3  B0  reference, spread, f16 control          8.6
+   4  B1  timer level 2                           7.9
+   5  B1b timer level 3                           4.7
+   6  B2  ring off boot                          11.3
+   7  B2  ring on boot                           11.3
+   8  B6  D-a boot                               11.3
+   9  B6  D-b2 boot                              11.3
+  10  F3  two boots, it loads (11.3 each)       22.6
+  11  DET opt-out boot                            8.6
+  12  DEC decode step A                          27.3
+      core total                                167.9 min
+      plus lock, notify, snapshots, one boot retry and the write-up   25 min
+      opening plus core                         192.9 min = 3 h 13
+  13  QS2 a1_rate plus a1                        30.0
+  14  REG regime                                 85.0
+      with both conditionals                    307.9 min = 5 h 08
+Declare window_end = created + 5 h. Core plus both conditionals is 5 h 08 in the expected case, 8 min over the
+declaration; DEC (27.3 min) is the first item the drop order removes and it buys that back three times over. The
+148.3 / 173.3 / 288.3 of the first issue carried F3 at the refusal pair (3.0); finding F2 at R3-2 corrected that.
+The plan's 9.2 prints 166.9 / 191.9 / 306.9 because it keeps a 1 min rounding difference on its own lines; the 5 h
+declaration covers both. The draft's 4 h 11 assumed a within-boot ring A/B and had no F3, DET or DEC boot.
+
+Drop order, fixed before the window so it cannot be re-aimed afterwards:
+  DEC drops first (27.3 min, answers a partial Q6 and needs its own class).
+  The class-22 norepack boot drops second (Q1 does not need it).
+  DET drops third (a cost measurement of defaults nobody proposes to change).
+  F3 drops fourth. In the expected case it is 22.6 min of live arms, so it drops only after DET and only when DEC
+  and the norepack boot are already gone.
+  QS1 is not droppable once started; cut it to --windows 2 and record REDUCED.
+  QS2 goes before REG, because its verdict is for an arm already timed and REG is a number nothing here acts on.
+  No boot starts within 10 min of window_end.
+
+================================================================================================
+7. WHAT EACH RUN RECORDS
+================================================================================================
+per boot    <boot>_preboot.txt (every env var in full, bin sha, commit, MemAvailable, both cards' VRAM, card2
+            kernel lines, reset counts), _boot.log, _boot.status, _check_boot.txt, _load_lines.txt,
+            _vram_experts.txt, _monitor.txt, _scope.txt, _engine.log, _stop_output.txt
+per leg     <leg>_request.json, _result.txt, _stream.txt, _gpu.csv, _sampler_stdout.txt, _curl_err.txt,
+            _engine_slice.log, _summary.json, _summary.txt, _stream_stats.txt (slice_leg_stats_w3.py writes it
+            leg-scoped and carries the [nc-stream] rows plus [nc-trunk] and [nc-moe] verbatim), _leg_gate.txt,
+            _content_sha.txt where compare_greedy ran
+engine-free _disk_scaling_stdout.txt, _repack_stdout.txt, _dense_check_dev0.txt, _dense_check_dev1.txt,
+            _dense_compare_dev0.txt, _dense_compare_dev1.txt, _dense_guard_dev0.txt, _dense_chain_dev0.txt,
+            _hhs_pick.txt
+quality     out/qgate_w3: manifest.json, one record per (arm, window), one final_norm.bin per (arm, window) at
+            48.0 MiB, the --compare verdict files, and the C0 floor N0
+window      window_summary.txt, legs_table.csv, lock_before.txt, lock_at_open.txt, lock_at_close.txt,
+            preflight.txt, post_stop.txt, W3_BUILD_NOTES.txt, sha_proof/, regime/
+Every speed number appears with its memory numbers or it does not appear.
+
+================================================================================================
+8. HARD GATE COMMANDS, IN ORDER
+================================================================================================
+source gate, before every boot   out/nemochonk_window_20261230_w3_prefill_measured_wave/run_build_gates.sh
+prod 8009 before the first boot  run_lock_w3.sh preflight      (health 200 AND one real completion)
+lock open                        run_lock_w3.sh open
+boot gate                        check_boot.sh, already called by run_boot_checked.sh
+leg gate                         check_leg.sh, already called by run_leg_arm.sh
+swap                             awk '/^VmSwap:/ {print}' /proc/$(tr -dc 0-9 < run/nemochonk-probe-8010.pid | head -c 12)/status
+scope                            run_scope_snapshot.sh <boot>
+A1 rows                          slice_leg_stats_w3.py <leg>    (expect 2 [nc-stream] rows, PREFILL and TAIL)
+timer rows                       grep -F '[nc-trunk]' <leg>_engine_slice.log ; grep -F '[nc-moe]' same
+quality                          run_quality_slot.sh selftest    (before QS1, and again before QS2)
+lock close                       run_lock_w3.sh close "<numbers>"
+prod 8009 after the last stop    run_lock_w3.sh postflight
+
+================================================================================================
+9. DIFFERENCES FROM THE BUILD LANE'S RUN_ORDER_W3.txt, WITH REASONS
+================================================================================================
+d1  B2 is two boots, not one boot with a request-time toggle (finding F1). The build lane's order inherits the
+    draft's request-time claim, so its four alternating legs cannot differ from one another.
+d2  B6 is two boots plus B0 as control, not one boot with four alternating legs: STRATA_NC_F16_PROMPT_GEMM is read
+    once per process (nc_kquant_kernels.cu:1452-1476), so alternating it inside a boot yields four identical legs.
+    B0's env is the arm's off state at the same class, so B0 is the control.
+d3  B6's legs are 16k, 8k, 16k inside each boot, so each boot carries its own mirrored pair instead of relying on
+    interleaving across a single boot.
+d4  B1 is two boots (level 2, then level 3) for the same load-time reason; a single boot with one =3 leg cannot
+    change the level, because the level is read once into a function-local static.
+d5  F3 (two boots, both live: it loads, F2 at R3-2), DET (opt-out control) and DEC (decode step A, class 20k)
+    are added; the build lane's order has none of the three and this task requires all of them.
+d6  The f16 arm's range gate is replaced per F3, not merely reported missing.
+d7  The 120k probe is not in this order. Its own rule is "only if the ring's on-arm 16k leg reaches 120 tok/s",
+    which cannot be judged before B2 ran; if B2 clears it, run lw3_probe_120k in a short class-22 boot (boot tag
+    b2_probe_120k) and record it as confirmation, not discovery.
+d8  Costs are recomputed from measured units with stop and gate time included. The build lane's figures omit the
+    60 s stop and the 20 s of snapshots per boot, and its B0 line inherits the draft's 7.1 min for an 8.6 min boot.
+d9  The DEC boot is class 20k, not class 20: chunk 1024 is the decode plan's shape and the only shape with a
+    measured decode anchor. It keeps reserve 1.0 (R3-1): 0.375 is below the window's own 512 MiB headroom gate,
+    and headroom tracks the reserve, so 0.375 would be refused or run under the gate.
+
+================================================================================================
+10. WHAT THIS FILE DOES NOT DO
+================================================================================================
+No boot, no lock write, no engine start, no request, no GPU leg, no quality run, no table, no commit. Nothing here
+changes an engine default, the regime, the sampling settings, the chunk file, the port or the prod lane. Every arm is
+opt-in and default-off in the code it comes from, and the three defaults this binary changed are measured as the
+baseline and reverted only on the DET boot.

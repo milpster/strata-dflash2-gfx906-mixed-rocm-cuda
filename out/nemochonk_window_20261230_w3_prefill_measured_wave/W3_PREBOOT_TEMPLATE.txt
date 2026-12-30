@@ -1,0 +1,116 @@
+W3 PREBOOT TEMPLATE, one per boot.
+This file is the TEMPLATE and the field inventory. The real files are written by run_boot.sh as
+<boot>_preboot.txt; this template says what that file really contains, what it does NOT contain, and where
+those missing facts are recorded instead. Written by the W3 preparation lane 2026-12-30. Nothing here was run.
+
+HOW A BOOT'S IDENTITY IS ASSEMBLED, THREE FILES, NO OVERLAP
+  <boot>_preboot.txt            written by run_boot.sh (build lane, unmodified): every env var this window's
+                               arms use, in full, plus the binary sha, its commit, MemAvailable, both cards' VRAM,
+                               card2 kernel lines and the two reset counters
+  <boot>_launcher_preflight.txt written by preboot_extra_w3.sh from the launcher's own
+                               run/nemochonk-probe-8010.preflight.txt: cpuset, CPU threads, GPU ids, port, the
+                               memory cap, host total, model and tensorfold paths, MemAvailable at load, the
+                               resolved vram reserve, and the per-card headroom the launcher itself judged
+  <boot>_boot_state.txt         written by preboot_extra_w3.sh: LD_LIBRARY_PATH and HSA_OVERRIDE_GFX_VERSION as the
+                               launcher exported them, the game and borg state, the Qwen4 health body, port 8010
+                               listeners, the count of /dev/kfd holders, and the arm values this lane adds
+                               (STRATA_PCIE_COLD_PREFILL, NC_CPUSET, NC_GPU_IDS, NC_CPU_THREADS)
+The three together are the boot's definition. A boot whose three files disagree about the binary sha or the host
+total is not booted into a leg: check_leg.sh refuses every leg on that boot.
+
+FIELDS run_boot.sh WRITES (verbatim order, do not add or rename; check_leg.sh parses two of them)
+  leg=<tag>_boot_start=<ISO8601>
+  bin=<absolute path of the exact binary>
+  bin_sha256=<sha256sum of that path>
+  bin_commit=<NC_BIN_COMMIT or "unrecorded">
+  memavailable_before_mib=<int; the launcher refuses under NC_MEMAVAIL_MIN_MIB=16384>
+  card2_before_mib=<int; 10 expected at rest>
+  card3_before_mib=<int; 10 expected at rest>
+  card2_kernel_lines_before=<int; 105 at the 2026-12-29 baseline; any change DURING the window stops it>
+  gpu_reset_begin_before=<int; 0 expected>
+  queues_reset_before=<int; 0 expected>
+  nc_ctx=<262144 class 20 and 22 and 20k; 393216 only on REG>
+  nc_chunk=<unused when NC_PROBE=0; the real chunk is inside nc_extra_args>
+  nc_promote=3
+  nc_vram_reserve_gb=<1.0 on every boot, DEC included: headroom tracks the reserve and 0.375 sits below
+                          the 512 MiB per-card headroom gate, so DEC runs at 1.0 (R3-1)>
+  nc_host_total_gb=<20 on class 20, 20k and R; 22 on class 22>
+  nc_extra_args=<the whole flag string for this boot, including --chunk and any --nc-read-ring>
+  nc_memory=<MemoryMax/MemoryMin/MemorySwapMax in GiB; 22/22/0>
+  nc_superchunk=<0 on every W3 boot; a super-chunk is not armed in this window>
+  nc_probe=0
+  nc_memavail_min_mib=16384
+  nc_abort_floor_mib=2048
+  nc_vram_headroom_min_mib=512
+  strata_nc_stream_stats=<0..3; 1 on every boot except B1 (2) and B1b (3)>
+  strata_nc_moe_probe=<block index on B1b only, "unset" elsewhere>
+  strata_nc_stream_stats_decode=<"unset" on every boot: the variable is ARM_ABSENT in this binary>
+  strata_nc_read_pipeline=<0 on B2-off, 1 on B2-on, "unset" elsewhere (unset means the engine default, 1, but the
+                          ring only exists when --nc-read-ring is present)>
+  strata_nc_read_ring=<the env mirror, "unset" when the flag form is used; record BOTH, they are the same switch>
+  strata_nc_read_threads=<7 on B2 boots, "unset" elsewhere (engine default 4)>
+  strata_nc_read_direct=<1 on B2 boots>
+  strata_nc_read_repack=<1 on B2 boots, 0 on the optional norepack boot>
+  strata_nc_f16_prompt_gemm=<1 on B6 D-a, 2 on B6 D-b2, "unset" on B0 and everywhere else>
+  strata_nc_atomics_pin=<"unset" everywhere except DET, which sets 0>
+  strata_nc_dsa_ordered_topk=<"unset" everywhere except DET, which sets 0>
+  strata_nc_cpu_static_tiles=<"unset" everywhere except DET, which sets 0>
+  strata_nc_moe_partials=<1 on F3 boot 1, "reserve" on F3 boot 2, "unset" elsewhere>
+  strata_nc_rocblas_tuning=<"unset" on every W3 boot; the table is not part of this window>
+  strata_nc_rocblas_verbose=<"unset" on every W3 boot>
+
+FIELDS run_boot.sh DOES NOT WRITE, AND WHERE THEY LIVE
+  cpuset, cpu_threads, gpu ids, port, model dir, tensorfold dir, resolved vram reserve,
+  launcher memory cap and host total, MemAvailable at load, per-card headroom
+                                          -> <boot>_launcher_preflight.txt (copy of the launcher's own preflight)
+  LD_LIBRARY_PATH, HSA_OVERRIDE_GFX_VERSION, CUDA_VISIBLE_DEVICES presence, HIP_VISIBLE_DEVICES
+                                          -> <boot>_boot_state.txt
+  game state, borg state, Qwen4 health body, port 8010 listeners, /dev/kfd holders
+                                          -> <boot>_boot_state.txt
+  STRATA_PCIE_COLD_PREFILL, NC_CPUSET, NC_GPU_IDS, NC_CPU_THREADS, NC_BIN_FLAG_CHECK
+                                          -> <boot>_boot_state.txt
+  the switch values the engine PRINTED at load (the ring row, the budget row, the arming rows)
+                                          -> <boot>_load_lines.txt (written by check_boot.sh)
+
+WHAT A PREBOOT FILE MUST NOT BE TRUSTED FOR
+  nc_chunk is "unset" on every NC_PROBE=0 boot because the engine ignores NC_CHUNK in that mode. The chunk that
+  actually ran is the --chunk inside nc_extra_args. A reader who quotes nc_chunk as "the chunk" is quoting an unset
+  variable; W1 recorded this and W2's PREP_NOTES item 3 repeats it.
+  nc_superchunk=0 is a claim about this lane's env. The evidence that the engine did not arm a super-chunk is the
+  ABSENCE of a "[nc] super-chunk:" row in the engine log, which check_boot.sh tests at EXPECT_S=0.
+
+PER-BOOT EXPECTED CONTENT, ONE LINE PER BOOT IN THIS WINDOW
+  B0 b0_ref            class 20, stream stats 1, no arm env, nothing else
+  B1 b1_timer          class 20, stream stats 2
+  B1b b1b_timer_l3     class 20, stream stats 3, MOE_PROBE=0
+  B2 b2_ring_off       class 22, total 22, extra args with --nc-read-ring 6, readers 7, direct 1, repack 1,
+                       STRATA_NC_READ_PIPELINE=0
+  B2 b2_ring_on        identical to b2_ring_off except STRATA_NC_READ_PIPELINE=1
+  B2 b2_ring_norepack  optional: identical to b2_ring_on except STRATA_NC_READ_REPACK=0
+  B6 b6_f16_da         class 20, STRATA_NC_F16_PROMPT_GEMM=1
+  B6 b6_f16_db2        class 20, STRATA_NC_F16_PROMPT_GEMM=2
+  F3 f3_partials_on    class 20, STRATA_NC_MOE_PARTIALS=1; LOADS at chunk 8192 reserve 1.0 and prints the
+                       per-card residency report (costs <d> of <s> slots per MoE layer)
+  F3 f3_partials_reserve class 20, STRATA_NC_MOE_PARTIALS=reserve; same load, same report, the control arm
+  DET det_optout       class 20, the three default-ON switches at 0
+  DEC dec_stepA        class 20k: extra args '--host-experts-gb 22 --chunk 1024 --lookup 3 --lookup-max-t 5',
+                       reserve 1.0 (not 0.375), ctx 262144
+  REG reg              class R: ctx 393216, total 20, extra args '--host-experts-gb 22 --chunk 8192'
+
+REFUSALS THAT ARE RESULTS, NOT ERRORS (record the text and the MiB, then wait or move on)
+  "refusing, <card> holds <n> MiB used (limit <m> MiB)"    VRAM release lags a stop by seconds. Wait 20 s and boot
+                                                         again; never lower the limit.
+  "refusing, MemAvailable <n> MiB is below <gate> MiB"     the box is not ready (this window sets the gate to
+                                                          16384). Wait; do not lower it.
+  "refusing, a strata/glimmer process holds /dev/kfd"      another lane holds the cards. Stop and report; the lock
+                                                         protocol should have prevented this.
+  "refusing, Qwen4 prod on 127.0.0.1:8009 is not healthy"   do not boot. The prod lane owns that decision.
+  "STRATA_NC_MOE_PARTIALS: the <n> MiB partial table plus its <m> MiB task map plus the <r> MiB reserve do not
+   fit GPU <N>'s free <f> MiB at chunk <c>; drop --chunk or leave the switch off"
+                                                          the ALLOCATION GUARD at nc_engine.cu:6550-6556, not a
+                                                          chunk gate. Not expected on either F3 boot (both load at
+                                                          chunk 8192, reserve 1.0); if it appears, record it
+                                                          verbatim and F3 is NOT MEASURED. The old ">1 GPU
+                                                          loaded" refusal is NOT in the tree (F2 at R3-2).
+  "read pipeline: no card has a cold staging buffer to read into"   a ring boot without the cold stage; the ring
+                                                         needs --host-experts-gb or --host-total-gb to force it.

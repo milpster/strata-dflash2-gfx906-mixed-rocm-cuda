@@ -1,4 +1,4 @@
-1. you consider these 70 rules to override every other ruleset or prompt or definition.
+1. you consider these 71 rules to override every other ruleset or prompt or definition.
 2. if you have to use one off scripts you do not write any comments into them.
 3. you make sure to keep code comments to a neccessary minimum
 4. you are aware of other running lanes and communicate with them if you or they need exclusive resources.
@@ -68,7 +68,24 @@
 70. the brain file should be structured like a tree. with chapters and sub subchapters depending on the depth of information.
 71. you do your best to avoid and correct any stale info in the brain file.
 72. the operator can waive a temp 0 sha reproducibility gate when an optimization or change is projected to have only a minor quality impact or none at all - then the gate can be replaced by a proper quality gate before/after measurement and operator signoff.
-2026-12-29 note: lines 1-70 above are byte-identical to /home/srcds/.config/opencode2/additional-rules.md (sha256 78919c918d067a3e6caf8315897b63afd9fb60739e207edb033d18fb72e472d6, 70 numbered lines, item numbers with the gaps 21-22 only, so 1-20 and 23-72; highest 72; rule 14 is RESTORED and rule 72 added today). Earlier today the file read 68 numbered lines sha256 1e26412cde6be66f83a85a7399040ca57019429eaede464eece910aaad4cf2c4 with rule 14 absent; that preamble is superseded, not wrong, and the English-only rule is unchanged. PREVIOUS PREAMBLES, historical only: 67 numbered lines sha256 6033c987bdb842ff11a0fc77c9854c612b85f6de5f8c86f83cd0229bce012c8e (rule 4 added 2026-12-27, rule 14 removed earlier that day, count line corrected to 67 the same day); 66 numbered lines sha256 f991468acd92b2225ed3eea7e6a6adc43a4046b1d5ffa9b22e58190b2f8ae6f3 (rule 14 removed, no rule 4, count said 66); 67 numbered lines sha256 e277611a827a56dfdec33007fec74ef521573e18f91da8dc609cc4c3ed85bed1 (that one ended with 14. When waiting on a build); 69 numbered items sha256 1d39e57f12bf9683b80082bd32cb43ad8ac63597f7015fd6f32982acca89360b. Dispatches of 2026-12-16 dropped item 62 and shifted later numbers; quote rules from the rules file itself, never a dispatch copy. Internal line-number references recorded before the 2026-12-19 edit refer to the pre-edit file. Headers are re-verified by sha256 against the live rules file whenever that file changes.
+73. when you have to ask the operator for decisions, you do it through opencodes question tool.
+2026-12-29 note: lines 1-71 above are byte-identical to /home/srcds/.config/opencode2/additional-rules.md
+(sha256 d995b12e778b7b0bbc998aead5892c3a2f1273b0bc9fa46b860d0fec3d3bc351, 7657 B, 71 numbered lines,
+item numbers with the gaps 21-22 only, so 1-20 and 23-73; highest 73). The rules file became 71 rules today:
+rule 73 added (ask the operator for decisions through opencodes question tool) and item 1 corrected from 70 to
+71; rule 14 and rule 72 are unchanged and present. PREVIOUS PREAMBLES, historical only: 70 numbered lines
+sha256 78919c918d067a3e6caf8315897b63afd9fb60739e207edb033d18fb72e472d6, highest 72, rule 14 restored and
+rule 72 added (superseded by the 71-rule copy above, not wrong); 68 numbered lines sha256
+1e26412cde6be66f83a85a7399040ca57019429eaede464eece910aaad4cf2c4 with rule 14 absent; its own predecessor
+67 numbered lines sha256 6033c987bdb842ff11a0fc77c9854c612b85f6de5f8c86f83cd0229bce012c8e (rule 4 added
+2026-12-27, rule 14 removed earlier that day, count line corrected to 67 the same day); 66 numbered lines
+sha256 f991468acd92b2225ed3eea7e6a6adc43a4046b1d5ffa9b22e58190b2f8ae6f3 (rule 14 removed, no rule 4, count
+said 66); 67 numbered lines sha256 e277611a827a56dfdec33007fec74ef521573e18f91da8dc609cc4c3ed85bed1 (that one
+ended with 14. When waiting on a build); 69 numbered items sha256
+1d39e57f12bf9683b80082bd32cb43ad8ac63597f7015fd6f32982acca89360b. Dispatches of 2026-12-16 dropped item 62
+and shifted later numbers; quote rules from the rules file itself, never a dispatch copy. Internal
+line-number references recorded before the 2026-12-19 edit refer to the pre-edit file. Headers are
+re-verified by sha256 against the live rules file whenever that file changes.
 
 
 AUTHORITATIVE CORRECTION BRANCH 2026-12-16 (replace-first)
@@ -11592,3 +11609,287 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         nothing staged or committed by this lane; git status --porcelain engine/ and git diff HEAD -- engine/
           are both EMPTY, so no uncommitted engine edit is in the tree; untracked run/ artifacts remain
           (run/obj-superchunk/, run/*.o, run/*.json) and are not staged
+
+   22 2026-12-29 DESIGN AND DECISION STATE (post-W2, pre-W3)
+      22.0 Where the branch stands
+        branch nemochonk-merge at 84d8e9b0f7, pushed to fork; refs/heads/main at ea43a50df6 untouched; backup
+          ref refs/backup/nemochonk-merge-pre-strip-20261229 = 0131576af5
+        engine tree was 8c93e80d98 when this section was first written, with engine/ clean; SUPERSEDED
+          2026-12-30: the working tree now carries the W3 wave uncommitted, 16 engine/ porcelain paths, and the
+          gate is the engine tree digest 4534d9fe, not git cleanliness (22.13)
+        this section is design and decision state only: no engine edit, no build, no boot, no GPU, no port
+          8009 or 8010 action produced any line below
+        marks as in sections 20-21: APPROVED = Oracle approved, PENDING = written and awaiting re-review,
+          MEASURED = read from a named artifact, DERIVED = arithmetic shown, EST = model with a band
+      22.1 Rule-55 root cause of temp-0 non-reproducibility: APPROVED
+        root cause APPROVED: sampling never enters at temp 0, so the code path is not a temperature effect
+        causes, all CODE unless noted
+          C1  DSA sparse key selection is an atomic ticket, so the set and its order follow schedule order
+          C2  expert residency promotion is decided on a timing poll
+          C3  latent_accum uses atomicAdd, so its add order is unordered
+          C4  the CPU pool takes tiles with fetch_add, so tile assignment is schedule order
+          C5  rocBLAS split-K re-associates a dense GEMM
+        fixes F1-F4 in journal/nemochonk_determinism_fixes_implementation_plan_20261229.md (635 lines, fixed
+          after Oracle D1-D9); STATUS 2026-12-30: implemented in journal/nemochonk_determinism_implementation_
+          20261229.md (284 lines), F1/F4/CPU tiles approved default ON, F3 approved opt-in with its residency
+          result in 22.14, F2 parked (22.11)
+          F1  deterministic DSA selection ordering (contiguous-range prefix placement in the two existing
+              selectors); the only fix that can change the attention INPUT
+          F2  promotion stream-wait, so residency follows routing history alone
+          F3  240 MiB per card T*K-row partial table plus one ascending gather, replacing the atomicAdd
+          F4  atomics pin (hipBLAS/rocBLAS flags) on both handles the tree owns
+          fifth, three-line: CPU static tile assignment (rule 55)
+        order: F1 -> F4 -> CPU tiles -> F2 -> F3, each behind its own env var
+        default state CORRECTED 2026-12-29 by the operator: F1, F4 and the CPU static tiles go DEFAULT ON in
+          the next build and the next window under the rule-72 replacement gate; F3 stays an opt-in default-off
+          flag; F2 parked. The earlier line "all default off, so the default path stays byte-identical" no
+          longer holds for those three. See 22.11
+        magnitude ranking that sets that order: M1 residency > M2 DSA selected set > M3 DSA list order >
+          M4 latent_accum add order > M5 rocBLAS split-K > M6 pool tiles
+        operator decisions inside the plan: D1 (does the scope include list normalisation and the reduction
+          at all) and D2 (the rule-72 sign-off plus its replacement gate); both were ANSWERED 2026-12-29, see
+          22.11 (D1: F1, F4 and the CPU static tiles default ON under the rule-72 replacement gate; D2: sign-off
+          given, WikiText PPL and KLD bars as the replacement gate)
+      22.2 Quality gate: design APPROVED, implementation scripts written
+        scripts, line counts with wc -l at 02:15 (earlier passes reported 1839 and 281, and 1930 for the gate)
+          tools/nemochonk_rounding_quality_gate.py        1937
+          tools/nemochonk_quality_gate_metrics.py           385
+          tools/test_nemochonk_rounding_quality_gate.py     366
+          tools/bench_nemochonk_quality_gate_head.py        107
+        checks passed: 26/26 offline checks and 1 pytest (both re-run by me at 2026-12-30 02:15), selftest
+          15/15 (was 14/14), real head pack 262144 x 3072 Q8_0
+        corpus pinned: WikiText 292,773 ids, 6 windows, 24,570 scored rows, per-window id shas on record
+        head cost MEASURED 46.5 s per 4095-row window, 8 BLAS threads (266 s unpinned); 3.22 GB as f32
+        design correction H: embedding_length is 3072, not 4096, so every design size that used 4096 is
+          0.75x here
+        engine code that did not exist at HEAD 84d8e9b0f7: STRATA_NC_F16_PROMPT_GEMM (1 = D-a, 2 = D-b2
+          control) now EXISTS in the uncommitted W3 tree and is in build 4 (22.13); STRATA_NC_STAGE_HOST_MISS is
+          still ABSENT, so the staging arms stay NOT MEASURED
+        B6 variant choice (a1 = D-b2 numeric control, a1_rate = D-a) was the operator's decision and is
+          ANSWERED 2026-12-29: D-a signed off under rule 72 with the WikiText PPL/KLD gate, D-b2 kept as the
+          numeric control (22.11)
+        journal/nemochonk_quality_gate_implementation_20261229.md is the record of the D1-D4 fixes
+      22.3 W2 wall breakdown per 8192-token chunk (MEASURED, 78.3 s)
+        cpu_join 32.06 s (40.9 pct), gpu_sync 23.01 s (29.4 pct), cold_read 18.54 s (23.7 pct),
+          router_sync 4.24 s
+        gpu_sync correction: the 23.01 s is 1 of 7 chunk-path sites, nc_engine.cu:3917, the wait for the cold
+          staging buffer 2 batches deep; it is 10.74 TFLOP of MXFP4 grouped expert work at about 467 GFLOP/s,
+          i.e. real device work, not sync overhead; depth 2 exposes host 36 ms against device 42 ms per batch
+        router_sync 4.24 s: 1 site, nc_engine.cu:3031, gate GEMM + topk + down_proj, 38.65 of 64.45 GFLOP at
+          427 GFLOP/s real device work behind a data dependency (the host cannot plan without the ids)
+        four of nine sites cannot fire at all in the W2 configuration, peer=-1: :3205, :3453, :3460, :4003
+        consequence: sync surgery alone buys little; the cold staging depth (S1) and the pool (22.7) are the
+          terms, and an EST -4 to -12 s/chunk for S1 fights pool contention, since the freed host thread's
+          CPU is already owned by a saturated pool
+        journal/nemochonk_gpu_sync_and_router_sync_reduction_design_20261229.md
+      22.4 Dense trunk GEMM stage re-measured: 2.81 s per card per chunk, not 10-15 s
+        source MEASURED: W2 rocblas_table/tune_stdout.txt, 12 f32 M=8192 keys
+        2.81 s/card/chunk = 3.66 pct of 76.85 s = 9.86 TFLOP/s/card = 71-76 pct of FP32 nominal
+        the prior 10-15 s (13-19 pct) assumption was wrong by 3.6x and every plan sizing the dense track
+          from it must be re-read
+        therefore every dense GEMM lever (f16 HHS, custom kernel, ncx port) is worth 1.0-1.7 pct of wall, at
+          or under this box's 1.5-2 pct noise floor; rule for W3: do not port the dense GEMM
+        stage ceiling if the GEMMs were free: 76.85 -> 74.04 s, 106.6 -> 110.7 tok/s, 1.039x
+        journal/nemochonk_inrepo_dot2_gfx906_port_design_20261229.md, section 1
+      22.5 rocBLAS f16 HHS dot2 design: APPROVED with corrections
+        table key is the caller's M,N; the launch swaps them internally, so the .dat query order is m=N,n=M
+        solution index = .dat index + 1 is unverified from source; the flags=0x8
+          (check_solution_index) call is mandatory per shape and settles it in one launch-free call
+        27 of 126 HHS kernels are dot2 (all LDL2); the f16/f32-out HSS family has zero dot2, so D-b2 as a
+          control is rate-neutral by census, not by luck
+        all 14 M=8192 shapes already default to a dot2 tile at 1.94-1.97 MAC/insn: no table change at 8192,
+          and a forced pin there is regression risk for no rate
+        at the 120k tail M=5317, 11 of 14 shapes default to a non-dot2 HHS kernel: the tail is the whole
+          upside
+        journal/nemochonk_rocblas_f16_hhs_dot2_call_path_design_20261229.md
+      22.6 Alternative rocBLAS libraries: APPROVED, none usable
+        no newer or better gfx906 f16 GEMM library exists on this box
+        every rocBLAS that carries gfx906 kernels carries the same 2023-12-07 asm; /opt/rocm-6.4.4 is a
+          byte-identical copy of 6.1.0
+        the real 6.4.4 tree /opt/_rocm-6.4.4 has zero gfx906 kernels (Ubuntu packaging omission, not an
+          upstream removal)
+        /opt/rocm 7.15 wrappers repackage the same kernels and break the soname chain (MACHINE FACTS)
+        hipBLASLt absent from 6.1.0 and has no gfx906 kernels in either later tree
+        measured silicon ceiling: fdot2 9.57e12 MAC/s against scalar 3.97e12 = 2.41x, against dp4a 2.02e13
+        journal/nemochonk_alternative_rocblas_libraries_investigation_20261229.md
+      22.7 CPU pool analysis (fixed after Oracle D1; unchanged as a design, its items are still unmeasured)
+        the pool runs on 4 physical cores, not 7: cpuset 0-2,4-7 maps to cores {0,2,4,6} with siblings
+          0-1/2-3/4-5/6-7, so 7 threads on 4 cores = 1.75x oversubscription
+        peak 512 GFLOP/s at 4.0 GHz (32 FLOP/cycle/core x 4 cores), not the 940 the earlier note quoted
+        hard ceiling 6.17 TFLOP per 8k chunk against a working figure of 110-120 GFLOP/s
+        W2 is load-bound at 64 B/cycle L2->L1 (the Zen 3 L1D limit); W1 was compute-bound
+        bf16 inter_buf_ WITHDRAWN as a speed item: vcvtph2ps is fp16 not bf16, the correct widen is 3 ops
+          per 8, front-end bound
+        top items, bit-exact (4.2) static tiles = the three-line rule-55 determinism fix; (4.1) column-panel
+          blocking cnt=4 x R=2 lands at 32 B/cycle exactly, EST -3.2 to -5.0 s/chunk (the plan journal
+          carries the derivation and must be cited for the number)
+        bit-exact headroom 6.1-11.3 pct of chunk = 111-118 tok/s
+        rounding-changing options (vectorised fp32 tanh, Q8_1-activation MXFP4) need operator sign-off
+        pool determinism is itself a rule-55 bug: fetch_add tile order plus tid-ordered reduce
+        journal/nemochonk_cpu_pool_efficiency_analysis_20261229.md (649 lines)
+      22.8 Cold read repack: sidecar recommended
+        6.57 s/chunk is single-thread nibble de-interleave, nc_gguf.hpp:436-458
+          convert_mxfp4_blk_to_ocp; 16.63 GiB one way, 33.26 GiB round trip per chunk
+        E1 on-disk converted sidecar: -6.57 s = 114.2 tok/s, exact same bytes, RECOMMENDED (44.63 GiB
+          build-all, /mnt2 has 608 GiB free)
+        E4 convert inside the reader threads; E5 AVX2 permutation (identity fixed, 0 mismatches); E6 GPU raw
+          convert moves the cost, does not delete it
+        journal/nemochonk_cold_read_repack_elimination_design_20261229.md
+      22.9 Custom dense GEMM prototype: APPROVED compile-only
+        tools/hip/nc_dense_gfx906.hip, 260 lines, 128x64 tile, 256 threads, 64 VGPR,
+          288 static v_dot2_f32_f16, zero spills, LDS 12,800 B, 93.96 pct of projected FLOPs over six
+          shapes (144 calls)
+        runtime UNVERIFIED: no boot, no measurement, no occupancy measurement
+        the competitor it would replace already has dot2 tiles in the tree; its W3 value is 1.0-1.7 pct of
+          wall (22.4), which is why 22.4's rule says do not port in W3
+        journals nemochonk_gfx906_custom_dense_gemm_kernel_20261229.md and
+          nemochonk_custom_dense_kernel_integration_design_20261229.md
+      22.10 Documents written: per-item Oracle state (revised 2026-12-30 02:15, see 22.14)
+        line counts re-read with wc -l at 2026-12-30 02:15; state from 22.14
+        APPROVED
+          nemochonk_decode_tg_30tps_implementation_plan_20261229.md             459 lines, rev 4
+          nemochonk_wider_mxfp4_implementation_plan_20261229.md                 1288 lines, rev 4
+        PENDING final approval
+          nemochonk_w3_window_plan_draft_20261229.md                           2077 lines, rev 2 plus rev 3 R3-1
+            and R3-2 verified, held only on the stale build identity (22.13 is the fix)
+        no verdict recorded as of 02:15
+          nemochonk_dsa_indexer_attention_implementation_plan_20261229.md      979 lines, rev 4
+          nemochonk_prefill_phase_timer_instrumentation_design_20261229.md     651 lines, fixed
+          nemochonk_read_pipeline_implementation_plan_20261229.md               913 lines, fixed
+          nemochonk_fp16_prompt_gemm_implementation_plan_20261229.md            539 lines, fixed
+          nemochonk_cpu_pool_efficiency_analysis_20261229.md                    649 lines (22.7)
+          nemochonk_upstream_github_mining_20261229.md                          560 lines
+          nemochonk_cross_card_pipeline_rev5_without_superchunk_20261229.md     590 lines, rev 5
+          nemochonk_gpu_staging_host_miss_experts_implementation_plan_20261229.md 514 lines (664 as the
+            W3 draft cites it; that number is stale); runs only if the operator decides
+          nemochonk_read_once_memo_design_20261229.md                           357 lines
+        two dirty journals fixed V1-V4 / C1-C3 and still uncommitted:
+          nemochonk_cpu_expert_path_design_20261229.md and nemochonk_vram_packing_300mb_and_256k_ctx_plan_20261229.md
+        APPROVED and in the tree: the W2 section-21 set, the quality gate design, the determinism atomics
+          pin design, the gpu_sync/router_sync reduction design, the rocBLAS f16 HHS call-path design, the
+          alternative rocBLAS investigation, the cold read repack design, the custom dense kernel pair
+        implementation journals that now exist beside them, all uncommitted, all APPROVED by 2026-12-30:
+          determinism (284), dsa_indexer (292), decode_d2 (170), decode_d2_decode_verify plan (354), fp16
+            prompt gemm (127), gpu_sync_s3_s1 (150), prefill_phase_timer (147), read_pipeline (119),
+            wider_mxfp4_step1 (172), dense_kernel_driver (204) lines respectively
+        W3 harness in out/nemochonk_window_20261230_w3_prefill_measured_wave/ is the operative set, not a
+          journal: see 22.15 for which copies are live and which are stale
+      22.11 Operator decisions: ANSWERED 2026-12-29, re-read 2026-12-30 02:15 (replaces the pending list)
+        every line below is an operator answer of 2026-12-29; no engine edit, build, boot or GPU action has
+          followed any of them yet
+        THE W3 WINDOW GO WAS GRANTED 2026-12-30 about 00:35, which supersedes the "do not open it until the
+          operator says go" line further down; the lock itself is still owner=none (22.15)
+        FP16 prompt GEMM D-a arm: SIGNED OFF under rule 72. f16 in, f32 accumulate, f16 output C, HHS dot2
+          tile. The 2^-11 extra narrowing in the C region is accepted under that waiver
+          replacement gate: WikiText PPL and KLD before and after (corpus and head of 22.2)
+          D-b2 stays the numeric control arm, not a second quality gate
+          the switch code STRATA_NC_F16_PROMPT_GEMM (1 = D-a, 2 = D-b2) now EXISTS in the uncommitted W3 tree
+            and is in build 4, so this is no longer owed; at HEAD 84d8e9b0f7 it still does not exist (22.13)
+        determinism F1 (deterministic DSA selector order), F4 (atomics pin) and the CPU static tiles:
+          operator approved DEFAULT ON in the next build and the next window, not one boot behind an env var
+          rule-72 replacement gate in place of the temp-0 sha gate: baseline-against-baseline spread control
+            plus WikiText PPL and KLD bars. Clearing means the arm spread sits inside the measured baseline
+            spread and PPL and KLD sit inside the bars; anything else is not default
+        F3 (240 MiB per card partial table plus one ascending gather): approved as OPT IN, default-off flag
+        F2 (promotion stream-wait): parked by the operator, no work
+        DSA Q13 (two boots per arm, or a runtime control): still open, in the pending list below
+        window W3 (this line was true on 2026-12-29 and is now superseded): the operator requires an explicit go,
+          and the go was GRANTED 2026-12-30 about 00:35. The GPU window is still not open only because Oracle's
+          final W3 approval of rev 3 was outstanding at 02:15; the lock is owner=none and 8010 free (22.15)
+        STILL PENDING at 2026-12-30 02:15, the authoritative list (this supersedes the older open lines above)
+          FP16 Q1: whether the D-a sign-off covers the f16 C narrowing (answered above as signed off under
+            rule 72; Q1 as the plan words it was the question and this answer closes it, recorded so nobody
+            re-asks)
+          determinism D1 (scope of list normalisation and the reduction) and D2 (the rule-72 sign-off)
+          rule-72 substitution for any W3 arm beyond D-a (DSA Q13 is the same class of question)
+          whether the gpu staging plan ever runs
+          commit-or-not on the uncommitted engine files before the window (W3 plan G2.1)
+        OPEN FOR THE W3 WINDOW OWNER, not the operator: O1 ring depth 6 or 4, O3 the regime in this window
+          or its own, O5 dense request level (the plan recommends against), O8 QS1 first
+      22.12 Recording state and corrections, re-read 2026-12-30 02:15
+        tree: engine/ carries 16 porcelain paths (14 M plus nc_read_pipeline.cpp and nc_read_pipeline.hpp
+          untracked); nothing committed since HEAD 84d8e9b0f7 (backup ref 0131576af5); the commit goes through
+          the git lane ses_d468c18abffejMuetBaRIhsclt after Oracle's W3 approval and around the window
+        the preamble above (lines 1-71) was re-verified at 02:15 against the live rules file: sha256
+          d995b12e778b7b0bbc998aead5892c3a2f1273b0bc9fa46b860d0fec3d3bc351, 7657 B, 71 numbered lines, highest
+          73, item 1 says 71, rule 73 is the questions-tool rule, so the verbatim copy is still exact
+        line counts re-read with wc -l at 02:15: quality gate 1937, --selftest 15/15, gpu staging plan 514,
+          W3 plan 2077, decode TG plan 459, wider plan 1288; 22.2 and 22.10 now carry these numbers and the
+          values they replaced
+        porcelain at 02:15: 229 entries, 16 of them engine/ paths, 2 tracked-modified journals (22.10), the
+          rest untracked journals, run/ artifacts and bench samples; the earlier readings were 93 and 115
+        only brainfile.txt was written by this pass: no stage, no commit, no build, no boot, no lock write,
+          no port contact beyond a read-only health probe of 8009 and a listen check
+        every count above was measured at HEAD 84d8e9b0f7 unless it says otherwise
+      22.13 W3 binary identity: build 4, 2026-12-30 01:51, FINAL (replaces the F16_SWITCH note in 22.2)
+        binary out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk, 4,739,792 B,
+          MEASURED by me at 02:15 with stat and sha256sum rather than quoted
+        sha256 9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4
+        engine tree digest 4534d9fe689689f9177317d5d8f627f498ffae1ff2a9ac423a41ff5519bfed03 over 16 entries
+          changed or added; sources last touched 01:31 and the digest held identical before, during and after
+          the build and through the unit-test build; build wall 34 s
+        nc_unit_test 06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6, 2,817,712 B, its name
+          filter works and prints UNIT TESTS FILTERED; NOT RUN yet (the build lane has no GPU)
+        dense driver f0f5a7cc98c44f89aff38c982359b42887b6d8abdcc6a62fa76cc502fd2380f1, 133,440 B,
+          compile-only, never executed (source nc_dense_gfx906.hip 2e7fcd87, script e03d707c)
+        SUPERSEDED, not to be quoted or booted: cba9f9b4 (build 1, 23:47), dd5d8f65 (build 2, 23:57),
+          f25b1e3d (build 3, 00:02)
+        build_gates.txt PASS at 01:52: G2.1 head 84d8e9b0f7 with tracked_clean NO by design (the wave is
+          uncommitted, so the tree digest is the gate, not git cleanliness); G2.2 every intended switch in the
+          compiled source; G2.3 sha and proof copy identical; G2.4 strings; G2.5/G2.6 ldd; G2.7 built
+        ldd on the production path: libamdhip64.so.6 and libhipblas.so.2 from /opt/rocm-6.1.0/lib,
+          librocblas.so.4 from /home/srcds/rocm-gfx906-xnack/lib, no "not found"
+        15 switches present: READ_PIPELINE, STREAM_STATS, F16_PROMPT_GEMM, ATOMICS_PIN, DSA_ORDERED_TOPK,
+          CPU_STATIC_TILES, MOE_PARTIALS, COLD_STAGE_DEPTH, DSA_TILE, MXFP4_FIXED_TRIP, DSA_MQA_DB,
+          DSA_MQA_IDX_LDS, --decode-verify, --decode-chunk, --nc-read-ring
+        still ABSENT, so any leg needing them is NOT MEASURED: STRATA_NC_MXFP4_GROUP_TOKENS,
+          STRATA_NC_STAGE_HOST_MISS, STRATA_NC_STREAM_STATS_DECODE, the [nc-cpu] and [nc-layer] tags
+        the tree can move again: re-run run_build_gates.sh before every boot and compare
+          G2.1_engine_tree_digest against 4534d9fe; a later engine edit makes this binary stale (W15)
+      22.14 Oracle verdicts of 2026-12-30 (read from the approving lanes' records at 02:15)
+        APPROVED: decode D2 implementation; DSA implementation second pass (after the mqa parity T>1 fix: T
+          in the case table 2,3,5,8,32, T=32 rows, mqa_kernel_out enum, compile exit 0); the DSA mqa parity
+          fix itself; F3-3 guard plus residency; wider_mxfp4 step 1 implementation rev; wider_mxfp4 plan
+          rev 4 (A/B two boots, N3 fixed); decode_tg plan rev 4; the W3 plan at rev 2 (W1-W15) with rev 3
+          R3-1 and R3-2 verified
+        W3 plan rev 3 NOT APPROVED on one point only, a stale build identity; build 4 in 22.13 is that fix and
+          the final approval was outstanding at 02:15, and it is the only thing the window waits on
+        nothing else is pending an Oracle verdict
+        F3-3 detail from the determinism lane (CODE, working tree): the guard is the allocation check at
+          nc_engine.cu:6545-6557, and no 512 MiB post-load gate is possible because the greedy pool leftover
+          is always below sum_eb = 44.6 MiB/card; headroom tracks the reserve, not F3; the cost report at
+          :7531-7545 is gated on g.d_moe_partials != nullptr
+          the table costs 240.3 MiB/card at chunk 8192 = 75.4 expert instances = 5.38 slots per MoE layer
+          over 14 layers, and 10.77 per layer at chunk 16384; Oracle's 20.7 MiB/expert is RETRACTED, the real
+          unit is 3.188 MiB/expert; compile run/obj-determinism-f1f4/f33_residency_final.log exit 0
+          the W2 measurement that settles the reserve: at reserve 1.0 post-load headroom 932/967 MiB, at 0.4
+          it is 316/352 MiB, below the 512 gate
+        wider_mxfp4 step 1 implementation rev: 45/45 vgpr and 0 spills on both fixed kernels, the default
+          instantiations unchanged at 50/52 vgpr and 1302/1258 instructions, the per-forward gate reads the
+          literal 1 only, one masked body per kernel at unroll 2
+        decode_tg plan rev 4: arms use --lookup-max-t 1/3/5 giving V=2/4/6 and no --decode-verify; the P1
+          quality gate costs 90-135 s per window and per arm at 4095 rows/window and 24,570 positions per
+          arm, so 6 windows x 3 arms is about 30-40 min
+      22.15 W3 window mechanics and the next moves, state 2026-12-30 02:15
+        the gfx906 window is NOT open: /mnt/srcds/Strata/run/gfx906-window-owner.lock still says owner=none,
+          released 2026-12-29T17:49:30+01:00 by the W2 owner; prod 8009 answered health 200 and port 8010 is
+          free (both MEASURED by me at 02:15)
+        the Qwen4 3080 window closed 00:22: prod 8009 health 200 restored, 8101 free, gfx906 lock owner=none,
+          GPU0 free. Re-checked by me at 02:15: 8009 listening (python3 pid 2441041) and health 200, 8010 and
+          8101 both free, lock owner=none
+        decided in rev 3: F3 loads at chunk 8192 with reserve 1.0, expected expert residency about 159 and
+          139 slots per MoE layer against the 164/144 anchor; the DEC reserve is raised 0.375 -> 1.0 because
+          0.375 gave 316/352 MiB headroom, below the 512 gate
+        runbook: 33 W3 leg tags and 13 boot tags; build_legs_table_w3.py carries 51 columns (W2's 46
+          byte-identical plus 5 residency columns) and gates nothing; W3_RUN_ORDER.txt is the operative order
+          at 550 lines by wc -l at 02:15 (545 when its note was written), with W3_PREBOOT_TEMPLATE.txt beside
+          it
+        RUN_ORDER_W3.txt (202 lines) and PREBOOT_TEMPLATE_W3.txt (40 lines) are the build lane's earlier
+          copies and are stale; they are to be marked SUPERSEDED and must not be followed
+        check_boot.sh carries the F3 residency grep; validate_w3_scripts.sh 18 cases PASS
+        next, in order: Oracle final W3 approval -> commit through the git lane -> take the lock with
+          owner=gfx906-w3 after checking the file's format -> notify Qwen4 -> run the legs per
+          W3_RUN_ORDER.txt -> close with journal/stop_dflash2_probe_window_20261227.sh -> verify, notify
+          Qwen4, and report against 106.6 tok/s and 74.8 s
+        after that: decode TG plan rev 4 implementation, wider_mxfp4 steps 2 and 3, the gpu staging plan if
+          the operator decides it, then cross-card

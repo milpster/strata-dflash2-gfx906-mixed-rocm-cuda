@@ -1,0 +1,13 @@
+owner=gfx906-w3
+owner_session=ses_d3b78360dffeT6T9CXt9cd1YpL
+owner_agent=fixer-w3-gpu-window-owner
+window_id=20261230-nemochonk_w3_prefill_measured_wave
+created=2026-12-30T02:21:58+01:00
+window_end=2026-12-30T07:21:58+01:00
+purpose=prefill measured wave: read ring A/B, timer attribution, f16 prompt GEMM wall and quality, determinism controls, decode step A, C0 floor, operator regime
+binary_sha256=9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4
+binary_path=/mnt/srcds/land-nemochonk/merge/out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk
+binary_commit=84d8e9b0f7531bdf529bbf56ff4fd1b922c52be9
+engine_tree_digest=4534d9fe689689f9177317d5d8f627f498ffae1ff2a9ac423a41ff5519bfed03
+port=8010
+not_doing=no tracked code edit of this lane, no commit, no stop or restart of 8009, no 8101, no gfx906 outside 8010

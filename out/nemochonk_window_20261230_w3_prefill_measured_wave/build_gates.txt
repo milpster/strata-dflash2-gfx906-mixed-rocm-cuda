@@ -1,0 +1,148 @@
+build_gates at 2026-12-30T02:20:08+01:00
+bin=out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk
+--- G2.1 source state
+G2.1_head=84d8e9b0f7531bdf529bbf56ff4fd1b922c52be9
+G2.1_head_note=W3 is built from the WORKING TREE at this HEAD, not from the HEAD blob: the wave's implementations are uncommitted. The gate below is therefore an engine/ tree digest, not git tracked-cleanliness.
+G2.1_tracked_clean=NO (expected for W3: the implementations are uncommitted; the digest below is the gate)
+ M brainfile.txt
+ M engine/include/strata/hip_compat/cublas_v2.h
+ M engine/include/strata/nemochonk/nc_verify_plan.hpp
+ M engine/src/nemochonk/CMakeLists.txt
+ M engine/src/nemochonk/nc_cpu_mxfp4.cpp
+ M engine/src/nemochonk/nc_engine.cu
+ M engine/src/nemochonk/nc_engine.hpp
+ M engine/src/nemochonk/nc_gguf.hpp
+ M engine/src/nemochonk/nc_kernels.cu
+ M engine/src/nemochonk/nc_kernels.cuh
+ M engine/src/nemochonk/nc_kquant_kernels.cu
+ M engine/src/nemochonk/nc_main.cpp
+ M engine/src/nemochonk/nc_rocblas_tuning.hpp
+ M engine/src/nemochonk/nc_unit_test.cpp
+ M engine/tests/nemochonk/test_verify_plan.cpp
+ M journal/nemochonk_cpu_expert_path_design_20261229.md
+ M journal/nemochonk_vram_packing_300mb_and_256k_ctx_plan_20261229.md
+G2.1_engine_tree_entries_changed_or_added=16 expect_ge1
+G2.1_engine_tree=working_tree_carries_changes
+G2.1_engine_tree_digest=4534d9fe689689f9177317d5d8f627f498ffae1ff2a9ac423a41ff5519bfed03
+G2.1_untracked_not_gated:
+?? bench/ab-v0210/rpcprof/out/s1s3-ab-20261205/samples/nohelper-pp80k-g3auto5.jsonl
+?? bench/ab-v0210/rpcprof/out/s1s3-ab-20261205/samples/nohelper-pp80k-g3auto6.jsonl
+?? engine/src/nemochonk/nc_read_pipeline.cpp
+?? engine/src/nemochonk/nc_read_pipeline.hpp
+?? journal/nemochonk_alternative_rocblas_libraries_investigation_20261229.md
+?? journal/nemochonk_cold_read_repack_elimination_design_20261229.md
+?? journal/nemochonk_cpu_pool_efficiency_analysis_20261229.md
+?? journal/nemochonk_cross_card_pipeline_rev5_without_superchunk_20261229.md
+?? journal/nemochonk_custom_dense_kernel_integration_design_20261229.md
+?? journal/nemochonk_decode_d2_decode_verify_implementation_plan_20261229.md
+?? journal/nemochonk_decode_d2_implementation_20261229.md
+?? journal/nemochonk_decode_tg_30tps_implementation_plan_20261229.md
+?? journal/nemochonk_dense_kernel_driver_implementation_20261229.md
+?? journal/nemochonk_determinism_atomics_pin_design_20261229.md
+?? journal/nemochonk_determinism_fixes_implementation_plan_20261229.md
+?? journal/nemochonk_determinism_implementation_20261229.md
+?? journal/nemochonk_dsa_indexer_attention_implementation_plan_20261229.md
+?? journal/nemochonk_dsa_indexer_implementation_20261229.md
+?? journal/nemochonk_fp16_prompt_gemm_implementation_20261229.md
+?? journal/nemochonk_fp16_prompt_gemm_implementation_plan_20261229.md
+?? journal/nemochonk_gfx906_custom_dense_gemm_kernel_20261229.md
+?? journal/nemochonk_gpu_staging_host_miss_experts_implementation_plan_20261229.md
+?? journal/nemochonk_gpu_sync_and_router_sync_reduction_design_20261229.md
+?? journal/nemochonk_gpu_sync_s3_s1_implementation_20261229.md
+?? journal/nemochonk_inrepo_dot2_gfx906_port_design_20261229.md
+?? journal/nemochonk_prefill_phase_timer_implementation_20261229.md
+?? journal/nemochonk_prefill_phase_timer_instrumentation_design_20261229.md
+?? journal/nemochonk_quality_gate_design_20261229.md
+?? journal/nemochonk_quality_gate_implementation_20261229.md
+?? journal/nemochonk_read_once_memo_design_20261229.md
+?? journal/nemochonk_read_pipeline_implementation_20261229.md
+?? journal/nemochonk_read_pipeline_implementation_plan_20261229.md
+?? journal/nemochonk_rocblas_f16_hhs_dot2_call_path_design_20261229.md
+?? journal/nemochonk_shared_git_store_zero_byte_objects_20261229.md
+?? journal/nemochonk_temp0_nonreproducibility_investigation_20261229.md
+?? journal/nemochonk_upstream_github_mining_20261229.md
+?? journal/nemochonk_w2_analysis_and_next_wave_plan_20261229.md
+?? journal/nemochonk_w3_window_plan_draft_20261229.md
+?? journal/nemochonk_wider_mxfp4_implementation_plan_20261229.md
+?? journal/nemochonk_wider_mxfp4_step1_implementation_20261229.md
+G2.1_working_tree_forward_superchunk=2
+G2.1_source_new_files:
+-rw-rw-r-- 1 srcds srcds 20475 Dec 29 23:16 engine/src/nemochonk/nc_read_pipeline.cpp
+-rw-rw-r-- 1 srcds srcds  8380 Dec 29 22:39 engine/src/nemochonk/nc_read_pipeline.hpp
+--- G2.2 the new switches in the SOURCE that was compiled
+G2.2_src_STRATA_NC_STREAM_STATS=9
+G2.2_src_STRATA_NC_MOE_PROBE=2
+G2.2_src_STRATA_NC_READ_PIPELINE=1
+G2.2_src_STRATA_NC_READ_THREADS=2
+G2.2_src_STRATA_NC_READ_DIRECT=1
+G2.2_src_STRATA_NC_READ_REPACK=1
+G2.2_src_STRATA_NC_DSA_ORDERED_TOPK=3
+G2.2_src_STRATA_NC_ATOMICS_PIN=3
+G2.2_src_STRATA_NC_CPU_STATIC_TILES=4
+G2.2_src_STRATA_NC_MOE_PARTIALS=27
+G2.2_src_STRATA_NC_F16_PROMPT_GEMM=7
+G2.2_src_STRATA_NC_MXFP4_GROUP_TOKENS=0
+G2.2_src_STRATA_NC_STAGE_HOST_MISS=0
+G2.2_src_STRATA_NC_STREAM_STATS_DECODE=0
+G2.2_src_nc_read_ring_flag=5 expect_ge3
+--- G2.3 sha256 and proof copy
+G2.3_sha256=9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4
+cp: warning: behavior of -n is non-portable and may change in future; use --update=none instead
+G2.3_proof=/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave/sha_proof/strata-nemochonk-20261230-w3
+G2.3_proof_sha256=9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4
+--- G2.4 strings, one line per arm this window intends to use
+G2.4_nc-read-ring=5 ARM_LIVE
+G2.4_STRATA_NC_ATOMICS_PIN=1 ARM_LIVE
+G2.4_STRATA_NC_CPU_STATIC_TILES=1 ARM_LIVE
+G2.4_STRATA_NC_DSA_ORDERED_TOPK=1 ARM_LIVE
+G2.4_STRATA_NC_F16_PROMPT_GEMM=4 ARM_LIVE
+G2.4_STRATA_NC_MOE_PARTIALS=7 ARM_LIVE
+G2.4_STRATA_NC_MOE_PROBE=2 ARM_LIVE
+G2.4_STRATA_NC_MXFP4_GROUP_TOKENS=0 ARM_ABSENT lines_that_need_it_are_NOT_MEASURED
+G2.4_STRATA_NC_READ_DIRECT=1 ARM_LIVE
+G2.4_STRATA_NC_READ_PIPELINE=1 ARM_LIVE
+G2.4_STRATA_NC_READ_REPACK=1 ARM_LIVE
+G2.4_STRATA_NC_READ_RING=2 ARM_LIVE
+G2.4_STRATA_NC_READ_THREADS=2 ARM_LIVE
+G2.4_STRATA_NC_STAGE_HOST_MISS=0 ARM_ABSENT lines_that_need_it_are_NOT_MEASURED
+G2.4_STRATA_NC_STREAM_STATS=4 ARM_LIVE
+G2.4_STRATA_NC_STREAM_STATS_DECODE=0 ARM_ABSENT lines_that_need_it_are_NOT_MEASURED
+G2.4_control_--chunk=12
+G2.4_control_--dflash2-multi-gpu=5
+G2.4_control_Host expert budget=1
+G2.4_control_--host-experts-gb=10
+G2.4_control_--host-total-gb=9
+G2.4_control_[nc-moe]=1
+G2.4_control_[nc-stream]=1
+G2.4_control_NC_SUPERCHUNK=3
+G2.4_control_[nc-trunk]=2
+G2.4_control_read pipeline: ring R==1
+G2.4_control_--superchunk=12
+G2.4_control_--vram-reserve-gb=2
+G2.4_control_set=ok (every control string present)
+--- G2.5 ldd on the production library path
+	linux-vdso.so.1 (0x00007fec8c928000)
+	libamdhip64.so.6 => /opt/rocm-6.1.0/lib/libamdhip64.so.6 (0x00007fec8ae00000)
+	libhipblas.so.2 => /opt/rocm-6.1.0/lib/libhipblas.so.2 (0x00007fec8ad2d000)
+	librocblas.so.4 => /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4 (0x00007fec86000000)
+	libstdc++.so.6 => /usr/lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007fec85c00000)
+	libm.so.6 => /usr/lib/x86_64-linux-gnu/libm.so.6 (0x00007fec85eda000)
+	libgcc_s.so.1 => /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007fec8acff000)
+	libc.so.6 => /usr/lib/x86_64-linux-gnu/libc.so.6 (0x00007fec85800000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007fec8c92b000)
+	libamd_comgr.so.2 => /opt/rocm-6.1.0/lib/libamd_comgr.so.2 (0x00007fec7ce00000)
+	libhsa-runtime64.so.1 => /opt/rocm-6.1.0/lib/libhsa-runtime64.so.1 (0x00007fec7ca00000)
+	libnuma.so.1 => /usr/lib/x86_64-linux-gnu/libnuma.so.1 (0x00007fec8c8e0000)
+	librocsolver.so.0 => /opt/rocm-6.1.0/lib/librocsolver.so.0 (0x00007fec2a400000)
+	libz.so.1 => /usr/lib/x86_64-linux-gnu/libz.so.1 (0x00007fec8ace1000)
+	libtinfo.so.6 => /usr/lib/x86_64-linux-gnu/libtinfo.so.6 (0x00007fec85ea5000)
+	libelf.so.1 => /usr/lib/x86_64-linux-gnu/libelf.so.1 (0x00007fec85bdf000)
+	librocprofiler-register.so.0 => /opt/rocm-6.1.0/lib/librocprofiler-register.so.0 (0x00007fec85b5d000)
+	libdrm.so.2 => /opt/amdgpu/lib/x86_64-linux-gnu/libdrm.so.2 (0x00007fec85b44000)
+	libdrm_amdgpu.so.1 => /opt/amdgpu/lib/x86_64-linux-gnu/libdrm_amdgpu.so.1 (0x00007fec8c8cd000)
+	librocsparse.so.1 => /opt/rocm-6.1.0/lib/librocsparse.so.1 (0x00007febd9000000)
+	libzstd.so.1 => /usr/lib/x86_64-linux-gnu/libzstd.so.1 (0x00007fec85a81000)
+--- G2.7 nc_unit_test built in the same directory
+G2.7_nc_unit_test=built 06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6
+G2.7_nc_unit_test_run=NOT RUN in this lane (no GPU execution permitted); the window opener records the run verbatim, abort included
+build_gates_result=PASS

@@ -5,6 +5,7 @@
 #include "nc_config.hpp"
 #include "nc_cpu_mxfp4.hpp"
 #include "nc_kernels.cuh"
+#include "nc_read_pipeline.hpp"
 #include "nc_safetensors.hpp"
 #include "nc_sampling.hpp"
 
@@ -42,6 +43,11 @@ struct NcEngineOpts {
     // chunk-major loop). N > 0 must be a multiple of the resolved chunk and at least it; N == chunk is the identity
     // arm. S fixes the width of the S-wide carrier allocated before the expert pool, so it is a load option.
     int superchunk_tokens = 0;
+    // --nc-read-ring / --nc-read-threads / --nc-read-direct / --nc-read-repack: the cold-read pipeline. Ring 0 is
+    // the default and allocates nothing, starts no thread and opens no fd; the ring depth is a load option because
+    // its pinned payload is charged before the host arena cap is derived.
+    NcReadOpts read;
+    bool read_pipeline = true;          // --nc-read-pipeline 0|1: per-request switch, one value per forward
     double vram_reserve_gib = 0.375;    // safety VRAM headroom per GPU (384 MiB)
     double vram_experts_cap_gib = -1.0; // <0 = use all remaining VRAM after dense+KV+scratch
     double host_experts_cap_gib = -1.0; // --host-experts-gb: GiB cap on the summed host expert arena, <0 = no cap
@@ -59,6 +65,14 @@ struct NcEngineOpts {
     bool mtp_sample = true;             // also draft for temperature > 0 (exact speculative sampling, step_mtp_sample)
     int lookup_min_match = 0;           // --lookup N: suffix-lookup min match (0 = off, 3 = recommended)
     int lookup_max_t = 5;               // --lookup-max-t N: max suffix-lookup draft tokens (1..5)
+    // --decode-verify N: ask for N verify drafts on a decode pass. 0 = off (default), today's window untouched.
+    // 1..5 asks for that many; the result is still bounded by the resolved chunk and, in decode, by the decode
+    // forward width. nc_resolve_verify_drafts turns the request into the width; the sites widen, never replace.
+    int decode_verify = 0;
+    // --decode-chunk N: separate the decode forward bound from the prefill chunk. 0 = the prefill chunk (today).
+    // Raising the resolved chunk to cover N makes a wider decode pass actually run as rows instead of being split
+    // into single-row forwards by forward_tokens' chunk loop.
+    int decode_chunk = 0;
     bool elastic = false;               // --elastic: CUDA VMM dynamic KV <-> experts borrowing
     int kv_init_tokens = 4096;          // --kv-init: initial mapped KV tokens when elastic=true
     NcKvType kv_type = NcKvType::BF16;  // --kv: DSA K/V cache format (bf16 | q8_0 | q4_0)

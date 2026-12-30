@@ -2784,6 +2784,125 @@ k_dsa_indexer_scores_vec(const __nv_bfloat16* __restrict__ q_idx,
     }
 }
 
+// Tiled DSA indexer scorer, opt-in behind STRATA_NC_DSA_TILE=1 (the default path keeps the vec kernel below).
+// 32 keys x 4 rows per block, 256 threads = 16 sub-groups of 16 lanes; sub-group g is row r = g & 3, key octet
+// o = g >> 2, and it walks its 8 keys and, per key, the four index heads.
+// Arithmetic is the vec kernel's, element for element: each lane still holds dims [slane*8, slane*8+8) widened with
+// nc_bf162_to_f32x2_dev, the same product-sum expression, the same 16-lane XOR 8/4/2/1, the same head-order
+// fmaf(s_w, relu(dot), total) and the same per-row store (t = 4*blockIdx.y + r). One key read serves four rows.
+// LDS: s_kv[32][17] + s_qv[4][4][17] uint4 = 8704 + 4352 B, s_w[4][4] float = 64 B, 13120 B per block, so four
+// blocks of the 64 KiB a CU holds. 17 uint4 = 136 BF16 per key row (128 + 8 pad): 272 B rows rotate by 68 mod 32
+// = 4 banks, and a wave64 asks for one key row at a time across the four rows.
+template <int ROWS, int KEYS>
+__global__ void __launch_bounds__(256, 4)
+k_dsa_indexer_scores_tile(const __nv_bfloat16* __restrict__ q_idx,
+                          const __nv_bfloat16* __restrict__ w_idx,
+                          const __nv_bfloat16* __restrict__ idx_k_cache,
+                          float* __restrict__ scores,
+                          int pos_start, int T, int max_kv, int score_stride,
+                          int idx_heads, float w_scale) {
+    static_assert(ROWS == 4 && KEYS == 32, "the LDS sizes and the sub-group mapping are written for 4 x 32");
+    constexpr int PADV = KEYS / 2 + 1;               // 17 uint4 = 136 BF16 per key row
+    constexpr int THREADS = 256;
+    const int tid = (int)threadIdx.x;
+    const int slane = tid & 15;                      // 0..15, 16 lanes x 8 BF16 dims = 128
+    const int g = tid >> 4;                          // 0..15 sub-group
+    const int r = g & (ROWS - 1);                    // the sub-group's row
+    const int o = g >> 2;                            // its key octet
+
+    __shared__ uint4 s_kv[KEYS][PADV];
+    __shared__ uint4 s_qv[ROWS][4][PADV];
+    __shared__ float s_w[ROWS][4];
+
+    const int t0 = (int)blockIdx.y * ROWS;
+
+    // Query and weight: one uint4 per thread. Predicated on t < T because grid.y = (T + 3) / 4 leaves up to three
+    // dead row slots, and reading q_idx past T reads the next call's rows. A dead row gets a zero query and a zero
+    // weight, so it computes zeros and (below) stores nothing.
+    {
+        const int rr = tid >> 6;                     // 0..3
+        const int hh = (tid >> 4) & 3;                // 0..3
+        const int v  = tid & 15;                     // 0..15
+        const int tr = t0 + rr;
+        uint4 qv = make_uint4(0u, 0u, 0u, 0u);
+        if (tr < T && hh < idx_heads)
+            qv = __ldg(reinterpret_cast<const uint4*>(q_idx + (int64_t)tr * idx_heads * 128 + (int64_t)hh * 128) + v);
+        s_qv[rr][hh][v] = qv;
+    }
+    if (tid < ROWS * 4) {
+        const int rr = tid >> 2;
+        const int hh = tid & 3;
+        const int tr = t0 + rr;
+        s_w[rr][hh] = (tr < T && hh < idx_heads)
+            ? nc_bf16_to_f32_dev(w_idx[(int64_t)tr * idx_heads + hh]) * w_scale
+            : 0.0f;
+    }
+    // Key tile: block-wide predicate (the call's key space), never one row's limit, because the tile is shared by
+    // four rows whose limits differ. LDS is reused between blocks of a run, so every slot outside max_kv is
+    // zero-filled rather than left holding the previous call's key.
+    for (int i = tid; i < KEYS * 16; i += THREADS) {
+        const int j = i >> 4;
+        const int v = i & 15;
+        const int kj = (int)blockIdx.x * KEYS + j;
+        s_kv[j][v] = (kj < max_kv)
+            ? __ldg(reinterpret_cast<const uint4*>(idx_k_cache + (int64_t)kj * 128) + v)
+            : make_uint4(0u, 0u, 0u, 0u);
+    }
+    __syncthreads();
+
+    const int t = t0 + r;
+    const int q_pos = pos_start + t;
+    const int j0 = o * 8;
+    // The loop bound is the call's key space, which is uniform across the block, so both sub-groups of a warp stay
+    // converged through the shuffles. A row's own limit is applied as a mask, not as a shorter loop.
+    for (int kk = 0; kk < 8; ++kk) {
+        const int j = j0 + kk;
+        const int kj = (int)blockIdx.x * KEYS + j;
+        if (kj >= max_kv) break;
+        // Inside max_kv but past this row's limit: the key is real and shared, so the row is masked instead of the key.
+        const bool row_in = (kj <= q_pos);
+        const uint4 kb = s_kv[j][slane];
+        const float2 k01 = nc_bf162_to_f32x2_dev(kb.x);
+        const float2 k23 = nc_bf162_to_f32x2_dev(kb.y);
+        const float2 k45 = nc_bf162_to_f32x2_dev(kb.z);
+        const float2 k67 = nc_bf162_to_f32x2_dev(kb.w);
+        float total = 0.0f;
+        for (int h = 0; h < idx_heads; ++h) {
+            const uint4 qb = s_qv[r][h][slane];
+            const float2 q01 = nc_bf162_to_f32x2_dev(qb.x);
+            const float2 q23 = nc_bf162_to_f32x2_dev(qb.y);
+            const float2 q45 = nc_bf162_to_f32x2_dev(qb.z);
+            const float2 q67 = nc_bf162_to_f32x2_dev(qb.w);
+            float dot = q01.x * k01.x + q01.y * k01.y
+                      + q23.x * k23.x + q23.y * k23.y
+                      + q45.x * k45.x + q45.y * k45.y
+                      + q67.x * k67.x + q67.y * k67.y;
+            dot += __shfl_xor_sync(0xFFFFFFFFu, dot, 8);
+            dot += __shfl_xor_sync(0xFFFFFFFFu, dot, 4);
+            dot += __shfl_xor_sync(0xFFFFFFFFu, dot, 2);
+            dot += __shfl_xor_sync(0xFFFFFFFFu, dot, 1);
+            // The masked weight makes the term vanish exactly as the vec kernel's zero-filled key does.
+            if (slane == 0) total = fmaf(row_in ? s_w[r][h] : 0.0f, fmaxf(0.0f, dot), total);
+        }
+        // Both predicates: t < T keeps a dead row out of the T-row score array, and row_in is the row's own limit.
+        if (slane == 0 && t < T && row_in) scores[(int64_t)t * score_stride + kj] = total;
+    }
+}
+
+#if defined(STRATA_USE_HIP)
+// STRATA_NC_DSA_TILE: "1" dispatches the tiled scorer above for the one shape it was written for; unset, "0" or
+// anything else keeps the vec kernel. Read once into a static const, like the other NCX_* switches, so a running
+// engine cannot flip it and an A/B arm is one boot. HIP only, like the dispatch: on CUDA the TC branch owns the
+// whole prefill range and this path stays out of that tree.
+static bool nc_dsa_tile_enabled() {
+    static const bool on = []() {
+        const char* e = std::getenv("STRATA_NC_DSA_TILE");
+        return e != nullptr && e[0] == '1' && e[1] == '\0';
+    }();
+    return on;
+}
+#endif
+
 // Tensor Core (sm_80+/sm_89/sm_120a) DSA Lightning Indexer prefill scorer:
 // 32 query tokens x 32 keys per CTA (64 threads = 2 warps), 32x less K-cache DRAM traffic + BF16 WMMA TC.
 __global__ void __launch_bounds__(64, 8)
@@ -2882,9 +3001,69 @@ __device__ __forceinline__ uint32_t float_to_ordered_u32(float f) {
     return (u & 0x80000000u) ? ~u : (u ^ 0x80000000u);
 }
 
+// Block-exclusive scan of v over blockDim.x threads; s_warp holds (blockDim.x + 31) / 32 entries.
+__device__ __forceinline__ uint32_t d_block_excl_scan(uint32_t v, uint32_t* s_warp) {
+    const int lane  = (int)(threadIdx.x & 31u);
+    const int wid   = (int)(threadIdx.x >> 5);
+    const int nwarp = (int)((blockDim.x + 31u) >> 5);
+    uint32_t x = v;
+    #pragma unroll
+    for (int off = 1; off < 32; off <<= 1) {
+        const uint32_t y = __shfl_up_sync(0xFFFFFFFFu, x, off, 32);
+        if (lane >= off) x += y;
+    }
+    __syncthreads();
+    if (lane == 31) s_warp[wid] = x;
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        uint32_t acc = 0;
+        for (int w = 0; w < nwarp; ++w) {
+            const uint32_t t = s_warp[w];
+            s_warp[w] = acc;
+            acc += t;
+        }
+    }
+    __syncthreads();
+    return s_warp[wid] + (x - v);
+}
+
+// Deterministic ascending DSA placement (STRATA_NC_DSA_ORDERED_TOPK): writes every key > thresh and the lowest-index
+// rem ties at thresh, both in ascending j, so the list and the attention sum order depend on the scores alone.
+// Counting runs over contiguous per-thread ranges, so no atomic ticket decides which tie is emitted. Precondition,
+// the invariant both selectors already keep: |{ j : key(j) > thresh }| = topk - rem, which makes the list full.
+__device__ void d_dsa_place_ordered(const float* __restrict__ row, int n, uint32_t thresh, uint32_t rem,
+                                    int32_t* __restrict__ dst, int topk, uint32_t* __restrict__ s_warp) {
+    const int nthr = (int)blockDim.x;
+    const int lo = (int)(((int64_t)threadIdx.x * n) / nthr);
+    const int hi = (int)(((int64_t)(threadIdx.x + 1) * n) / nthr);
+    // -1 first, so a row the invariant cannot fill is left with the "absent" marker every consumer already skips.
+    for (int i = (int)threadIdx.x; i < topk; i += nthr) dst[i] = -1;
+    __syncthreads();
+    uint32_t above = 0, at = 0;
+    for (int j = lo; j < hi; ++j) {
+        const uint32_t key = float_to_ordered_u32(__ldg(row + j));
+        above += (key > thresh) ? 1u : 0u;
+        at    += (key == thresh) ? 1u : 0u;
+    }
+    const uint32_t base_at = d_block_excl_scan(at, s_warp);
+    const int64_t room = (int64_t)rem - (int64_t)base_at;
+    const uint32_t take = (uint32_t)(room <= 0 ? 0 : (room >= (int64_t)at ? (int64_t)at : room));
+    uint32_t pos = d_block_excl_scan(above + take, s_warp);
+    uint32_t tie = base_at;
+    for (int j = lo; j < hi && (int)pos < topk; ++j) {
+        const uint32_t key = float_to_ordered_u32(__ldg(row + j));
+        if (key > thresh) {
+            dst[pos++] = j;
+        } else if (key == thresh) {
+            if (tie < rem) dst[pos++] = j;
+            ++tie;
+        }
+    }
+}
+
 __global__ void k_dsa_radix_topk(const float* __restrict__ scores, int score_stride,
                                  int32_t* __restrict__ topk_out,
-                                 int pos_start, int topk) {
+                                 int pos_start, int topk, bool ordered) {
     const int t = blockIdx.x;
     const int tid = threadIdx.x;
     const int kv_len = pos_start + t + 1;
@@ -2931,6 +3110,11 @@ __global__ void k_dsa_radix_topk(const float* __restrict__ scores, int score_str
     }
 
     const uint32_t thresh = s_prefix;
+    if (ordered) {
+        __shared__ uint32_t s_scan[32];
+        d_dsa_place_ordered(s_row, kv_len, thresh, s_rem, dst, topk, s_scan);
+        return;
+    }
     for (int j = tid; j < kv_len; j += blockDim.x) {
         if (float_to_ordered_u32(s_row[j]) > thresh) {
             uint32_t pos = atomicAdd(&s_write_cnt, 1u);
@@ -3027,15 +3211,17 @@ k_dsa_emit11(const float* __restrict__ scores, int kv_len, int topk,
     }
 }
 
-__global__ void k_dsa_finish11(const float* __restrict__ scores, int topk,
+__global__ void k_dsa_finish11(const float* __restrict__ scores, int kv_len, int topk,
                                uint32_t* __restrict__ g_meta, int32_t* __restrict__ topk_out,
-                               const uint32_t* __restrict__ g_cand) {
+                               const uint32_t* __restrict__ g_cand, bool ordered) {
     const int tid = threadIdx.x;
     const uint32_t bound_bin = g_meta[0];
     const uint32_t rem0      = g_meta[1];
     const uint32_t out_base  = g_meta[2];
     const uint32_t n_cand    = g_meta[3];
-    if (rem0 == 0 || n_cand == 0 || (int)out_base >= topk) return;
+    // Ordered mode always runs its placement, including when the bin alone filled the budget: emit11 wrote the set
+    // but not the order, so returning here would leave the list nondeterministic.
+    if (!ordered && (rem0 == 0 || n_cand == 0 || (int)out_base >= topk)) return;
 
     __shared__ uint32_t hist[256];
     __shared__ uint32_t s_prefix;
@@ -3049,10 +3235,12 @@ __global__ void k_dsa_finish11(const float* __restrict__ scores, int topk,
     }
     __syncthreads();
 
-    // 3 radix passes covering remaining 21 bits: [20..14] (7b), [13..7] (7b), [6..0] (7b)
+    // 3 radix passes covering remaining 21 bits: [20..14] (7b), [13..7] (7b), [6..0] (7b). With nothing owed in
+    // this bin there is no tie to resolve, so s_prefix stays bound_bin << 21 and no pass runs.
     const int shifts[3] = {14, 7, 0};
     #pragma unroll
     for (int p = 0; p < 3; ++p) {
+        if (rem0 == 0 || n_cand == 0) break;
         const int shift = shifts[p];
         const uint32_t mask = ~0u << (shift + 7);
         if (tid < 128) hist[tid] = 0;
@@ -3080,6 +3268,15 @@ __global__ void k_dsa_finish11(const float* __restrict__ scores, int topk,
     }
 
     const uint32_t thresh = s_prefix;
+    if (ordered) {
+        // Scan the full row instead of g_cand: the row holds every key g_cand points at, so the same thresh and the
+        // same residual select the same set, and the scan is ascending by construction, so no sort. This overwrites
+        // emit11's ticket order, which is why the placement starts at 0. The residual is s_rem, not rem0: s_rem is
+        // what is owed inside the final bin, and topk - s_rem = #(key > thresh) is the invariant the placement needs.
+        __shared__ uint32_t s_scan[32];
+        d_dsa_place_ordered(scores, kv_len, thresh, s_rem, topk_out, topk, s_scan);
+        return;
+    }
     for (uint32_t i = (uint32_t)tid; i < n_cand; i += blockDim.x) {
         uint32_t j = g_cand[i];
         if (float_to_ordered_u32(__ldg(scores + j)) > thresh) {
@@ -3101,25 +3298,49 @@ void nc_dsa_indexer_topk(const __nv_bfloat16* q_idx, const __nv_bfloat16* w_idx,
                          const __nv_bfloat16* idx_k_cache,
                          float* score_scratch, int32_t* topk_out,
                          int pos_start, int T, int idx_heads, int idx_dim, int topk,
-                         cudaStream_t stream, uint32_t* topk_scratch, bool use_tc, bool scores_only) {
+                         cudaStream_t stream, uint32_t* topk_scratch, bool use_tc, bool scores_only,
+                         bool force_tile, int* scores_kernel_out) {
     int max_kv = pos_start + T;
     float w_scale = 1.0f / sqrtf((float)(idx_dim * idx_heads));
+    int scores_kernel = NC_DSA_SCORES_VEC;
+    (void)force_tile;   // unused on CUDA, where the tiled scorer is not compiled into the path at all
 #if !defined(STRATA_USE_HIP)
     if (use_tc && T >= 16 && idx_dim == 128 && idx_heads <= 8) {
         dim3 grid_tc((max_kv + 31) / 32, (T + 31) / 32);
         k_dsa_indexer_scores_tc<<<grid_tc, 64, 0, stream>>>(
             q_idx, w_idx, idx_k_cache, score_scratch, pos_start, T, max_kv, idx_heads, w_scale);
+        scores_kernel = NC_DSA_SCORES_TC;
     } else
 #else
     (void)use_tc;
 #endif
     {
-        dim3 grid((max_kv + 7) / 8, T);
-        k_dsa_indexer_scores_vec<<<grid, 128, 0, stream>>>(
-            q_idx, w_idx, idx_k_cache, score_scratch, pos_start, max_kv, idx_heads, w_scale);
+        // The tiled scorer covers exactly 4 heads and 128 dims; every other shape, and decode below T = 4, keeps the
+        // vec kernel, so the flag can only change the shape it was written for. HIP only: on CUDA the TC branch above
+        // already owns T >= 16, and leaving the tile out of the CUDA tree keeps that path byte-identical.
+#if defined(STRATA_USE_HIP)
+        if ((force_tile || nc_dsa_tile_enabled()) && idx_dim == 128 && idx_heads == 4 && T >= 4) {
+            dim3 grid_t((max_kv + 31) / 32, (T + 3) / 4);
+            k_dsa_indexer_scores_tile<4, 32><<<grid_t, 256, 0, stream>>>(
+                q_idx, w_idx, idx_k_cache, score_scratch, pos_start, T, max_kv, max_kv, idx_heads, w_scale);
+            scores_kernel = NC_DSA_SCORES_TILE;
+        } else
+#endif
+        {
+            dim3 grid((max_kv + 7) / 8, T);
+            k_dsa_indexer_scores_vec<<<grid, 128, 0, stream>>>(
+                q_idx, w_idx, idx_k_cache, score_scratch, pos_start, max_kv, idx_heads, w_scale);
+        }
     }
+    if (scores_kernel_out != nullptr) *scores_kernel_out = scores_kernel;
 
     if (scores_only) return;
+    // Default ON (operator decision 22.11): unset, empty or any value other than a literal 0 keeps the ordered
+    // selection, and only an explicit STRATA_NC_DSA_ORDERED_TOPK=0 falls back to the ticket emitters.
+    static const bool ordered = []() {
+        const char* e = std::getenv("STRATA_NC_DSA_ORDERED_TOPK");
+        return !(e != nullptr && e[0] == '0' && e[1] == '\0');
+    }();
     if (T == 1 && max_kv > 8192 && max_kv > topk && topk_scratch != nullptr) {
         uint32_t* g_hist = topk_scratch;
         uint32_t* g_meta = topk_scratch + 2048;
@@ -3130,10 +3351,10 @@ void nc_dsa_indexer_topk(const __nv_bfloat16* q_idx, const __nv_bfloat16* w_idx,
         k_dsa_hist11<<<nb, 256, 0, stream>>>(score_scratch, max_kv, g_hist);
         k_dsa_find_bin11<<<1, 256, 0, stream>>>(g_hist, g_meta, topk);
         k_dsa_emit11<<<nb, 256, 0, stream>>>(score_scratch, max_kv, topk, g_meta, topk_out, g_cand);
-        k_dsa_finish11<<<1, 256, 0, stream>>>(score_scratch, topk, g_meta, topk_out, g_cand);
+        k_dsa_finish11<<<1, 256, 0, stream>>>(score_scratch, max_kv, topk, g_meta, topk_out, g_cand, ordered);
     } else {
         k_dsa_radix_topk<<<T, 256, 0, stream>>>(
-            score_scratch, max_kv, topk_out, pos_start, topk);
+            score_scratch, max_kv, topk_out, pos_start, topk, ordered);
     }
 }
 
@@ -3292,6 +3513,184 @@ k_mqa_attn_mqa16(const __nv_bfloat16* __restrict__ q,
     }
 }
 
+// D3 (plan 4.1): the same 16-warp shared-KV MQA attention with the 8-key K/V tiles double-buffered and, when
+// IDX_LDS is set, the sparse index row staged in shared memory. Loads move, arithmetic does not: the key loop's
+// online-softmax chain is the single-buffered kernel's, statement for statement, so d_dsa_o is bit-identical.
+// Pipeline per iteration, written out because the naive buffer swap either stalls on the LDG (a direct shared
+// store from __ldg) or races (writing the buffer other threads are still reading):
+//   prologue      load tile 0 into buffer 0, one __syncthreads()
+//   iteration n   (1) issue tile n+1's global loads into REGISTERS, predicated ld_tk < cnt_next
+//                 (2) compute tile n out of buffer n&1 - the whole key loop, unchanged
+//                 (3) store those registers into buffer 1-(n&1); nobody reads that buffer this iteration
+//                 (4) exactly one __syncthreads()
+// cnt_next is min(8, i1 - (base + 8)) clamped at 0. Its reason is the GLOBAL READ: a loader with ld_tk >= cnt_next
+// would fetch a key past the row's own key count (the dense path's kv_len = pos_start + t + 1 is not a multiple of
+// 8), and the value would never be consumed because the compute loop runs tk < cnt = min(8, i1 - base). So the
+// predicate protects an out-of-bounds device read and wasted traffic, not the sum.
+template <NcKvType KV, bool IDX_LDS>
+__global__ void __launch_bounds__(512, 2)
+k_mqa_attn_mqa16_db(const __nv_bfloat16* __restrict__ q,
+                    const void* __restrict__ k_cache,
+                    const void* __restrict__ v_cache,
+                    const int32_t* __restrict__ sparse_idx,
+                    int topk,
+                    __nv_bfloat16* __restrict__ direct_out,
+                    float* __restrict__ partial_out,
+                    float* __restrict__ partial_ml,
+                    int pos_start, int n_heads, int n_splits) {
+    const int n_hg = n_heads >> 4; // 1 for Nano-95B (16h), 2 for Flash-422B (32h)
+    const int t    = blockIdx.x / n_hg;
+    const int hg   = blockIdx.x % n_hg;
+    const int sp   = blockIdx.y;
+    const int tid  = threadIdx.x;  // 0..511
+    const int wid  = tid >> 5;     // 0..15 (local Q head)
+    const int lane = tid & 31;     // 0..31 (8 dims/lane)
+    const int h    = hg * 16 + wid;
+    const int th   = t * n_heads + h;
+
+    const int kv_len = sparse_idx ? topk : (pos_start + t + 1);
+    const int chunk  = (kv_len + n_splits - 1) / n_splits;
+    const int i0     = sp * chunk;
+    const int i1     = min(i0 + chunk, kv_len);
+
+    constexpr int ROW_BYTES = (KV == NcKvType::BF16) ? 512 : ((KV == NcKvType::Q8_0) ? 272 : 144);
+    constexpr int ROW_U4    = ROW_BYTES / 16; // 32 (BF16), 17 (Q8_0), 9 (Q4_0)
+    constexpr int SMEM_U4   = (KV == NcKvType::BF16) ? 32 : ((KV == NcKvType::Q8_0) ? 18 : 10);
+    __shared__ uint4 s_k[2][8][SMEM_U4];
+    __shared__ uint4 s_v[2][8][SMEM_U4];
+    // IDX_LDS is instantiated only with topk <= 2048 (the dispatcher's guard). The false arm keeps one slot so the
+    // double-buffered path never pays LDS for a stage it does not use.
+    __shared__ int32_t s_idx[IDX_LDS ? 2048 : 1];
+
+    const float scale = 1.0f / 16.0f; // 1 / sqrt(256)
+    const uint4 qb = __ldg(reinterpret_cast<const uint4*>(q + (int64_t)th * 256) + lane);
+    const float2 q01 = nc_bf162_to_f32x2_dev(qb.x);
+    const float2 q23 = nc_bf162_to_f32x2_dev(qb.y);
+    const float2 q45 = nc_bf162_to_f32x2_dev(qb.z);
+    const float2 q67 = nc_bf162_to_f32x2_dev(qb.w);
+    const float q0 = q01.x * scale, q1 = q01.y * scale;
+    const float q2 = q23.x * scale, q3 = q23.y * scale;
+    const float q4 = q45.x * scale, q5 = q45.y * scale;
+    const float q6 = q67.x * scale, q7 = q67.y * scale;
+
+    float m_max = -FLT_MAX;
+    float l_sum = 0.0f;
+    float a0 = 0.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
+    float a4 = 0.0f, a5 = 0.0f, a6 = 0.0f, a7 = 0.0f;
+
+    const int32_t* sp_row = sparse_idx ? (sparse_idx + (int64_t)t * topk) : nullptr;
+    const int is_v_loader = tid >> 8;        // 0 -> K, 1 -> V
+    const int ld_tk       = (tid >> 5) & 7;  // 0..7
+    const int ld_d8       = tid & 31;        // 0..31
+    const bool ld_row     = (ld_d8 < ROW_U4);
+    const uint8_t* bytes  = static_cast<const uint8_t*>(is_v_loader ? v_cache : k_cache);
+
+    // Index row: the single-buffered kernel reads it twice per key (once for the load, once inside the key loop),
+    // so a staged row removes one global read per key. Only for topk <= 2048, which is the instantiation's bound.
+    if constexpr (IDX_LDS) {
+        if (sp_row != nullptr) {
+            for (int i = tid; i < topk; i += 512) s_idx[i] = __ldg(sp_row + i);
+            __syncthreads();
+        }
+    }
+    auto sp_at = [&](int i) -> int {
+        if constexpr (IDX_LDS) {
+            if (sp_row != nullptr) return s_idx[i];
+        }
+        return sp_row ? __ldg(sp_row + i) : i;
+    };
+
+    if (i1 > i0) {
+        // Prologue: tile 0 into buffer 0.
+        const int cnt0 = min(8, i1 - i0);
+        if (ld_row && ld_tk < cnt0) {
+            const int pos = sp_at(i0 + ld_tk);
+            if (pos >= 0) {
+                const uint4 v = __ldg(reinterpret_cast<const uint4*>(bytes + (int64_t)pos * ROW_BYTES) + ld_d8);
+                if (!is_v_loader) s_k[0][ld_tk][ld_d8] = v;
+                else              s_v[0][ld_tk][ld_d8] = v;
+            }
+        }
+        __syncthreads();
+
+        for (int base = i0; base < i1; base += 8) {
+            const int cnt = min(8, i1 - base);
+            const int nx  = base + 8;
+            const int cn  = (nx < i1) ? min(8, i1 - nx) : 0;
+            const int cur = ((base - i0) >> 3) & 1;
+            const int oth = cur ^ 1;
+
+            // (1) the next tile's bytes into registers, predicated on the next tile's own count.
+            uint4 pf = make_uint4(0u, 0u, 0u, 0u);
+            int pf_pos = -1;
+            if (cn > 0 && ld_tk < cn && ld_row) {
+                pf_pos = sp_at(nx + ld_tk);
+                if (pf_pos >= 0) {
+                    pf = __ldg(reinterpret_cast<const uint4*>(bytes + (int64_t)pf_pos * ROW_BYTES) + ld_d8);
+                }
+            }
+
+            // (2) compute tile n from the current buffer - the single-buffered key loop, unchanged.
+            #pragma unroll 1
+            for (int tk = 0; tk < cnt; ++tk) {
+                const int pos = sp_at(base + tk);
+                if (pos < 0) continue;
+                float kv[8];
+                d_unpack_smem_kv8<KV>(s_k[cur][tk], lane, kv);
+                float dot = q0 * kv[0] + q1 * kv[1]
+                          + q2 * kv[2] + q3 * kv[3]
+                          + q4 * kv[4] + q5 * kv[5]
+                          + q6 * kv[6] + q7 * kv[7];
+                const float qk = warp_reduce_sum(dot);
+
+                const float new_max = fmaxf(m_max, qk);
+                const float alpha   = (m_max == -FLT_MAX) ? 0.0f : __expf(m_max - new_max);
+                const float p       = __expf(qk - new_max);
+
+                float vv[8];
+                d_unpack_smem_kv8<KV>(s_v[cur][tk], lane, vv);
+
+                a0 = fmaf(a0, alpha, p * vv[0]);
+                a1 = fmaf(a1, alpha, p * vv[1]);
+                a2 = fmaf(a2, alpha, p * vv[2]);
+                a3 = fmaf(a3, alpha, p * vv[3]);
+                a4 = fmaf(a4, alpha, p * vv[4]);
+                a5 = fmaf(a5, alpha, p * vv[5]);
+                a6 = fmaf(a6, alpha, p * vv[6]);
+                a7 = fmaf(a7, alpha, p * vv[7]);
+                l_sum = fmaf(l_sum, alpha, p);
+                m_max = new_max;
+            }
+
+            // (3) the prefetched tile into the other buffer.
+            if (pf_pos >= 0) {
+                if (!is_v_loader) s_k[oth][ld_tk][ld_d8] = pf;
+                else              s_v[oth][ld_tk][ld_d8] = pf;
+            }
+            // (4) one barrier: it also orders this iteration's (2) against the next iteration's (3).
+            __syncthreads();
+        }
+    }
+
+    if (n_splits == 1) {
+        const float inv_l = (l_sum > 0.0f) ? (1.0f / l_sum) : 0.0f;
+        uint4 ob;
+        ob.x = nc_f32x2_to_bf162_bits(a0 * inv_l, a1 * inv_l);
+        ob.y = nc_f32x2_to_bf162_bits(a2 * inv_l, a3 * inv_l);
+        ob.z = nc_f32x2_to_bf162_bits(a4 * inv_l, a5 * inv_l);
+        ob.w = nc_f32x2_to_bf162_bits(a6 * inv_l, a7 * inv_l);
+        reinterpret_cast<uint4*>(direct_out + (int64_t)th * 256)[lane] = ob;
+    } else {
+        float* po = partial_out + ((int64_t)th * n_splits + sp) * 256 + lane * 8;
+        reinterpret_cast<float4*>(po)[0] = make_float4(a0, a1, a2, a3);
+        reinterpret_cast<float4*>(po)[1] = make_float4(a4, a5, a6, a7);
+        if (lane == 0) {
+            int64_t ml_idx = ((int64_t)th * n_splits + sp) * 2;
+            partial_ml[ml_idx + 0] = m_max;
+            partial_ml[ml_idx + 1] = l_sum;
+        }
+    }
+}
 template <NcKvType KV>
 __device__ __forceinline__ float d_load_kv_elem(const void* cache, int kv_pos, int d, int head_dim) {
     if constexpr (KV == NcKvType::BF16) {
@@ -3557,6 +3956,28 @@ __global__ void k_mqa_attn_tiled_tc(const __nv_bfloat16* __restrict__ q,
 #endif
 }
 
+// STRATA_NC_DSA_MQA_DB: "1" runs the double-buffered MQA kernel (D3) instead of the single-buffered one above;
+// unset, "0" or anything else keeps today's kernel. Read once into a static const like the other STRATA_NC_*
+// switches, so a running engine cannot flip it and each A/B arm is one boot. Default off, so the released path is
+// unchanged (rule 12). force_db is the unit test's handle on it, for the same reason force_tile exists.
+static bool nc_dsa_mqa_db_enabled() {
+    static const bool on = []() {
+        const char* e = std::getenv("STRATA_NC_DSA_MQA_DB");
+        return e != nullptr && e[0] == '1' && e[1] == '\0';
+    }();
+    return on;
+}
+
+// STRATA_NC_DSA_MQA_IDX_LDS: "1" adds D3(b), the sparse index row staged in LDS, inside the double-buffered arm.
+// Plan 4.1(b) says to take this only if the timer still shows a large gap after (a), so it is its own switch and
+// not folded into STRATA_NC_DSA_MQA_DB. Ignored unless the double-buffered arm is on.
+static bool nc_dsa_mqa_idx_lds_enabled() {
+    static const bool on = []() {
+        const char* e = std::getenv("STRATA_NC_DSA_MQA_IDX_LDS");
+        return e != nullptr && e[0] == '1' && e[1] == '\0';
+    }();
+    return on;
+}
 void nc_mqa_attention(const __nv_bfloat16* q,
                       const void* k_cache, const void* v_cache,
                       const int32_t* sparse_idx, int topk,
@@ -3566,9 +3987,14 @@ void nc_mqa_attention(const __nv_bfloat16* q,
                       cudaStream_t stream,
                       uint8_t* out_act_q8,
                       NcKvType kv_type,
-                      bool use_tc) {
+                      bool use_tc,
+                      bool force_db,
+                      int* mqa_kernel_out) {
     int max_kv = sparse_idx ? topk : (pos_start + T);
     const int K_tot = n_heads * head_dim;
+    // -1 means "no kernel reported", so a caller that asks and gets -1 knows the dispatch fell through a gap.
+    auto setk = [mqa_kernel_out](int k) { if (mqa_kernel_out != nullptr) *mqa_kernel_out = k; };
+    setk(-1);
 #if !defined(STRATA_USE_HIP)
     if (use_tc && kv_type == NcKvType::BF16 && head_dim == 256 && (n_heads & 15) == 0 &&
         T > 8 && out_act_q8 == nullptr) {
@@ -3578,12 +4004,14 @@ void nc_mqa_attention(const __nv_bfloat16* q,
                     q, static_cast<const __nv_bfloat16*>(k_cache),
                     static_cast<const __nv_bfloat16*>(v_cache),
                     sparse_idx, topk, out, pos_start, n_heads, T);
+                setk(NC_MQA_TILED_TC);
                 return;
             } else if (n_heads == 32) {
                 k_mqa_attn_tiled_tc<2, true><<<T, 64, 0, stream>>>(
                     q, static_cast<const __nv_bfloat16*>(k_cache),
                     static_cast<const __nv_bfloat16*>(v_cache),
                     sparse_idx, topk, out, pos_start, n_heads, T);
+                setk(NC_MQA_TILED_TC);
                 return;
             }
         } else if (T * n_heads >= 1024) {
@@ -3591,6 +4019,7 @@ void nc_mqa_attention(const __nv_bfloat16* q,
                 q, static_cast<const __nv_bfloat16*>(k_cache),
                 static_cast<const __nv_bfloat16*>(v_cache),
                 nullptr, 0, out, pos_start, n_heads, T);
+            setk(NC_MQA_TILED_TC);
             return;
         }
     }
@@ -3605,18 +4034,39 @@ void nc_mqa_attention(const __nv_bfloat16* q,
         else if (T <= 6 && max_kv >= 256) n_splits = 8;
         else if (T <= 16 && max_kv >= 512) n_splits = 4;
         dim3 grid(T * (n_heads >> 4), n_splits);
-        if (kv_type == NcKvType::BF16) {
+        // D3: double-buffered tiles, and the sparse index row in LDS when topk fits the staged size. Both are
+        // taken only on the shape the pipeline was written for, so the switch can change nothing else.
+        // out_act_q8 is deliberately not a condition: the fused Q8_1 epilogue lives in k_mqa_attn_merge, which both
+        // paths share unchanged. T > 1 keeps the single-token decode arm on the kernel it uses today: D3 is a
+        // prefill latency change, decode is out of scope and unmeasured here (plan 4.1, and the same reasoning
+        // plan 3.2 applies to the scorer).
+        const bool db = (force_db || nc_dsa_mqa_db_enabled()) && head_dim == 256 && (n_heads & 15) == 0 &&
+                        kv_type == NcKvType::BF16 && T > 1;
+        if (db && nc_dsa_mqa_idx_lds_enabled() && sparse_idx != nullptr && topk > 0 && topk <= 2048) {
+            k_mqa_attn_mqa16_db<NcKvType::BF16, true><<<grid, 512, 0, stream>>>(
+                q, static_cast<const __nv_bfloat16*>(k_cache), static_cast<const __nv_bfloat16*>(v_cache),
+                sparse_idx, topk, out, split_out_scratch, split_ml_scratch, pos_start, n_heads, n_splits);
+            setk(NC_MQA_MQA16_DB_IDX);
+        } else if (db) {
+            k_mqa_attn_mqa16_db<NcKvType::BF16, false><<<grid, 512, 0, stream>>>(
+                q, static_cast<const __nv_bfloat16*>(k_cache), static_cast<const __nv_bfloat16*>(v_cache),
+                sparse_idx, topk, out, split_out_scratch, split_ml_scratch, pos_start, n_heads, n_splits);
+            setk(NC_MQA_MQA16_DB);
+        } else if (kv_type == NcKvType::BF16) {
             k_mqa_attn_mqa16<NcKvType::BF16><<<grid, 512, 0, stream>>>(
                 q, k_cache, v_cache, sparse_idx, topk,
                 out, split_out_scratch, split_ml_scratch, pos_start, n_heads, n_splits);
+            setk(NC_MQA_MQA16);
         } else if (kv_type == NcKvType::Q8_0) {
             k_mqa_attn_mqa16<NcKvType::Q8_0><<<grid, 512, 0, stream>>>(
                 q, k_cache, v_cache, sparse_idx, topk,
                 out, split_out_scratch, split_ml_scratch, pos_start, n_heads, n_splits);
+            setk(NC_MQA_MQA16);
         } else {
             k_mqa_attn_mqa16<NcKvType::Q4_0><<<grid, 512, 0, stream>>>(
                 q, k_cache, v_cache, sparse_idx, topk,
                 out, split_out_scratch, split_ml_scratch, pos_start, n_heads, n_splits);
+            setk(NC_MQA_MQA16);
         }
         if (n_splits > 1) {
             const bool fuse_q8 = (out_act_q8 != nullptr && T == 1);
@@ -3645,6 +4095,7 @@ void nc_mqa_attention(const __nv_bfloat16* q,
             q, k_cache, v_cache, sparse_idx, topk,
             split_out_scratch, split_ml_scratch, pos_start, n_heads, n_splits);
     }
+    setk(NC_MQA_SPLIT);
     const bool fuse_q8 = (out_act_q8 != nullptr && T == 1 && (head_dim & 31) == 0);
     k_mqa_attn_merge<<<T * n_heads, head_dim, 0, stream>>>(
         split_out_scratch, split_ml_scratch, out, n_splits,
@@ -3958,6 +4409,7 @@ __global__ void __launch_bounds__(128, 4) k_mxfp4_w2_accum_batched(
     const int32_t* __restrict__ tok_idx,
     const float* __restrict__ weights,
     float* __restrict__ latent_accum,
+    float* __restrict__ partials,
     int latent_dim, int inter_dim) {
 
     const int task_i = blockIdx.y;
@@ -3979,8 +4431,11 @@ __global__ void __launch_bounds__(128, 4) k_mxfp4_w2_accum_batched(
     }
     acc = warp_reduce_sum(acc);
     if (lane == 0) {
-        int tok = tok_idx[task_i];
-        atomicAdd(&latent_accum[(int64_t)tok * latent_dim + row], acc * weights[task_i]);
+        const float v = acc * weights[task_i];
+        // Deterministic arm: one store per (task row, latent row). Two experts of one token are two task rows, so
+        // there is no collision and the K contributions are summed later, in ascending k, by nc_moe_gather_partials.
+        if (partials) partials[(int64_t)task_i * latent_dim + row] = v;
+        else atomicAdd(&latent_accum[(int64_t)tok_idx[task_i] * latent_dim + row], v);
     }
 }
 
@@ -3991,7 +4446,7 @@ void nc_mxfp4_experts_gpu_batched(
     const int32_t* d_tok_idx, const float* d_weights,
     __nv_bfloat16* inter_scratch, float* latent_accum,
     int n_tasks, int latent_dim, int inter_dim, float clamp_scale,
-    cudaStream_t stream) {
+    cudaStream_t stream, float* partials) {
     if (n_tasks <= 0) return;
     dim3 g1((inter_dim + 15) / 16, n_tasks);
     k_mxfp4_w1_act_batched<<<g1, 128, 0, stream>>>(
@@ -4000,7 +4455,7 @@ void nc_mxfp4_experts_gpu_batched(
 
     dim3 g2((latent_dim + 3) / 4, n_tasks);
     k_mxfp4_w2_accum_batched<<<g2, 128, 0, stream>>>(
-        inter_scratch, d_w2_ptrs, d_s2_ptrs, d_tok_idx, d_weights, latent_accum,
+        inter_scratch, d_w2_ptrs, d_s2_ptrs, d_tok_idx, d_weights, latent_accum, partials,
         latent_dim, inter_dim);
 }
 
@@ -4103,6 +4558,7 @@ __global__ void __launch_bounds__(128, 4) k_mxfp4_w2_accum_grouped(
     const int32_t* __restrict__ group_tok_ids,
     const float* __restrict__ group_weights,
     float* __restrict__ latent_accum,
+    float* __restrict__ partials,
     int latent_dim, int inter_dim) {
 
     const GpuExpertGroup grp = groups[blockIdx.y];
@@ -4176,11 +4632,212 @@ __global__ void __launch_bounds__(128, 4) k_mxfp4_w2_accum_grouped(
         if (m >= cnt) break;
         float s = warp_reduce_sum(acc[m]);
         if (lane == 0) {
-            int tok = group_tok_ids[grp.tok_offset + m];
-            float wt = group_weights[grp.tok_offset + m];
-            atomicAdd(&latent_accum[(int64_t)tok * latent_dim + row], s * wt);
+            // The store address is the BATCH-LOCAL task row (tok_offset + m), not the token id, exactly as in the
+            // batched kernel: one token's K experts are K task rows, so the gather owns the reduction order.
+            const float v = s * group_weights[grp.tok_offset + m];
+            if (partials) partials[(int64_t)(grp.tok_offset + m) * latent_dim + row] = v;
+            else atomicAdd(&latent_accum[(int64_t)group_tok_ids[grp.tok_offset + m] * latent_dim + row], v);
         }
     }
+}
+
+// Fixed-trip variants of the two non-TC grouped kernels: same math, same k-block order and the same store
+// addresses as the pair above, but every group runs ONE token body of a fixed 8 iterations with no bound test,
+// and only the store is masked. Taken when the caller passes fixed_trip = true (STRATA_NC_MXFP4_FIXED_TRIP=1
+// resolved once per forward by nc_engine.cu); the default kernels above are untouched, so the shipped path stays
+// byte-identical.
+__global__ void __launch_bounds__(128, 4) k_mxfp4_w1_act_grouped_fixed(
+    const __nv_bfloat16* __restrict__ latent_in,
+    const GpuExpertGroup* __restrict__ groups,
+    const int32_t* __restrict__ group_tok_ids,
+    __nv_bfloat16* __restrict__ inter_out,
+    int inter_dim, int latent_dim, float clamp_scale, float inv_clamp) {
+
+    const GpuExpertGroup grp = groups[blockIdx.y];
+    const int sub_wid  = threadIdx.x >> 3;
+    const int sub_lane = threadIdx.x & 7;
+    const int row      = blockIdx.x * 16 + sub_wid;
+    const int cnt      = grp.count < 8 ? grp.count : 8;
+
+    __shared__ int32_t s_toks[8];
+    if (threadIdx.x < cnt) s_toks[threadIdx.x] = group_tok_ids[grp.tok_offset + threadIdx.x];
+    __syncthreads();
+    if (row >= inter_dim || cnt <= 0) return;
+
+    const int n_blocks = latent_dim >> 5;
+    const uint4* wp = reinterpret_cast<const uint4*>(grp.w1_packed + (int64_t)row * (latent_dim >> 1));
+    const uint8_t* sp = grp.w1_scale + (int64_t)row * n_blocks;
+
+    float acc[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    for (int blk = sub_lane; blk < n_blocks; blk += 8) {
+        uint4 wv = __ldg(wp + blk);
+        float sc_half = 0.5f * d_e8m0_to_f32(__ldg(sp + blk));
+        const uint32_t wwords[4] = {wv.x, wv.y, wv.z, wv.w};
+        #pragma unroll
+        for (int u = 0; u < 4; ++u) {
+            uint32_t p = wwords[u];
+#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__)
+            const uint32_t k0 = p & 0x7777u;
+            const uint32_t lo0 = nc_prmt_u32(0x40008000u, 0x4000c080u, k0);
+            uint32_t hi0 = nc_prmt_u32(0x40403f00u, 0x41414040u, k0);
+            hi0 |= (nc_prmt_u32(0x80808080u, 0x80808080u, p) << 1) & 0x80808080u;
+            const uint32_t p01 = __byte_perm(lo0, hi0, 0x5140u);
+            const uint32_t p23 = __byte_perm(lo0, hi0, 0x7362u);
+            const uint32_t n1 = p >> 16;
+            const uint32_t k1 = n1 & 0x7777u;
+            const uint32_t lo1 = nc_prmt_u32(0x40008000u, 0x4000c080u, k1);
+            uint32_t hi1 = nc_prmt_u32(0x40403f00u, 0x41414040u, k1);
+            hi1 |= (nc_prmt_u32(0x80808080u, 0x80808080u, n1) << 1) & 0x80808080u;
+            const uint32_t p45 = __byte_perm(lo1, hi1, 0x5140u);
+            const uint32_t p67 = __byte_perm(lo1, hi1, 0x7362u);
+            float w0 = __uint_as_float(p01 << 16)         * sc_half;
+            float w1 = __uint_as_float(p01 & 0xffff0000u) * sc_half;
+            float w2 = __uint_as_float(p23 << 16)         * sc_half;
+            float w3 = __uint_as_float(p23 & 0xffff0000u) * sc_half;
+            float w4 = __uint_as_float(p45 << 16)         * sc_half;
+            float w5 = __uint_as_float(p45 & 0xffff0000u) * sc_half;
+            float w6 = __uint_as_float(p67 << 16)         * sc_half;
+            float w7 = __uint_as_float(p67 & 0xffff0000u) * sc_half;
+#else
+            float w0 = d_e2m1_2x_reg(p)       * sc_half;
+            float w1 = d_e2m1_2x_reg(p >> 4)  * sc_half;
+            float w2 = d_e2m1_2x_reg(p >> 8)  * sc_half;
+            float w3 = d_e2m1_2x_reg(p >> 12) * sc_half;
+            float w4 = d_e2m1_2x_reg(p >> 16) * sc_half;
+            float w5 = d_e2m1_2x_reg(p >> 20) * sc_half;
+            float w6 = d_e2m1_2x_reg(p >> 24) * sc_half;
+            float w7 = d_e2m1_2x_reg(p >> 28) * sc_half;
+#endif
+            const int xoff = (blk << 2) + u;
+            // ONE body for every group: fixed trip of 8, no bound test. A slot past cnt repeats s_toks[0], which is
+            // in range because tok_offset is a real task row and cnt > 0 here; its acc[m] is dropped by the store
+            // mask below. No second barrier and no tail initialisation, per plan 5.4's tail rule.
+            // Fixed trip of 8 with no bound test, ONE body for every group; unroll 2 keeps two loads in flight
+            // without hoisting all eight (measured: full unroll needs more than this machine's 64 VGPR and spills
+            // 296 B, unroll 2 needs 45 VGPR and spills nothing).
+            #pragma unroll 2
+            for (int m = 0; m < 8; ++m) {
+                    const int smv = (m < cnt) ? m : 0;
+                    uint4 xv = __ldg(reinterpret_cast<const uint4*>(latent_in + (int64_t)s_toks[smv] * latent_dim) + xoff);
+                    float2 x0 = nc_bf162_to_f32x2_dev(xv.x);
+                    float2 x1 = nc_bf162_to_f32x2_dev(xv.y);
+                    float2 x2 = nc_bf162_to_f32x2_dev(xv.z);
+                    float2 x3 = nc_bf162_to_f32x2_dev(xv.w);
+                    acc[m] = fmaf(w0, x0.x, fmaf(w1, x0.y, fmaf(w2, x1.x, fmaf(w3, x1.y,
+                             fmaf(w4, x2.x, fmaf(w5, x2.y, fmaf(w6, x3.x, fmaf(w7, x3.y, acc[m]))))))));
+            }
+        }
+    }
+    #pragma unroll
+    for (int m = 0; m < 8; ++m) {
+        if (m >= cnt) break;
+        float s = acc[m];
+        s += __shfl_xor_sync(0xFFFFFFFFu, s, 4);
+        s += __shfl_xor_sync(0xFFFFFFFFu, s, 2);
+        s += __shfl_xor_sync(0xFFFFFFFFu, s, 1);
+        if (sub_lane == 0) {
+            inter_out[(int64_t)(grp.tok_offset + m) * inter_dim + row] =
+                nc_f32_to_bf16_dev(d_clamped_relu2(s, clamp_scale, inv_clamp));
+        }
+    }
+}
+
+__global__ void __launch_bounds__(128, 4) k_mxfp4_w2_accum_grouped_fixed(
+    const __nv_bfloat16* __restrict__ inter_in,
+    const GpuExpertGroup* __restrict__ groups,
+    const int32_t* __restrict__ group_tok_ids,
+    const float* __restrict__ group_weights,
+    float* __restrict__ latent_accum,
+    float* __restrict__ partials,
+    int latent_dim, int inter_dim) {
+
+    const GpuExpertGroup grp = groups[blockIdx.y];
+    const int wid  = threadIdx.x >> 5;
+    const int lane = threadIdx.x & 31;
+    const int row  = blockIdx.x * 4 + wid;
+    const int cnt  = grp.count < 8 ? grp.count : 8;
+    if (row >= latent_dim || cnt <= 0) return;
+
+    const int n_blocks = inter_dim >> 5;
+    const uint4* wp = reinterpret_cast<const uint4*>(grp.w2_packed + (int64_t)row * (inter_dim >> 1));
+    const uint8_t* sp = grp.w2_scale + (int64_t)row * n_blocks;
+
+    float acc[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    for (int blk = lane; blk < n_blocks; blk += 32) {
+        uint4 wv = __ldg(wp + blk);
+        float sc_half = 0.5f * d_e8m0_to_f32(__ldg(sp + blk));
+        const uint32_t wwords[4] = {wv.x, wv.y, wv.z, wv.w};
+        #pragma unroll
+        for (int u = 0; u < 4; ++u) {
+            uint32_t p = wwords[u];
+#if !defined(STRATA_USE_HIP) && defined(__CUDA_ARCH__)
+            const uint32_t k0 = p & 0x7777u;
+            const uint32_t lo0 = nc_prmt_u32(0x40008000u, 0x4000c080u, k0);
+            uint32_t hi0 = nc_prmt_u32(0x40403f00u, 0x41414040u, k0);
+            hi0 |= (nc_prmt_u32(0x80808080u, 0x80808080u, p) << 1) & 0x80808080u;
+            const uint32_t p01 = __byte_perm(lo0, hi0, 0x5140u);
+            const uint32_t p23 = __byte_perm(lo0, hi0, 0x7362u);
+            const uint32_t n1 = p >> 16;
+            const uint32_t k1 = n1 & 0x7777u;
+            const uint32_t lo1 = nc_prmt_u32(0x40008000u, 0x4000c080u, k1);
+            uint32_t hi1 = nc_prmt_u32(0x40403f00u, 0x41414040u, k1);
+            hi1 |= (nc_prmt_u32(0x80808080u, 0x80808080u, n1) << 1) & 0x80808080u;
+            const uint32_t p45 = __byte_perm(lo1, hi1, 0x5140u);
+            const uint32_t p67 = __byte_perm(lo1, hi1, 0x7362u);
+            float w0 = __uint_as_float(p01 << 16)         * sc_half;
+            float w1 = __uint_as_float(p01 & 0xffff0000u) * sc_half;
+            float w2 = __uint_as_float(p23 << 16)         * sc_half;
+            float w3 = __uint_as_float(p23 & 0xffff0000u) * sc_half;
+            float w4 = __uint_as_float(p45 << 16)         * sc_half;
+            float w5 = __uint_as_float(p45 & 0xffff0000u) * sc_half;
+            float w6 = __uint_as_float(p67 << 16)         * sc_half;
+            float w7 = __uint_as_float(p67 & 0xffff0000u) * sc_half;
+#else
+            float w0 = d_e2m1_2x_reg(p)       * sc_half;
+            float w1 = d_e2m1_2x_reg(p >> 4)  * sc_half;
+            float w2 = d_e2m1_2x_reg(p >> 8)  * sc_half;
+            float w3 = d_e2m1_2x_reg(p >> 12) * sc_half;
+            float w4 = d_e2m1_2x_reg(p >> 16) * sc_half;
+            float w5 = d_e2m1_2x_reg(p >> 20) * sc_half;
+            float w6 = d_e2m1_2x_reg(p >> 24) * sc_half;
+            float w7 = d_e2m1_2x_reg(p >> 28) * sc_half;
+#endif
+            const int xoff = (blk << 2) + u;
+            // ONE body for every group: fixed trip of 8, no bound test. A slot past cnt repeats task row tok_offset,
+            // which is a real task row; its acc[m] is dropped by the store mask below. Unroll 2 for the same reason
+            // as the w1 twin: a full unroll needs more than this machine's 64 VGPR and spills.
+            #pragma unroll 2
+            for (int m = 0; m < 8; ++m) {
+                const int ti = (m < cnt) ? (grp.tok_offset + m) : grp.tok_offset;
+                uint4 xv = __ldg(reinterpret_cast<const uint4*>(inter_in + (int64_t)ti * inter_dim) + xoff);
+                float2 x0 = nc_bf162_to_f32x2_dev(xv.x);
+                float2 x1 = nc_bf162_to_f32x2_dev(xv.y);
+                float2 x2 = nc_bf162_to_f32x2_dev(xv.z);
+                float2 x3 = nc_bf162_to_f32x2_dev(xv.w);
+                acc[m] = fmaf(w0, x0.x, fmaf(w1, x0.y, fmaf(w2, x1.x, fmaf(w3, x1.y,
+                         fmaf(w4, x2.x, fmaf(w5, x2.y, fmaf(w6, x3.x, fmaf(w7, x3.y, acc[m]))))))));
+            }
+        }
+    }
+    #pragma unroll
+    for (int m = 0; m < 8; ++m) {
+        if (m >= cnt) break;
+        float s = warp_reduce_sum(acc[m]);
+        if (lane == 0) {
+            const float v = s * group_weights[grp.tok_offset + m];
+            if (partials) partials[(int64_t)(grp.tok_offset + m) * latent_dim + row] = v;
+            else atomicAdd(&latent_accum[(int64_t)group_tok_ids[grp.tok_offset + m] * latent_dim + row], v);
+        }
+    }
+}
+
+// Step 1 of the wider-MXFP4 plan: fixed-trip token loop with a store mask, in both non-TC grouped kernels.
+// Off by default, so the released path stays byte-identical. nc_engine.cu resolves STRATA_NC_MXFP4_FIXED_TRIP
+// once per forward and passes the result in, so a same-boot pair can flip it between requests (plan 5.2.1);
+// this default resolves for the direct callers only and is never read per launch.
+bool nc_mxfp4_fixed_trip_from_env() {
+    const char* e = std::getenv("STRATA_NC_MXFP4_FIXED_TRIP");
+    return e != nullptr && e[0] == '1' && e[1] == '\0';
 }
 
 void nc_mxfp4_w1_act_grouped(
@@ -4188,9 +4845,16 @@ void nc_mxfp4_w1_act_grouped(
     const GpuExpertGroup* d_groups, int n_groups,
     const int32_t* d_group_tok_ids,
     __nv_bfloat16* inter_out,
-    int latent_dim, int inter_dim, float clamp_scale, cudaStream_t stream) {
+    int latent_dim, int inter_dim, float clamp_scale, cudaStream_t stream,
+    bool fixed_trip) {
     if (n_groups <= 0 || inter_dim <= 0) return;
     dim3 g1((inter_dim + 15) / 16, n_groups);
+    if (fixed_trip) {
+        k_mxfp4_w1_act_grouped_fixed<<<g1, 128, 0, stream>>>(
+            latent_in, d_groups, d_group_tok_ids, inter_out,
+            inter_dim, latent_dim, clamp_scale, 1.0f / clamp_scale);
+        return;
+    }
     k_mxfp4_w1_act_grouped<<<g1, 128, 0, stream>>>(
         latent_in, d_groups, d_group_tok_ids, inter_out,
         inter_dim, latent_dim, clamp_scale, 1.0f / clamp_scale);
@@ -4681,7 +5345,7 @@ void nc_mxfp4_experts_gpu_grouped(
     const int32_t* d_group_tok_ids, const float* d_group_weights,
     __nv_bfloat16* inter_scratch, float* latent_accum,
     int latent_dim, int inter_dim, float clamp_scale, cudaStream_t stream,
-    bool use_tc) {
+    bool use_tc, float* partials, bool fixed_trip) {
     if (n_groups <= 0) return;
 #if defined(STRATA_USE_HIP)
     use_tc = false;  // the WMMA grouped kernels are compiled out (empty) on HIP
@@ -4699,14 +5363,53 @@ void nc_mxfp4_experts_gpu_grouped(
         return;
     }
     dim3 g1((inter_dim + 15) / 16, n_groups);
-    k_mxfp4_w1_act_grouped<<<g1, 128, 0, stream>>>(
-        latent_in, d_groups, d_group_tok_ids, inter_scratch,
-        inter_dim, latent_dim, clamp_scale, 1.0f / clamp_scale);
+    if (fixed_trip) {
+        k_mxfp4_w1_act_grouped_fixed<<<g1, 128, 0, stream>>>(
+            latent_in, d_groups, d_group_tok_ids, inter_scratch,
+            inter_dim, latent_dim, clamp_scale, 1.0f / clamp_scale);
+    } else {
+        k_mxfp4_w1_act_grouped<<<g1, 128, 0, stream>>>(
+            latent_in, d_groups, d_group_tok_ids, inter_scratch,
+            inter_dim, latent_dim, clamp_scale, 1.0f / clamp_scale);
+    }
 
     dim3 g2((latent_dim + 3) / 4, n_groups);
-    k_mxfp4_w2_accum_grouped<<<g2, 128, 0, stream>>>(
-        inter_scratch, d_groups, d_group_tok_ids, d_group_weights, latent_accum,
-        latent_dim, inter_dim);
+    if (fixed_trip) {
+        k_mxfp4_w2_accum_grouped_fixed<<<g2, 128, 0, stream>>>(
+            inter_scratch, d_groups, d_group_tok_ids, d_group_weights, latent_accum, partials,
+            latent_dim, inter_dim);
+    } else {
+        k_mxfp4_w2_accum_grouped<<<g2, 128, 0, stream>>>(
+            inter_scratch, d_groups, d_group_tok_ids, d_group_weights, latent_accum, partials,
+            latent_dim, inter_dim);
+    }
+}
+
+// Ascending, collision-free counterpart of the K atomicAdds into latent_accum: one thread per (token, latent row),
+// summing the token's K task rows in ascending k. -1 marks a pair no GPU task row served (it ran on the CPU pool or
+// a peer card), and those rows are simply skipped, so the routed order is GPU ascending k, then peer, then CPU.
+__global__ void k_moe_gather_partials(const float* __restrict__ partials,
+                                      const int32_t* __restrict__ task_of_pair,
+                                      int T, int K, int L, float* __restrict__ out) {
+    const int64_t idx = (int64_t)blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= (int64_t)T * L) return;
+    const int t = (int)(idx / L);
+    const int r = (int)(idx % L);
+    float acc = 0.0f;
+    for (int k = 0; k < K; ++k) {
+        const int32_t task = __ldg(task_of_pair + (int64_t)t * K + k);
+        if (task >= 0) acc += __ldg(partials + (int64_t)task * L + r);
+    }
+    out[idx] = acc;
+}
+
+void nc_moe_gather_partials(const float* d_partials, const int32_t* d_task_of_pair,
+                            int T, int K, int L, float* d_out, cudaStream_t stream) {
+    if (T <= 0 || K <= 0 || L <= 0) return;
+    const int64_t n = (int64_t)T * L;
+    const int threads = 256;
+    const int64_t blocks = (n + threads - 1) / threads;
+    k_moe_gather_partials<<<(unsigned)blocks, threads, 0, stream>>>(d_partials, d_task_of_pair, T, K, L, d_out);
 }
 
 // ============================================================================

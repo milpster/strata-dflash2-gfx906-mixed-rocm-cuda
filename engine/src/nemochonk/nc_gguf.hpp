@@ -4,6 +4,7 @@
 
 
 #include <algorithm>
+#include <cerrno>
 #include <climits>
 #include <cmath>
 #include <cstdint>
@@ -512,8 +513,13 @@ public:
         for (int fd : fds_) {
             if (fd >= 0) ::close(fd);
         }
+        for (int fd : odirect_fds_) {
+            if (fd >= 0) ::close(fd);
+        }
 #endif
         fds_.clear();
+        odirect_fds_.clear();
+        odirect_errno_ = 0;
         shard_paths_.clear();
         shard_sizes_.clear();
         meta_.clear();
@@ -608,6 +614,8 @@ public:
         shard_paths_ = std::move(shards);
         shard_sizes_.assign(shard_paths_.size(), 0);
         fds_.assign(shard_paths_.size(), -1);
+        odirect_fds_.assign(shard_paths_.size(), -1);
+        odirect_errno_ = 0;
         for (size_t si = 0; si < shard_paths_.size(); ++si) {
             if (!parse_shard((int)si, shard_paths_[si], err)) {
                 close();
@@ -621,6 +629,14 @@ public:
                 return false;
             }
             fds_[si] = fd;
+            // O_DIRECT is optional: the read pipeline uses it when the filesystem allows it and falls back to
+            // the buffered fd above when it does not, so a failure here is never a load error.
+            int od = ::open(shard_paths_[si].c_str(), O_RDONLY | O_DIRECT | O_CLOEXEC);
+            if (od >= 0) {
+                odirect_fds_[si] = od;
+            } else if (odirect_errno_ == 0) {
+                odirect_errno_ = errno;
+            }
 #endif
         }
         return true;
@@ -637,6 +653,25 @@ public:
     }
     const std::unordered_map<std::string, GgufTensorInfo>& tensors() const { return tensors_; }
     const std::vector<std::string>& shard_paths() const { return shard_paths_; }
+    // Borrowed by the read pipeline: the fd stays owned (and closed) here. -1 means the platform or the
+    // filesystem refused O_DIRECT and the caller must pread fds_ instead.
+    int odirect_fd(int shard) const {
+        if (shard < 0 || shard >= (int)odirect_fds_.size()) return -1;
+        return odirect_fds_[(size_t)shard];
+    }
+    int odirect_errno() const { return odirect_errno_; }
+    int buffered_fd(int shard) const {
+        if (shard < 0 || shard >= (int)fds_.size()) return -1;
+        return fds_[(size_t)shard];
+    }
+    bool odirect_any() const {
+        for (int fd : odirect_fds_) if (fd >= 0) return true;
+        return false;
+    }
+    uint64_t shard_size(int shard) const {
+        if (shard < 0 || shard >= (int)shard_sizes_.size()) return 0;
+        return shard_sizes_[(size_t)shard];
+    }
 
     // Thread-safe exact byte read from any tensor (or sub-slice at byte_off)
     bool read_slice(const std::string& name, uint64_t byte_off, void* dst, size_t nbytes, std::string& err) const {
@@ -711,6 +746,8 @@ private:
     std::vector<std::string> shard_paths_;
     std::vector<uint64_t> shard_sizes_;
     std::vector<int> fds_;
+    std::vector<int> odirect_fds_;
+    int odirect_errno_ = 0;
     std::unordered_map<std::string, GgufMetaVal> meta_;
     std::unordered_map<std::string, GgufTensorInfo> tensors_;
 

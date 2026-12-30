@@ -60,6 +60,10 @@ inline bool launch(DType dtype, const void* W, const void* A, void* C, int M, in
 #include <hip/hip_runtime.h>
 #include <rocblas/rocblas.h>
 
+// The STRATA_NC_ATOMICS_PIN switch and its shim live beside the cuBLAS shim, because the engine's own handle is pinned
+// through the same call. Including it here makes that dependency explicit instead of relying on the caller's order.
+#include "strata/hip_compat/cublas_v2.h"
+
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
@@ -226,6 +230,7 @@ struct Pick {
     bool tuned = false;
     int solution = 0;
     int refusals = 0;
+    bool verified = false;   // a tuned index that passed the launch-free check
 };
 
 struct State {
@@ -280,10 +285,32 @@ inline void warm_up(rocblas_handle handle, hipStream_t stream) {
     (void) hipFree(tiny);
 }
 
-/// One table and one rocBLAS handle per device: the engine runs several cards in a step, and a handle belongs to the device
-/// it was made on. The array is deliberately heap-allocated and never freed: a static's destructor would run after the HIP
-/// runtime has torn down, which a rocBLAS handle and these containers must not do. That leak is the whole of it, once.
 inline constexpr int kMaxDevices = 32;
+
+/// A handle for the launch-free solution check, independent of the table. Created and warmed on first use and never freed: a
+/// static's destructor would run after the HIP runtime has torn down. Its own handle exists because the table's is only made
+/// when STRATA_NC_ROCBLAS_TUNING is set, and the check must work without a table.
+inline rocblas_handle probe_handle(int device, hipStream_t stream) {
+    struct Probe {
+        rocblas_handle handle = nullptr;
+        bool tried = false;
+    };
+    static Probe* probes = new Probe[kMaxDevices];
+    Probe& probe = probes[device];
+    if (!probe.tried) {
+        probe.tried = true;
+        // No atomics pin here: the only call this handle makes launches nothing (flags 0x8), so it cannot accumulate.
+        if (rocblas_create_handle(&probe.handle) == rocblas_status_success) {
+            warm_up(probe.handle, stream);
+        } else {
+            probe.handle = nullptr;
+        }
+    }
+    return probe.handle;
+}
+
+/// One table and one rocBLAS handle per device: the engine runs several cards in a step, and a handle belongs to the device
+/// it was made on. The array is deliberately heap-allocated and never freed, for the same reason as the probe's.
 inline State* device_states() {
     static State* states = new State[kMaxDevices];
     return states;
@@ -310,6 +337,10 @@ inline State& state(int device, hipStream_t stream) {
         shared.handle = nullptr;
         return shared;
     }
+    // STRATA_NC_ATOMICS_PIN: this handle is the second one the engine owns and it calls rocblas_gemm_ex directly, so
+    // the pin has to be repeated here or the table arm re-introduces rocBLAS's default atomics. Tuned rows name a
+    // solution and are unaffected; an untuned row falls through to the caller's cublasGemmEx, pinned there.
+    if (nc_atomics_pin_enabled()) rocblas_set_atomics_mode(shared.handle, rocblas_atomics_not_allowed);
     char version[128] = {0};
     if (rocblas_get_version_string(version, sizeof version) != rocblas_status_success) {
         std::fprintf(stderr, "[nc] device %d: rocBLAS version query failed; STRATA_NC_ROCBLAS_TUNING is not used\n",
@@ -351,6 +382,10 @@ inline State& state(int device, hipStream_t stream) {
 
 namespace strata::nemochonk::nc_tuning {
 
+// Defined below: the launch-free "can rocBLAS solve this exact problem with this index" question (flags 0x8).
+inline bool solution_solves(DType dtype, const void* W, const void* A, void* C, int M, int N, int K, int lda, int ldb,
+                            int ldc, int solution, void* stream);
+
 inline bool launch(DType dtype, const void* W, const void* A, void* C, int M, int N, int K, int lda, int ldb, int ldc,
                    void* stream) {
     if (M <= 0 || N <= 0 || K <= 0 || lda <= 0 || ldb <= 0 || ldc <= 0) return false;
@@ -389,6 +424,19 @@ inline bool launch(DType dtype, const void* W, const void* A, void* C, int M, in
         it = s.cache.emplace(key, pick).first;
     }
     if (!it->second.tuned) return false;
+    // A tuned index is asked, once per shape, whether it can solve this exact problem, with no kernel launched. Renaming a
+    // number the offline decode produced into a table is not enough: the public index space is not source-verified here,
+    // and a neighbouring HHS index can be a different tile, which silently halves the rate instead of failing.
+    if (!it->second.verified) {
+        if (!solution_solves(dtype, W, A, C, M, N, K, lda, ldb, ldc, it->second.solution, stream)) {
+            std::fprintf(stderr, "[nc] rocBLAS solution %d does not solve M=%d N=%d K=%d lda=%d ldb=%d ldc=%d; the "
+                                 "default kernel runs for this shape\n",
+                         it->second.solution, M, N, K, lda, ldb, ldc);
+            it->second.tuned = false;
+            return false;
+        }
+        it->second.verified = true;
+    }
 
     const float one = 1.0f, zero = 0.0f;
     const rocblas_datatype ab_type = detail::operand_type_of(dtype);
@@ -417,6 +465,40 @@ inline bool launch(DType dtype, const void* W, const void* A, void* C, int M, in
     return false;
 }
 
+/// Whether rocBLAS can solve exactly this problem with this solution index, with no kernel launched and no table involved.
+/// rocblas_gemm_flags_check_solution_index (0x8, rocblas-types.h:303) makes runContractionProblem skip the launch and return
+/// success only when the named solution's canSolve() holds. The answer is cached per (dtype, shape) and index, because the
+/// engine asks the same question on every chunk. This is the verification the pinned-index route needs and the reason no
+/// index is written into a table from the offline .dat decode alone: the public index space is not source-verified on this
+/// box, so a pin is only ever trusted after this call agrees.
+inline bool solution_solves(DType dtype, const void* W, const void* A, void* C, int M, int N, int K, int lda, int ldb,
+                            int ldc, int solution, void* stream) {
+    if (M <= 0 || N <= 0 || K <= 0 || lda <= 0 || ldb <= 0 || ldc <= 0 || solution <= 0) return false;
+    const hipStream_t hip_stream = static_cast<hipStream_t>(stream);
+    hipStreamCaptureStatus capture = hipStreamCaptureStatusNone;
+    if (hipStreamIsCapturing(hip_stream, &capture) == hipSuccess && capture != hipStreamCaptureStatusNone) return false;
+    int device = 0;
+    if (hipGetDevice(&device) != hipSuccess || device < 0 || device >= detail::kMaxDevices) return false;
+    static std::map<std::tuple<int, int, int, int, int, int, int, int, int>, bool>* answers =
+        new std::map<std::tuple<int, int, int, int, int, int, int, int, int>, bool>();
+    const auto key = std::make_tuple((int) dtype, M, N, K, lda, ldb, ldc, solution, device);
+    if (const auto it = answers->find(key); it != answers->end()) return it->second;
+    const rocblas_handle handle = detail::probe_handle(device, hip_stream);
+    bool verdict = false;
+    if (handle != nullptr) {
+        (void) rocblas_set_stream(handle, hip_stream);
+        const float one = 1.0f, zero = 0.0f;
+        const rocblas_datatype ab_type = detail::operand_type_of(dtype);
+        const rocblas_datatype c_type = detail::output_type_of(dtype);
+        verdict = rocblas_gemm_ex(handle, rocblas_operation_transpose, rocblas_operation_none, N, M, K, &one, W, ab_type,
+                                  lda, A, ab_type, ldb, &zero, C, c_type, ldc, C, c_type, ldc,
+                                  rocblas_datatype_f32_r, rocblas_gemm_algo_solution_index, solution,
+                                  rocblas_gemm_flags_check_solution_index) == rocblas_status_success;
+    }
+    answers->emplace(key, verdict);
+    return verdict;
+}
+
 }  // namespace strata::nemochonk::nc_tuning
 
 #else
@@ -424,6 +506,10 @@ inline bool launch(DType dtype, const void* W, const void* A, void* C, int M, in
 namespace strata::nemochonk::nc_tuning {
 
 inline bool launch(DType, const void*, const void*, void*, int, int, int, int, int, int, void*) { return false; }
+
+inline bool solution_solves(DType, const void*, const void*, void*, int, int, int, int, int, int, int, void*) {
+    return false;
+}
 
 }  // namespace strata::nemochonk::nc_tuning
 

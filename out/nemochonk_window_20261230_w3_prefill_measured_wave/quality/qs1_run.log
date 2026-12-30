@@ -1,0 +1,4 @@
+selftest_exit=0 (0 = identical arms gave dPPL 0, KL 0, top-1 100 percent)
+dump arm=base window=0 bin=out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk
+w00 base: exit 0 in 104.2 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha c261a097be9597ba, evidence no arm switch declared, log out/qgate_w3/logs/base_w00.log
+dump arm=base window=1 bin=out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk
