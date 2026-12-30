@@ -137,15 +137,16 @@ touched. Every number below is measured in this window on build 7.
   sum; at 16k the gap is 11611.841 ms, 21.29 percent above. Both cards' stream rows show the same class of cold
   read (streamed 5460 / cold 5353). The per-layer table in section 7 shows card 1's 14 blocks each costing
   1954-2803 ms against card 0's 731-2869 ms, i.e. card 1's blocks are uniformly more expensive rather than one
-  outlier dominating: card 1's per-block spread is 1.43x, card 0's is 3.93x.
+  outlier dominating: card 1's per-block highest-to-lowest ratio is 1.43x, card 0's is 3.93x (block 4 2869.0 ms
+  against block 14 730.8 ms).
 
   MEMORY AND READ PATH BESIDE THE NUMBERS (evidence rule: no speed number without its memory)
     b1_timer_l2 scope: VmHWM 21,081,096 kB, VmRSS 20,638,408 kB, VmSwap 0 kB, memory.max 22G,
       memory.swap.max 0, swap current 0, swap peak 0, oom_kill 0
     b1b_timer_l3 scope: VmHWM 21,093,480 kB, VmRSS 20,646,536 kB, VmSwap 0 kB, oom_kill 0
-    per-leg MemAvailable before/after (MiB): 8k_warm 12322/-, 8k_L2 -, 16k_L2 10955/11003, L3_warm 13573/-,
-      L3 11703/11994
-    read path on the same two legs, from the [nc-stream] PREFILL row: streamed_experts 5460 / 10326 / 5436,
+    per-leg MemAvailable before/after, from each leg's own result file (MiB): 8k_warm 12259/11049, 8k_L2
+      11070/11040, 16k_L2 10955/11003, L3_warm 13665/11862, L3 11703/11994
+    read path on the same three legs, from the [nc-stream] PREFILL row (8k L2 / 16k L2 / 8k L3): streamed_experts 5460 / 10326 / 5436,
       cold_experts 5353 / 10214 / 5330, cold_read_ms 19865.489 / 37112.097 / 19689.093, cpu_join_ms 20419.400 /
       46781.795 / 20370.692, gpu_sync_ms 24823.629 / 48936.924 / 24692.452, promo_ms 182.675 / 217.903 / 184.735.
       cold_read_ms and cpu_join_ms overlap inside stage_ms and are reported from the instrument, never added.
@@ -194,9 +195,9 @@ touched. Every number below is measured in this window on build 7.
     card 1 20:4643.147 22:3838.087 23:4706.665 24:4418.282 25:4539.936 27:4842.690 28:4961.652 29:4237.830
            30:4815.844 32:4780.431 33:4893.332 34:5144.468 36:5029.128 37:5303.647  (per-block 3838.1-5303.6)
     At 16k each block costs more than its 8k figure (3 chunks vs 2): card 1 uniformly 1.85-1.98x (mean 1.90), card
-    0 unevenly 1.84-3.66x (mean 2.26; block 12 worst at 2.51x, block 10 at 1.84x). Card 0's total stage sum grows
-    2.18x for 1.5x the chunks, card 1's 1.89x, so the per-block SHARE of the wall stays near the 8k number on card
-    1 and rises 2.9 pp on card 0. Stage work is proportional to rows, not to the number of chunks in the loop.
+    0 unevenly 1.84-3.66x (mean 2.26; block 14 highest at 3.66x, block 19 lowest at 1.84x). Card 0's total stage sum
+    grows 2.18x for 1.5x the chunks, card 1's 1.89x, so the per-block SHARE of the wall stays near the 8k number on
+    card 1 and rises 2.85 pp on card 0. Stage work is proportional to rows, not to the number of chunks in the loop.
 
   8k L3, chunk_wall_ms 70,352.580, card 0 total 25,151.588 (35.75 %), card 1 total 34,409.778 (48.91 %)
     card 0  3:2415.076  4:2667.625  5:2543.541  7:2236.215  8:2743.885  9:1935.834 10:868.102 12:892.551
@@ -218,10 +219,18 @@ touched. Every number below is measured in this window on build 7.
   cards            card2 10 MiB, card3 10 MiB, GPU use 0/0 percent, card2 kernel lines 106 at every snapshot
                    (the same baseline as at open; 0 GPU resets, 0 queue resets, 0 device lost)
   no swap          engine VmSwap 0 kB on every boot, cgroup swap current 0, swap peak 0, oom_kill 0
+  lock             released 2026-12-30T13:41:21+01:00, owner=none verified in the live lock file; the re-claim
+                   was held 13:29:00-13:41:21 (12 min 21 s), after the interim claim 13:11:31-13:29:00
+  prod after close 8009 was answered by this window at 13:40:17 (health ok, real completion) and again at 13:41
+                   by the postflight probe. The 8009 downtime an observer may see after 13:44 belongs to the Qwen4
+                   lane's own bench cycle, which restarts its own engine on its own schedule; this window neither
+                   started nor stopped it. Record: PROD_8009_AFTER_WINDOW.txt
   no commit, no push, no tracked source edit, no engine edit by this lane. Evidence files this lane wrote:
-    W4_PREFLIGHT_OPEN_BUILD7.txt, W4_Q2_WINDOW_REPORT_2.txt (this file), extract_q2_stage_share.py,
-    extract_q2_per_layer.py, preflight_build7.txt, lock_at_open2.txt, and the per-boot/per-leg records written
-    by the harness itself. The build 6 boot-2 records are preserved in build6_records_boot2/.
+    W4_PREFLIGHT_OPEN_BUILD7.txt, W4_Q2_WINDOW_REPORT_2.txt (this file), W4_Q2_REPORT_CORRECTIONS.txt,
+    PROD_8009_AFTER_WINDOW.txt, extract_q2_stage_share.py, extract_q2_per_layer.py,
+    verify_q2_report_numbers.py, q2_stage_share_all.txt, q2_per_layer_all.txt, preflight_build7.txt,
+    lock_at_open2.txt, lock_at_close.txt, and the per-boot/per-leg records written by the harness itself.
+    The build 6 boot-2 records are preserved in build6_records_boot2/.
 
 ================================================================================================
 9. WHAT THIS WINDOW ESTABLISHED, AND WHAT IT DOES NOT
