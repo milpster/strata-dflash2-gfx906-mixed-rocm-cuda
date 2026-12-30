@@ -1,0 +1,24 @@
+boot=b0w4_ref at=2026-12-30T12:59:01+01:00
+engine_pid=488286
+cgroup=/user.slice/user-1000.slice/user@1000.service/app.slice/run-p488286-i67593197.scope
+memory.max=23622320128
+memory.min=23622320128
+memory.swap.max=0
+memory.peak=23622344704
+memory.swap.current=0
+memory.swap.peak=0
+memory.events:
+low 0
+high 0
+max 286464
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+memory.swap.events:
+high 0
+max 0
+fail 0
+VmHWM:	21176480 kB
+VmRSS:	20646456 kB
+VmSwap:	       0 kB

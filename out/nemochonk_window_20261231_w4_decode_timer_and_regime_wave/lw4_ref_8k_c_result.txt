@@ -1,0 +1,10 @@
+leg=lw4_ref_8k_c req=/mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261231_w4_decode_timer_and_regime_wave/leg_lw4_ref_8k_c.json engine_pid=488286 boot=b0w4_ref
+client_start=2026-12-30T12:57:28+01:00 rchar0=108717654567 read_bytes0=122769604608 log_off0=5442
+http=200 ttfb_s=71.756086 wall_s=78.670978
+curl_exit=0
+wall_precise_s=78.692
+rchar1=130004993319 read_bytes1=146618920960
+rchar_delta_b=21287338752 read_bytes_delta_b=23849316352 wchar_delta_b=1366
+memavail_before_mib=11893 memavail_after_mib=12593
+log_off1=6808
+client_done=2026-12-30T12:58:46+01:00

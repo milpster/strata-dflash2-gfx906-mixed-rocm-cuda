@@ -1,0 +1,25 @@
+leg=lw4_ref_16k_a boot=b0w4_ref mode=pre at=2026-12-30T12:53:35+01:00
+boot_status=boot_exit=0 boot_wall_s=55 end=2026-12-30T12:52:05+01:00 
+preboot_bin_sha=1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4 preboot_host_total=20 preboot_ctx=262144
+preboot_extra_args=--host-experts-gb 22 --chunk 8192
+expect_host_total=20 expect_ctx=262144 expect_reserve=1.0
+gate=chunk_present expect=8192
+preboot_stream_stats_decode=unset expect=unset
+preboot_mxfp4_fixed_trip=unset expect=unset (the exporting boot is the treatment)
+preboot_dsa_probe=unset
+leg_gate_result=PASS
+leg=lw4_ref_16k_a boot=b0w4_ref mode=post at=2026-12-30T12:56:02+01:00
+boot_status=boot_exit=0 boot_wall_s=55 end=2026-12-30T12:52:05+01:00 
+preboot_bin_sha=1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4 preboot_host_total=20 preboot_ctx=262144
+preboot_extra_args=--host-experts-gb 22 --chunk 8192
+expect_host_total=20 expect_ctx=262144 expect_reserve=1.0
+gate=chunk_present expect=8192
+preboot_stream_stats_decode=unset expect=unset
+preboot_mxfp4_fixed_trip=unset expect=unset (the exporting boot is the treatment)
+preboot_dsa_probe=unset
+summary_ptok_pp_tg=16422 117.084 5.47533
+cached_tokens=0 PASS
+stream_prefill_rows=1 stream_tail_rows=1
+stream_rows=PASS (one PREFILL, one 2-token TAIL)
+engine_vmswap_kb=0 engine_vmhwm_kb=21176480
+leg_gate_result=PASS

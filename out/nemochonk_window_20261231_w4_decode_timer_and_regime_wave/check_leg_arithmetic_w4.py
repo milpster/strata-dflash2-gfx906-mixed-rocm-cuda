@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
-import re, sys
+import os, re, sys
 
 FIELD = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)=(-?[0-9.]+)')
 
 def kv(text):
     return dict(FIELD.findall(text))
 
+PREFIX = ('verbatim=', 'trunk=', 'moe=', 'stage_verbatim=')
+
+def raw(line):
+    for p in PREFIX:
+        if line.startswith(p):
+            return line[len(p):]
+    return line
+
 def main():
     path, level = sys.argv[1], sys.argv[2]
     pending, calls = [], []
     for line in open(path, errors='replace'):
-        line = line.rstrip('\n')
-        if line.startswith('trunk=') or line.startswith('moe='):
-            pending.append(line.split('=', 1)[1])
+        line = raw(line.rstrip('\n'))
+        if line.startswith('[nc-trunk]') or line.startswith('[nc-moe]'):
+            pending.append(line)
             continue
-        if line.startswith('verbatim=[nc-stream]'):
+        if line.startswith('[nc-stream]'):
             cur = {'tokens': kv(line).get('chunk_tokens', '?'),
                    'wall': float(kv(line).get('chunk_wall_ms', 0.0)),
                    'trunk': {}, 'moe': {}, 'trunk_rows': {}, 'moe_rows': {}, 'bad': []}
@@ -47,7 +55,7 @@ def main():
                     cur['moe'][card] = cur['moe'].get(card, 0.0) + float(d['stage_ms'])
             pending = []
     out, rc = [], 0
-    out.append('arithmetic_level=%s calls_with_stage_rows=%d' % (level, len(calls)))
+    out.append('arithmetic_level=%s input=%s order=engine_log calls_with_stage_rows=%d' % (level, os.path.basename(path), len(calls)))
     if not calls:
         out.append('gate=REJECT no [nc-stream] row follows any stage rows: the timer printed nothing this gate can scope')
         print('\n'.join(out))
@@ -92,7 +100,7 @@ def main():
                 out.append('gate=REJECT call %d card %s: trunk_sum + stage_sum = %.3f exceeds that call own chunk_wall_ms %.3f'
                            % (i, card, total, c['wall']))
                 rc = 1
-    out.append('arithmetic_note=each call is the bucket of stage rows followed by its own [nc-stream] row (print_stage_stats runs before print_stream_stats); trunk_sum is the SUM of trunk_ms over every [nc-trunk] row in the bucket, one row per chunk (8k prefill 2 chunks, 16k prefill 3), and every such row must carry trunk_ms; cards are never summed together')
+    out.append('arithmetic_note=input is the order-preserving engine slice log, where [nc-trunk] and [nc-moe] rows precede the [nc-stream] row of the chunk that produced them (print_stage_stats runs before print_stream_stats); each call is that bucket; trunk_sum is the SUM of trunk_ms over every [nc-trunk] row in the bucket, one row per chunk (8k prefill 2 chunks, 16k prefill 3), and every such row must carry trunk_ms; cards are never summed together')
     if rc == 0:
         out.append('arithmetic_gate=PASS')
     print('\n'.join(out))

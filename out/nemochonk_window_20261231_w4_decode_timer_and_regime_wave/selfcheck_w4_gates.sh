@@ -8,12 +8,12 @@ RC=0
 say() { printf '%s\n' "$*"; }
 
 say "--- shell syntax"
-for f in check_leg.sh check_boot.sh run_boot.sh run_boot_checked.sh run_leg.sh run_leg_arm.sh run_lock_w4.sh run_gate_monitor.sh run_stop.sh preboot_extra_w3.sh window_state_w3.sh w4_env.sh; do
+for f in check_leg.sh check_boot.sh run_boot.sh run_boot_checked.sh run_leg.sh run_leg_arm.sh run_lock_w4.sh run_gate_monitor.sh run_stop.sh preboot_extra_w3.sh window_state_w3.sh w4_env.sh boot_w4.sh run_boot_legs_w4.sh check_copy_fidelity_w4.sh run_cpu_checks_w4.sh dryrun_gates.sh; do
   bash -n "$EV/$f" && say "bash_n=OK $f" || { say "bash_n=FAIL $f"; RC=1; }
 done
 
 say "--- python syntax"
-for f in slice_leg_stats_w3.py slice_stream_stats.py build_measured_wave_requests_w4.py build_requests_w4.py build_legs_table_w4.py check_leg_decode_rows_w4.py check_leg_arithmetic_w4.py; do
+for f in slice_leg_stats_w3.py slice_stream_stats.py build_measured_wave_requests_w4.py build_requests_w4.py build_legs_table_w4.py check_leg_decode_rows_w4.py check_leg_arithmetic_w4.py dryrun_make_fixtures.py dryrun_make_level2_log.py dryrun_make_decode_log.py dryrun_make_coldwait_log.py; do
   python3 -m py_compile "$EV/$f" && say "py_compile=OK $f" || { say "py_compile=FAIL $f"; RC=1; }
 done
 

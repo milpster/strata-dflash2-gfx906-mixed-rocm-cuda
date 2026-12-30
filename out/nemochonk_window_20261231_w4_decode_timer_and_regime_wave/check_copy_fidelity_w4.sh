@@ -9,6 +9,10 @@ for f in check_boot.sh run_leg.sh run_leg_arm.sh run_stop.sh run_gate_monitor.sh
   n=$(diff "$W3/$f" "$W4/$f" | grep -c '^[<>]')
   if [ "$n" = "2" ]; then echo "repoint=OK $f (2 changed lines: the NC_EV default)"; else echo "repoint=CHECK $f ($n changed lines)"; RC=1; fi
 done
+for f in run_quality_slot.sh; do
+  n=$(diff "$W3/$f" "$W4/$f" | grep -c '^[<>]')
+  if [ "$n" = "6" ]; then echo "repoint=OK $f (6 changed lines: NC_EV, the build 6 binary and the qgate work dir)"; else echo "repoint=CHECK $f ($n changed lines)"; RC=1; fi
+done
 echo '--- files plan 6.1 calls reused unchanged: byte-identical expected'
 for f in run_boot_checked.sh run_gpu_sampler.py analyze_leg_w3.py analyze_gpu_w3.py preboot_kv_w3.py build_prompt_span.py compare_greedy.py slice_stream_stats.py nc_hhs_shape_pick_w3.py; do
   if cmp -s "$W3/$f" "$W4/$f"; then echo "identical=OK $f"; else echo "identical=FAIL $f"; RC=1; fi

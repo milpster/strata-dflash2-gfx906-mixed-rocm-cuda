@@ -1,0 +1,129 @@
+[nc-wy] kind=WY card=0 layer=0 rows=8192 wy_ms=37.893
+[nc-wy] kind=WY card=0 layer=1 rows=8192 wy_ms=38.065
+[nc-wy] kind=WY card=0 layer=2 rows=8192 wy_ms=46.969
+[nc-dsa] kind=DSA card=0 layer=3 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=31.560 mqa_ms=146.662
+[nc-wy] kind=WY card=0 layer=4 rows=8192 wy_ms=38.065
+[nc-wy] kind=WY card=0 layer=5 rows=8192 wy_ms=38.955
+[nc-wy] kind=WY card=0 layer=6 rows=8192 wy_ms=37.740
+[nc-dsa] kind=DSA card=0 layer=7 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.494 mqa_ms=146.294
+[nc-wy] kind=WY card=0 layer=8 rows=8192 wy_ms=37.916
+[nc-wy] kind=WY card=0 layer=9 rows=8192 wy_ms=37.843
+[nc-wy] kind=WY card=0 layer=10 rows=8192 wy_ms=37.619
+[nc-wy] kind=WY card=0 layer=11 rows=8192 wy_ms=38.855
+[nc-dsa] kind=DSA card=0 layer=12 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.110 mqa_ms=145.991
+[nc-wy] kind=WY card=0 layer=13 rows=8192 wy_ms=37.709
+[nc-wy] kind=WY card=0 layer=14 rows=8192 wy_ms=37.933
+[nc-wy] kind=WY card=0 layer=15 rows=8192 wy_ms=37.843
+[nc-wy] kind=WY card=0 layer=16 rows=8192 wy_ms=37.620
+[nc-dsa] kind=DSA card=0 layer=17 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.123 mqa_ms=146.490
+[nc-wy] kind=WY card=0 layer=18 rows=8192 wy_ms=38.184
+[nc-wy] kind=WY card=0 layer=19 rows=8192 wy_ms=37.842
+[nc-trunk] kind=TRUNK card=0 drain_ms=0.001 trunk_ms=4561.895 blocks=20 top5=0:463.879;7:298.303;17:298.248;12:297.479;3:297.336
+[nc-wy] kind=WY card=1 layer=20 rows=8192 wy_ms=37.474
+[nc-wy] kind=WY card=1 layer=21 rows=8192 wy_ms=37.086
+[nc-dsa] kind=DSA card=1 layer=22 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=31.535 mqa_ms=142.319
+[nc-wy] kind=WY card=1 layer=23 rows=8192 wy_ms=37.722
+[nc-wy] kind=WY card=1 layer=24 rows=8192 wy_ms=37.018
+[nc-wy] kind=WY card=1 layer=25 rows=8192 wy_ms=37.202
+[nc-wy] kind=WY card=1 layer=26 rows=8192 wy_ms=37.535
+[nc-dsa] kind=DSA card=1 layer=27 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.854 mqa_ms=142.146
+[nc-wy] kind=WY card=1 layer=28 rows=8192 wy_ms=38.233
+[nc-wy] kind=WY card=1 layer=29 rows=8192 wy_ms=37.684
+[nc-wy] kind=WY card=1 layer=30 rows=8192 wy_ms=38.298
+[nc-wy] kind=WY card=1 layer=31 rows=8192 wy_ms=37.332
+[nc-dsa] kind=DSA card=1 layer=32 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=31.928 mqa_ms=142.464
+[nc-wy] kind=WY card=1 layer=33 rows=8192 wy_ms=37.542
+[nc-wy] kind=WY card=1 layer=34 rows=8192 wy_ms=37.560
+[nc-wy] kind=WY card=1 layer=35 rows=8192 wy_ms=37.381
+[nc-dsa] kind=DSA card=1 layer=36 rows=8192 mi=8192 mk=2048 sparse=1 idx_ms=32.477 mqa_ms=142.606
+[nc-wy] kind=WY card=1 layer=37 rows=8192 wy_ms=37.453
+[nc-wy] kind=WY card=1 layer=38 rows=8192 wy_ms=37.605
+[nc-wy] kind=WY card=1 layer=39 rows=8192 wy_ms=37.606
+[nc-trunk] kind=TRUNK card=1 drain_ms=592.868 trunk_ms=4566.636 blocks=20 top5=36:316.258;27:315.918;32:315.272;22:314.440;39:259.533
+[nc-moe] kind=MOE card=0 layer=3 stage_ms=2619.868 kernel_ms=-1.000 host_gap_ms=-1.000 groups=5917 rows=46753 max_g=8 cold=0 peer=0 cpu_groups=4548
+[nc-moe] kind=MOE card=0 layer=4 stage_ms=2854.627 kernel_ms=-1.000 host_gap_ms=-1.000 groups=5670 rows=44783 max_g=8 cold=0 peer=0 cpu_groups=4787
+[nc-moe] kind=MOE card=0 layer=5 stage_ms=2456.191 kernel_ms=-1.000 host_gap_ms=-1.000 groups=5996 rows=47373 max_g=8 cold=0 peer=0 cpu_groups=4472
+[nc-moe] kind=MOE card=0 layer=7 stage_ms=1790.206 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6834 rows=54089 max_g=8 cold=0 peer=0 cpu_groups=3634
+[nc-moe] kind=MOE card=0 layer=8 stage_ms=2194.104 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6328 rows=49995 max_g=8 cold=0 peer=0 cpu_groups=4155
+[nc-moe] kind=MOE card=0 layer=9 stage_ms=1776.145 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7160 rows=56658 max_g=8 cold=0 peer=0 cpu_groups=3312
+[nc-moe] kind=MOE card=0 layer=10 stage_ms=1029.075 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8358 rows=66261 max_g=8 cold=0 peer=0 cpu_groups=2103
+[nc-moe] kind=MOE card=0 layer=12 stage_ms=906.194 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8627 rows=68436 max_g=8 cold=0 peer=0 cpu_groups=1825
+[nc-moe] kind=MOE card=0 layer=13 stage_ms=1289.515 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7911 rows=62705 max_g=8 cold=0 peer=0 cpu_groups=2557
+[nc-moe] kind=MOE card=0 layer=14 stage_ms=737.882 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9098 rows=72202 max_g=8 cold=0 peer=0 cpu_groups=1359
+[nc-moe] kind=MOE card=0 layer=15 stage_ms=1340.882 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9071 rows=71972 max_g=8 cold=184 peer=0 cpu_groups=683
+[nc-moe] kind=MOE card=0 layer=17 stage_ms=1477.163 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9035 rows=71728 max_g=8 cold=221 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=0 layer=18 stage_ms=1501.312 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8411 rows=66748 max_g=8 cold=242 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=0 layer=19 stage_ms=1559.441 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8657 rows=68707 max_g=8 cold=257 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=20 stage_ms=2264.054 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6951 rows=55107 max_g=8 cold=262 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=22 stage_ms=1940.742 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9445 rows=75066 max_g=8 cold=196 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=23 stage_ms=2285.658 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8090 rows=64223 max_g=8 cold=270 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=24 stage_ms=2185.192 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9085 rows=72189 max_g=8 cold=245 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=25 stage_ms=2220.891 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7277 rows=57646 max_g=8 cold=266 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=27 stage_ms=2321.701 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6869 rows=54436 max_g=8 cold=292 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=28 stage_ms=2393.993 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7854 rows=62328 max_g=8 cold=298 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=29 stage_ms=2154.735 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9338 rows=74212 max_g=8 cold=242 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=30 stage_ms=2400.443 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8491 rows=67389 max_g=8 cold=290 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=32 stage_ms=2359.156 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8494 rows=67428 max_g=8 cold=286 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=33 stage_ms=2403.579 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8292 rows=65839 max_g=8 cold=289 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=34 stage_ms=2439.470 kernel_ms=-1.000 host_gap_ms=-1.000 groups=8104 rows=64324 max_g=8 cold=303 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=36 stage_ms=2395.303 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7549 rows=59926 max_g=8 cold=291 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=37 stage_ms=2506.608 kernel_ms=-1.000 host_gap_ms=-1.000 groups=7362 rows=58409 max_g=8 cold=312 peer=0 cpu_groups=0
+[nc-dsa] kind=DSA card=0 layer=3 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.343 mqa_ms=1.742
+[nc-dsa] kind=DSA card=0 layer=7 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.368 mqa_ms=1.724
+[nc-dsa] kind=DSA card=0 layer=12 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.365 mqa_ms=1.724
+[nc-dsa] kind=DSA card=0 layer=17 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.371 mqa_ms=1.720
+[nc-trunk] kind=TRUNK card=0 drain_ms=0.002 trunk_ms=129.919 blocks=20 top5=8:8.285;9:8.281;5:8.265;14:8.252;4:8.148
+[nc-dsa] kind=DSA card=1 layer=22 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.347 mqa_ms=1.726
+[nc-dsa] kind=DSA card=1 layer=27 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.372 mqa_ms=1.725
+[nc-dsa] kind=DSA card=1 layer=32 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.360 mqa_ms=1.724
+[nc-dsa] kind=DSA card=1 layer=36 rows=37 mi=8229 mk=2048 sparse=1 idx_ms=0.359 mqa_ms=1.725
+[nc-trunk] kind=TRUNK card=1 drain_ms=0.001 trunk_ms=91.158 blocks=20 top5=27:6.784;32:6.767;36:6.755;22:6.752;38:5.513
+[nc-moe] kind=MOE card=0 layer=3 stage_ms=26.802 kernel_ms=-1.000 host_gap_ms=-1.000 groups=100 rows=220 max_g=7 cold=0 peer=0 cpu_groups=107
+[nc-moe] kind=MOE card=0 layer=4 stage_ms=23.469 kernel_ms=-1.000 host_gap_ms=-1.000 groups=112 rows=235 max_g=7 cold=0 peer=0 cpu_groups=95
+[nc-moe] kind=MOE card=0 layer=5 stage_ms=20.518 kernel_ms=-1.000 host_gap_ms=-1.000 groups=105 rows=235 max_g=8 cold=0 peer=0 cpu_groups=99
+[nc-moe] kind=MOE card=0 layer=7 stage_ms=12.457 kernel_ms=-1.000 host_gap_ms=-1.000 groups=96 rows=265 max_g=8 cold=0 peer=0 cpu_groups=78
+[nc-moe] kind=MOE card=0 layer=8 stage_ms=19.688 kernel_ms=-1.000 host_gap_ms=-1.000 groups=104 rows=223 max_g=8 cold=0 peer=0 cpu_groups=100
+[nc-moe] kind=MOE card=0 layer=9 stage_ms=16.773 kernel_ms=-1.000 host_gap_ms=-1.000 groups=98 rows=249 max_g=8 cold=0 peer=0 cpu_groups=82
+[nc-moe] kind=MOE card=0 layer=10 stage_ms=9.808 kernel_ms=-1.000 host_gap_ms=-1.000 groups=84 rows=281 max_g=8 cold=0 peer=0 cpu_groups=46
+[nc-moe] kind=MOE card=0 layer=12 stage_ms=5.443 kernel_ms=-1.000 host_gap_ms=-1.000 groups=77 rows=305 max_g=8 cold=0 peer=0 cpu_groups=37
+[nc-moe] kind=MOE card=0 layer=13 stage_ms=12.764 kernel_ms=-1.000 host_gap_ms=-1.000 groups=86 rows=247 max_g=8 cold=0 peer=0 cpu_groups=58
+[nc-moe] kind=MOE card=0 layer=14 stage_ms=8.459 kernel_ms=-1.000 host_gap_ms=-1.000 groups=82 rows=293 max_g=8 cold=0 peer=0 cpu_groups=41
+[nc-moe] kind=MOE card=0 layer=15 stage_ms=112.733 kernel_ms=-1.000 host_gap_ms=-1.000 groups=90 rows=320 max_g=8 cold=24 peer=0 cpu_groups=12
+[nc-moe] kind=MOE card=0 layer=17 stage_ms=101.464 kernel_ms=-1.000 host_gap_ms=-1.000 groups=88 rows=328 max_g=8 cold=30 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=0 layer=18 stage_ms=113.701 kernel_ms=-1.000 host_gap_ms=-1.000 groups=90 rows=311 max_g=8 cold=35 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=0 layer=19 stage_ms=175.365 kernel_ms=-1.000 host_gap_ms=-1.000 groups=78 rows=295 max_g=8 cold=42 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=20 stage_ms=356.347 kernel_ms=-1.000 host_gap_ms=-1.000 groups=79 rows=239 max_g=8 cold=55 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=22 stage_ms=160.470 kernel_ms=-1.000 host_gap_ms=-1.000 groups=74 rows=325 max_g=8 cold=23 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=23 stage_ms=293.414 kernel_ms=-1.000 host_gap_ms=-1.000 groups=76 rows=289 max_g=8 cold=45 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=24 stage_ms=220.740 kernel_ms=-1.000 host_gap_ms=-1.000 groups=75 rows=279 max_g=8 cold=35 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=25 stage_ms=259.933 kernel_ms=-1.000 host_gap_ms=-1.000 groups=91 rows=274 max_g=8 cold=45 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=27 stage_ms=365.183 kernel_ms=-1.000 host_gap_ms=-1.000 groups=77 rows=236 max_g=8 cold=56 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=28 stage_ms=278.311 kernel_ms=-1.000 host_gap_ms=-1.000 groups=86 rows=286 max_g=8 cold=46 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=29 stage_ms=246.210 kernel_ms=-1.000 host_gap_ms=-1.000 groups=64 rows=302 max_g=8 cold=33 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=30 stage_ms=304.313 kernel_ms=-1.000 host_gap_ms=-1.000 groups=64 rows=268 max_g=8 cold=48 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=32 stage_ms=329.563 kernel_ms=-1.000 host_gap_ms=-1.000 groups=72 rows=280 max_g=8 cold=47 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=33 stage_ms=267.482 kernel_ms=-1.000 host_gap_ms=-1.000 groups=76 rows=255 max_g=8 cold=46 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=34 stage_ms=289.671 kernel_ms=-1.000 host_gap_ms=-1.000 groups=73 rows=284 max_g=8 cold=43 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=36 stage_ms=291.386 kernel_ms=-1.000 host_gap_ms=-1.000 groups=76 rows=254 max_g=8 cold=53 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=37 stage_ms=351.315 kernel_ms=-1.000 host_gap_ms=-1.000 groups=77 rows=234 max_g=8 cold=62 peer=0 cpu_groups=0
+[nc-stream] chunk_tokens=8229 req_tokens=8229 chunk_wall_ms=70349.782 batches=570 streamed_experts=5658 cold_experts=5514 read_bytes=18910937088 rchar_delta=18910937338 active_read_ms=20757.662 wall_ms=70349.826 volume_MiB_per_token=2.1916 wall_equiv_MiBps=256.36 active_MiBps=868.83 read_share_pct=29.51 router_sync_ms=4568.578 cold_read_ms=20514.949 h2d_copy_ms=51.955 gpu_sync_ms=24319.479 cpu_join_ms=19782.793 promo_ms=249.425 promo_read_ms=242.713 read_pipe_on=0 ring_depth=0 ring_readers=0 ring_direct=0 ring_repack=0 read_wait_ms=0.000 reader_read_ms=0.000 reader_repack_ms=0.000 read_inflight_max=0 short_reads=0 pread_fallbacks=0
+[nc-dsa] kind=DSA card=0 layer=3 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.139 mqa_ms=0.122
+[nc-dsa] kind=DSA card=0 layer=7 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.132 mqa_ms=0.122
+[nc-dsa] kind=DSA card=0 layer=12 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.147 mqa_ms=0.124
+[nc-dsa] kind=DSA card=0 layer=17 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.135 mqa_ms=0.121
+[nc-trunk] kind=TRUNK card=0 drain_ms=0.002 trunk_ms=10.584 blocks=20 top5=7:0.796;3:0.731;0:0.722;1:0.700;15:0.700
+[nc-dsa] kind=DSA card=1 layer=22 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.114 mqa_ms=0.107
+[nc-dsa] kind=DSA card=1 layer=27 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.129 mqa_ms=0.107
+[nc-dsa] kind=DSA card=1 layer=32 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.122 mqa_ms=0.108
+[nc-dsa] kind=DSA card=1 layer=36 rows=2 mi=8231 mk=2048 sparse=1 idx_ms=0.127 mqa_ms=0.106
+[nc-trunk] kind=TRUNK card=1 drain_ms=0.000 trunk_ms=8.247 blocks=20 top5=20:0.668;22:0.643;36:0.642;27:0.642;32:0.632
+[nc-moe] kind=MOE card=0 layer=3 stage_ms=2.559 kernel_ms=-1.000 host_gap_ms=-1.000 groups=4 rows=7 max_g=0 cold=0 peer=0 cpu_groups=10
+[nc-moe] kind=MOE card=0 layer=4 stage_ms=2.845 kernel_ms=-1.000 host_gap_ms=-1.000 groups=6 rows=8 max_g=0 cold=0 peer=0 cpu_groups=11
+[nc-moe] kind=MOE card=0 layer=5 stage_ms=3.405 kernel_ms=-1.000 host_gap_ms=-1.000 groups=3 rows=3 max_g=0 cold=0 peer=0 cpu_groups=15
+[nc-moe] kind=MOE card=0 layer=7 stage_ms=2.800 kernel_ms=-1.000 host_gap_ms=-1.000 groups=3 rows=5 max_g=0 cold=0 peer=0 cpu_groups=12
+[nc-moe] kind=MOE card=1 layer=20 stage_ms=87.105 kernel_ms=-1.000 host_gap_ms=-1.000 groups=3 rows=6 max_g=0 cold=10 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=22 stage_ms=37.600 kernel_ms=-1.000 host_gap_ms=-1.000 groups=9 rows=15 max_g=0 cold=4 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=23 stage_ms=69.659 kernel_ms=-1.000 host_gap_ms=-1.000 groups=5 rows=8 max_g=0 cold=8 peer=0 cpu_groups=0
+[nc-moe] kind=MOE card=1 layer=24 stage_ms=80.689 kernel_ms=-1.000 host_gap_ms=-1.000 groups=5 rows=8 max_g=0 cold=9 peer=0 cpu_groups=0
+[nc-stream] chunk_tokens=2 req_tokens=8231 chunk_wall_ms=1299.823 batches=590 streamed_experts=5826 cold_experts=5665 read_bytes=19472449536 rchar_delta=19472450038 active_read_ms=21439.566 wall_ms=71684.223 volume_MiB_per_token=2.2562 wall_equiv_MiBps=259.06 active_MiBps=866.17 read_share_pct=29.91 router_sync_ms=5101.817 cold_read_ms=21168.645 h2d_copy_ms=53.757 gpu_sync_ms=24319.511 cpu_join_ms=19806.994 promo_ms=278.538 promo_read_ms=270.921 read_pipe_on=0 ring_depth=0 ring_readers=0 ring_direct=0 ring_repack=0 read_wait_ms=0.000 reader_read_ms=0.000 reader_repack_ms=0.000 read_inflight_max=0 short_reads=0 pread_fallbacks=0
+[nc-http] #1 SSE pp=8231 (114.8 tok/s) tg=16 (3.93 tok/s) hit=80.3% mtp=0.0% finish=length

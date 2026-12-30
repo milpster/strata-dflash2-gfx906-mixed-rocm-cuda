@@ -1,0 +1,13 @@
+tag=b0w4_ref at=2026-12-30T12:59:04+01:00
+memavailable_mib=32031
+swap_used_mib=7196
+card2_used_mib=10
+card2_busy=0
+card3_used_mib=10
+card3_busy=0
+card2_kernel_lines=106
+gpu_reset_begin=0
+queues_reset=0
+device_lost=0
+qwen4_health={"status": "ok", "max_context": 262144, "model": "qwen4-35b-a3b-gsq-rco-q4_k_s", "family": "qwen4", "images": false, "api_key": false, "image_generation": false, "loaded": true, "service": "strata"}
+port8010_listening=0

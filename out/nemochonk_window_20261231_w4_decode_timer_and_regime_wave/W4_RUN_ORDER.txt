@@ -1,8 +1,9 @@
 W4 RUN ORDER, window 20261231-nemochonk_w4_decode_timer_and_regime_wave
 Prepared 2026-12-30 by the CPU-only harness lane. Source: journal/nemochonk_w4_window_plan_draft_20261230.md
-rev 2 sections 2.1, 2.2, 2.3, 3.1, 3.2, 3.3, plus the two Oracle corrections applied in this harness
-(decode row classification ptok-2 / ptok; per-(call, card) arithmetic gate with trunk_sum over all [nc-trunk]
-rows in the bucket). Nothing here was run. No boot, no GPU, no lock, no port contact by this lane.
+REV 4 (the approved revision), sections 2.1, 2.2, 2.3, 3.1, 3.2, 3.3, plus the Oracle corrections applied in this
+harness (decode row classification ptok-2 / ptok; per-(call, card) arithmetic gate, fed from the order-preserving
+engine slice, with trunk_sum over all [nc-trunk] rows in the bucket). Nothing here was run. No boot, no GPU, no
+lock, no port contact by this lane.
 
 1. THE ONE BINARY
   build 6  out/window_binaries_20261231_wave4_build6/standalone_gfx906_build/strata-nemochonk
@@ -18,24 +19,60 @@ rows in the bucket). Nothing here was run. No boot, no GPU, no lock, no port con
   1  b0w4_ref      20     bash $EV/boot_w4.sh b0w4_ref 0 20.00
   2  b1_timer_l2   20     bash $EV/boot_w4.sh b1_timer_l2 0 20.00 STRATA_NC_STREAM_STATS=2
   3  b1b_timer_l3  20     bash $EV/boot_w4.sh b1b_timer_l3 0 20.00 STRATA_NC_STREAM_STATS=3
-  4  p120k_w4      22     bash $EV/boot_w4.sh p120k_w4 1 22.00 --host-total=22 --memmax=26 \
+  4  p120k_w4      22     bash $EV/boot_w4.sh p120k_w4 6 22.00 --host-total=22 --memmax=26 \
                           --extra-args='--host-experts-gb 22 --chunk 8192 --nc-read-ring 6' \
                           STRATA_NC_READ_THREADS=7 STRATA_NC_READ_DIRECT=1 STRATA_NC_READ_REPACK=1 \
                           STRATA_NC_READ_PIPELINE=1
   5  dec0_v6       20k    bash $EV/boot_w4.sh dec0_v6 0 20.00 --memmax=26 \
                           --extra-args='--host-experts-gb 22 --chunk 1024 --lookup 3 --lookup-max-t 5' \
                           STRATA_NC_STREAM_STATS=1 STRATA_NC_STREAM_STATS_DECODE=1
-  6  dec2_v2       20k    same as 5 with --lookup-max-t 1
-  7  dec4_v4       20k    same as 5 with --lookup-max-t 3
+  6  dec2_v2       20k    bash $EV/boot_w4.sh dec2_v2 0 20.00 --memmax=26 \
+                          --extra-args='--host-experts-gb 22 --chunk 1024 --lookup 3 --lookup-max-t 1' \
+                          STRATA_NC_STREAM_STATS=1 STRATA_NC_STREAM_STATS_DECODE=1
+  7  dec4_v4       20k    bash $EV/boot_w4.sh dec4_v4 0 20.00 --memmax=26 \
+                          --extra-args='--host-experts-gb 22 --chunk 1024 --lookup 3 --lookup-max-t 3' \
+                          STRATA_NC_STREAM_STATS=1 STRATA_NC_STREAM_STATS_DECODE=1
   8  wm_ctl        20     bash $EV/boot_w4.sh wm_ctl 0 20.00 STRATA_NC_STREAM_STATS=2
   9  wm_ft         20     bash $EV/boot_w4.sh wm_ft 0 20.00 STRATA_NC_STREAM_STATS=2 STRATA_NC_MXFP4_FIXED_TRIP=1
   10 wm_ctl2       20     bash $EV/boot_w4.sh wm_ctl2 0 20.00 STRATA_NC_STREAM_STATS=2
   11 reg_w4        R      bash $EV/boot_w4.sh reg_w4 0 20.00 --ctx=393216 --memmax=26
                           then tools/nemochonk_benchmark_regime.py, section 5 below. No reset between cycles.
+  The second argument of boot_w4.sh is the ring depth the boot must prove (NC_EXPECT_RING), not a switch: 0 means
+  "no ring expected", 6 on p120k_w4 means check_boot.sh must find "ring R=6" in the engine log (nc_engine.cu:7378;
+  W3 b2_probe_120k_check_boot.txt shows ring R=6 with NC_EXPECT_RING=6; check_leg.sh wants ring=6 on that boot).
+  Passing 1 there is a boot gate FAIL, not a shallower ring.
   class 20k is level 1 by design (plan 2.1, 2.3 #5): the decode timer reads the level-1 accumulator and a level-2
   leg would pay a per-pass stage drain and become incomparable to W3's 17.8374 / 8.86942 tok/s.
   STRATA_NC_DSA_PROBE is unset on every boot; boot 3 records it as unset because it is a block index, not a switch.
 
+2b. THE PER-BOOT SEQUENCE, IN ORDER, EVERY ONE OF THE ELEVEN BOOTS
+  Every boot is this seven-step sequence. Nothing calls steps 3, 5 and 7 automatically, so the window owner runs
+  them; leaving out step 3 costs the boot its launcher preflight and boot state and the next leg's pre-gate has
+  nothing to compare against, and leaving out step 6 leaves the engine running so boot_w4.sh refuses the next boot.
+    1  source $EV/w4_env.sh
+    2  bash $EV/boot_w4.sh <boot> <ring> <budget> [overrides]
+         writes <boot>_boot.log, <boot>_boot_console.txt, <boot>_preboot.txt; runs check_boot.sh into
+         <boot>_check_boot.txt and starts run_gate_monitor.sh
+    3  bash $EV/preboot_extra_w3.sh <boot>
+         writes <boot>_launcher_preflight.txt (copy of run/nemochonk-probe-8010.preflight.txt) and
+         <boot>_boot_state.txt (LD_LIBRARY_PATH, HSA override, game and borg state, Qwen4 health, port 8010
+         listeners, /dev/kfd holders, arm values). Plan 6.1 requires it and no script runs it for you.
+    4  bash $EV/run_boot_legs_w4.sh <boot> <leg> <maxtime> [<leg> <maxtime> ...]
+         each leg through run_leg_arm.sh: check_leg.sh pre, the request, slice_leg_stats_w3.py,
+         check_leg.sh post
+    5  bash $EV/run_scope_snapshot.sh <boot>
+         writes <boot>_scope.txt from the live cgroup ($PID/cgroup, memory.max, memory.peak, swap peak).
+         It needs the engine pid file, so it runs BEFORE the stop, not after it.
+    6  bash $EV/run_stop.sh <boot>
+         copies run/nemochonk-probe-8010.log into <boot>_engine.log, stops the engine through
+         journal/stop_dflash2_probe_window_20261227.sh, writes <boot>_stop_output.txt and frees port 8010
+    7  bash $EV/run_state_snapshot.sh <boot>
+         writes <boot>_state.txt AFTER the stop: MemAvailable, swap used, both cards' VRAM, card2 kernel lines
+         (the reset baseline for the next boot)
+  reg_w4 (boot 11) uses steps 1, 2 and 3, then the regime tool of section 5 in place of step 4, then steps 5, 6, 7.
+  W3_RUN_ORDER:207-208 names the same close-out; W3's own record ran run_stop.sh then run_scope_snapshot.sh and the
+  scope still read 24 lines, but W4 writes the scope before the stop so it never depends on the cgroup outliving
+  the process.
 3. THE LEGS PER BOOT, IN ORDER (15 measured, 8 warm-up)
   1  b0w4_ref     lw4_ref_8k_a (FIRST request, quoted)  lw4_ref_16k_a  lw4_ref_8k_b  lw4_ref_8k_c
                   lw4_ref_8k_a is the only first-request leg in the window, quoted because W3's b0_ref did the

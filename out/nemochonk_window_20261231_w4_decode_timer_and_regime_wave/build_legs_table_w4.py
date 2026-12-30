@@ -244,7 +244,7 @@ def decode_of(leg):
     p = os.path.join(EV, leg + '_stream_stats.txt')
     kind = None
     calls, emit, mib, promos, misses, miss_tokens, union_experts, union_passes = 0, 0, 0.0, 0, 0, 0, 0, 0
-    cold_wait = None
+    cold_wait, cold_sum, cold_n, cold_max = None, 0.0, 0, None
     have = False
     try:
         for line in open(p, errors='replace'):
@@ -268,12 +268,23 @@ def decode_of(leg):
             union_passes += int(float(kvp.get('union_passes', 0)))
             if cold_wait is None:
                 cold_wait = kvp.get('cold_wait_ms', '')
+            try:
+                cw = float(kvp.get('cold_wait_ms', 0.0))
+                cold_sum += cw
+                cold_n += 1
+                if cold_max is None or cw > cold_max:
+                    cold_max = cw
+            except Exception:
+                pass
     except Exception:
         return d
     if not have:
         return d
     d['rows'] = str(calls)
-    d['cold_wait_ms'] = cold_wait or ''
+    if cold_n:
+        d['cold_wait_ms'] = 'first=%s mean=%.3f max=%s' % (cold_wait or 'n/a', cold_sum / cold_n, ('%.3f' % cold_max) if cold_max is not None else 'n/a')
+    else:
+        d['cold_wait_ms'] = cold_wait or ''
     if union_passes:
         upp = float(union_experts) / union_passes
         d['union_per_pass'] = '%.4f' % upp
@@ -286,29 +297,61 @@ def decode_of(leg):
         d['promos_per_token'] = '%.4f' % (float(promos) / emit)
     return d
 
-def stage_share_of(leg):
-    import json as _json
-    p = os.path.join(EV, leg + '_stream_stats.txt')
-    trunk, moe, walls = 0.0, 0.0, []
+LEVEL = {'b1_timer_l2': 2, 'wm_ctl': 2, 'wm_ft': 2, 'wm_ctl2': 2, 'b1b_timer_l3': 3}
+
+def stage_share_of(leg, boot):
+    level = LEVEL.get(boot, 1)
+    if level < 2:
+        return ''
+    p = os.path.join(EV, leg + '_engine_slice.log')
+    if not os.path.exists(p):
+        return ''
+    buckets, pending = [], []
     try:
         for line in open(p, errors='replace'):
-            if line.startswith('trunk='):
-                m = re.search(r'trunk_ms=(-?[0-9.]+)', line)
-                if m and float(m.group(1)) >= 0:
-                    trunk += float(m.group(1))
-            elif line.startswith('moe='):
-                m = re.search(r'stage_ms=(-?[0-9.]+)', line)
-                if m and float(m.group(1)) >= 0:
-                    moe += float(m.group(1))
-            elif line.startswith('verbatim=[nc-stream]'):
-                m = re.search(r'chunk_wall_ms=(-?[0-9.]+)', line)
-                if m:
-                    walls.append(float(m.group(1)))
+            line = line.rstrip('\n')
+            if line.startswith('[nc-trunk]') or line.startswith('[nc-moe]'):
+                pending.append(line)
+                continue
+            if not line.startswith('[nc-stream]'):
+                continue
+            kvp = dict(re.findall(r'([A-Za-z_][A-Za-z0-9_]*)=(-?[0-9.]+)', line))
+            if int(float(kvp.get('chunk_tokens', 0))) == 2:
+                pending = []
+                continue
+            buckets.append((float(kvp.get('chunk_wall_ms', 0.0)), pending))
+            pending = []
     except Exception:
         return ''
-    if not walls:
+    per_card = {}
+    for wall, rows in buckets:
+        cards = set()
+        stage = {}
+        for row in rows:
+            if not row.startswith('[nc-moe]'):
+                continue
+            d = dict(re.findall(r'([A-Za-z_][A-Za-z0-9_]*)=(-?[0-9.]+)', row))
+            if 'card' not in d or 'stage_ms' not in d:
+                continue
+            card = d['card']
+            ms = float(d['stage_ms'])
+            if ms < 0:
+                continue
+            cards.add(card)
+            stage[card] = stage.get(card, 0.0) + ms
+        for card in cards:
+            acc = per_card.setdefault(card, [0.0, 0.0])
+            acc[0] += stage[card]
+            acc[1] += wall
+    out = []
+    for card in sorted(per_card, key=lambda c: float(c)):
+        st, wall = per_card[card]
+        if wall <= 0:
+            continue
+        out.append('c%s_stage_pct=%.3f' % (card, 100.0 * st / wall))
+    if not out:
         return ''
-    return '%.3f' % (100.0 * (trunk + moe) / sum(walls))
+    return ' '.join(out) + ' denom=prefill_chunk_walls_only'
 
 def regime_rows():
     import json as _json
@@ -363,7 +406,7 @@ def main():
         r['cold_wait_ms'] = dec['cold_wait_ms']
         r['decode_volume_mib_token'] = dec['volume_mib_token']
         r['promos_per_token'] = dec['promos_per_token']
-        r['nc_moe_stage_share_pct'] = stage_share_of(leg)
+        r['nc_moe_stage_share_pct'] = stage_share_of(leg, boot)
         rows.append(r)
     rows.extend(regime_rows())
     out = os.environ.get('NC_LEGS_TABLE_OUT') or os.path.join(EV, 'legs_table.csv')

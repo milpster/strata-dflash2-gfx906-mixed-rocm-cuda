@@ -126,4 +126,19 @@ arith('arith_moe_missing_ms_stream_stats.txt',
        moe(1, 1, 200.0), prefill2],
       [trunk(0, 30.0), trunk(1, 30.0), moe(0, 1, 20.0), moe(1, 1, 20.0), tail])
 
+d5 = [dec(2), dec(2), dec(2)]
+s5 = [stream(8229, 8229, 1000.0), stream(2, ptok2, 10.0)]
+for i in range(300):
+    s5.append(stream(2, 20 + 2 * i, 10.0))
+d5 = [dec(2) for _ in range(301)]
+d5[0] = d5[0].replace('cold_wait_ms=0.500', 'cold_wait_ms=9.000')
+d5[10] = d5[10].replace('cold_wait_ms=0.500', 'cold_wait_ms=1.250')
+write('dec2_coldwait_stream_stats.txt', s5, d5, {'prompt_tokens': ptok2, 'completion_tokens': 600, 'cached_tokens': 0})
+
+d6 = [dec(2) for _ in range(301)]
+s6 = [stream(8229, 8229, 1000.0), stream(2, ptok2, 10.0)]
+for i in range(300):
+    s6.append(stream(2, 20 + 2 * i, 10.0))
+write('dec2_nocompl_stream_stats.txt', s6, d6, {'prompt_tokens': ptok2, 'completion_tokens': 0, 'cached_tokens': 0})
+
 print('fixtures written to ' + D)

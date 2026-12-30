@@ -1,0 +1,7 @@
+lw4_ref_8k_a b0w4_ref
+lw4_ref_16k_a b0w4_ref
+lw4_ref_8k_b b0w4_ref
+lw4_ref_8k_c b0w4_ref
+lw4_t_8k_warm b1_timer_l2
+lw4_t_8k_L2 b1_timer_l2
+lw4_t_16k_L2 b1_timer_l2

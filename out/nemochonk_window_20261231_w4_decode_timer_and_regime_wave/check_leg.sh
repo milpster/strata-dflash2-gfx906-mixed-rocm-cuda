@@ -244,9 +244,14 @@ if [ -r "$STATS" ]; then
     fi
   fi
   if [ "$WANT_LEVEL" = "2" ] || [ "$WANT_LEVEL" = "3" ]; then
-    ARITH=$(python3 "$EV/check_leg_arithmetic_w4.py" "$STATS" "$WANT_LEVEL")
+    if [ -r "$SLICE" ]; then
+      ARITH=$(python3 "$EV/check_leg_arithmetic_w4.py" "$SLICE" "$WANT_LEVEL")
+    else
+      ARITH="gate=REJECT no $SLICE for $TAG: the arithmetic gate needs the order-preserving engine slice, and _stream_stats.txt writes its stage rows after every [nc-stream] row"
+    fi
     printf '%s\n' "$ARITH" >> "$OUT"
     printf '%s\n' "$ARITH" | grep -q '^gate=REJECT' && RC=1
+    say "arithmetic_input=$SLICE (engine order: [nc-trunk] and [nc-moe] rows precede their own [nc-stream] row)" >> "$OUT"
     say "no [nc-cpu] and no [nc-layer] rows expected in this build; their absence is not a failure" >> "$OUT"
   fi
 else

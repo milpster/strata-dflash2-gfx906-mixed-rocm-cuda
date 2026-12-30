@@ -1,0 +1,7 @@
+boot=b0w4_ref at=2026-12-30T12:52:05+01:00 expect_s=0 expect_budget=20.00 expect_ring=0
+[nc-http] model=NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL gpus=2 peer=-1 mtp=0 (depth=3) max_ctx=262144 vram_experts=4312/14336
+vram_experts=4312
+total_experts=14336
+max_ctx=262144
+mtp=false
+health_body={"status":"ok","arch":"nemochonk","model":"NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL","gpus":2,"peer_device":-1,"peer_direct":-1,"mtp":false,"mtp_depth":3,"max_ctx":262144,"vram_experts":4312,"total_experts":14336,"requests_served":0}

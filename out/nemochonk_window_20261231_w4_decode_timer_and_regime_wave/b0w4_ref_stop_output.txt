@@ -1,0 +1,9 @@
+TERM 488286
+pid 488286 gone, pid file removed
+stop: port 8010 free
+stop: card2 released (10 MiB used)
+stop: card3 released (10 MiB used)
+stop: qwen4 8009 health ok
+stop: qwen4 8009 answered 200 with 64 chars: The user asks me to reply with the single word "ready". That's a
+stop: probe window closed, everything restored
+stop_exit=0 at 2026-12-30T12:59:04+01:00

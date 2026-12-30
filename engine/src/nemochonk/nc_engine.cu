@@ -3025,6 +3025,9 @@ struct NcEngine::Impl {
         for (auto& g : gpus) {
             g.trunk_pair_n = 0;
             g.moe_pair_n = 0;
+            // The MoE slot cursor is the pool's own position, not a count: every drain above reads this chunk's pairs
+            // first, so the next chunk hands out slot 0 again instead of spending a boot-wide budget of MOE_PAIRS.
+            g.moe_slot_next = 0;
         }
         s.moe_stages.clear();
         std::fflush(stderr);

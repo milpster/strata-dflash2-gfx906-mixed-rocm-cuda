@@ -115,3 +115,75 @@ contact. Every item below is plan section 6.2 as written, plus the two Oracle co
   slice on W3 logs         4 frozen W3 legs re-sliced, decode counts as in section 5
   legs table               23 rows x 59 columns, first 51 names identical to the W3 CSV
   NOT RUN, and not runnable without a boot: any post-leg gate against a real build-6 engine log, and the regime.
+11. ORACLE HARNESS REVIEW ROUND 2, NOT APPROVED, FIXED 2026-12-30
+  Three blocking defects and six notes were raised against the harness. All nine are fixed; the three that block the
+  timer boots are marked READY in HARNESS_FIX_READY.txt.
+
+  1 HIGH arithmetic gate input layout. The gate was fed <tag>_stream_stats.txt, which the slice writes in a
+    reordered layout: every verbatim=[nc-stream] row first, all trunk= and moe= rows at the end. The checker
+    buckets stage rows by the [nc-stream] row that follows them, so on a real level-2/3 leg every call saw no
+    stage rows and the trailing rows tripped "stage row(s) at the end of the leg". check_leg.sh now passes
+    $EV/<tag>_engine_slice.log, the order-preserving engine log, and check_leg_arithmetic_w4.py strips the
+    verbatim=/trunk=/moe=/stage_verbatim= prefixes so both layouts parse; its note line prints the input basename
+    and "order=engine_log". check_leg.sh prints arithmetic_input= so the record shows which file was read. A
+    missing slice is now its own REJECT instead of a silent skip. The decode-row gate is untouched and still reads
+    _stream_stats.txt.
+    RE-PROVEN with fixtures produced by the real slice_leg_stats_w3.py from synthetic level-2 engine logs written
+    in engine print order (print_stage_stats before print_stream_stats), per card, two cards, 3 MoE layers per
+    card, 8k = 2 chunks and 16k = 3 chunks plus a 2-token TAIL call:
+      lw4_arith_l2_8k            PASS  card 0 and card 1, trunk_rows=2 trunk_ms=40.000 stage_ms=30.000 under 900.000
+      lw4_arith_l2_16k           PASS  trunk_rows=3 trunk_ms=63.000 stage_ms=47.997 under 1400.000
+      lw4_arith_l2_over          FAIL  trunk_sum + stage_sum 140.000 over chunk_wall_ms 100.000
+      lw4_arith_l2_trunk_missing_ms FAIL  "trunk card=0 carries no trunk_ms"
+      lw4_arith_l2_drainfail     FAIL  "trunk card=1 kind=DRAIN_FAIL"
+      _stream_stats.txt layout   FAIL by design, kept as a regression guard so the old wiring cannot return
+    dryrun_gates.sh runs all six through the real slicer. This was the defect that would have REJECTed every
+    b1_timer_l2 and b1b_timer_l3 leg.
+
+  2 HIGH p120k_w4 ring argument. W4_RUN_ORDER.txt said "boot_w4.sh p120k_w4 1 22.00"; the second argument is
+    NC_EXPECT_RING, which check_boot.sh compares to the engine's "[nc] read pipeline: ring R=" line. The engine
+    prints ring R=6 (nc_engine.cu:7378; W3's b2_probe_120k_check_boot.txt shows R=6 with NC_EXPECT_RING=6, and
+    check_leg.sh wants ring=6 on that boot), so 1 could only FAIL. Now 6, and the document states what the argument
+    means and why.
+
+  3 MED per-boot close-out. W4_RUN_ORDER.txt had no per-boot sequence: plan 6.1 requires preboot_extra_w3.sh, and
+    nothing calls it automatically, so <boot>_launcher_preflight.txt and <boot>_boot_state.txt would never be
+    written; and boot_w4.sh refuses while an engine still runs, so a missing stop blocks the next boot. New section
+    2b gives the seven steps: source w4_env.sh, boot_w4.sh, preboot_extra_w3.sh <boot>, the legs,
+    run_scope_snapshot.sh <boot>, run_stop.sh <boot>, run_state_snapshot.sh <boot>. Scope before stop because it
+    reads the live cgroup from the engine pid file; state after stop because it records the post-stop box and the
+    card2 kernel-line baseline.
+
+  4 LOW stage share formula. nc_moe_stage_share_pct was sum(trunk_ms) + sum(stage_ms) over both cards divided by
+    every chunk wall including the tail, and read 0.000 on level-1 boots. It is now plan Q2 exactly: per card, the
+    sum of [nc-moe] stage_ms over that card's prefill chunk walls only (the 2-token TAIL call contributes neither
+    rows nor denominator), written as "c0_stage_pct=.. c1_stage_pct=.. denom=prefill_chunk_walls_only" and left
+    blank on every boot that is not level 2 or 3. Proven on the slice fixtures: 8k 3.333 per card, 16k 3.428 per
+    card, blank on a level-1 boot.
+
+  5 LOW cold_wait_ms. It was the first DECODE line's value alone. It now reads "first=9.000 mean=0.531 max=9.000"
+    over every DECODE pass, so a cold spike at pass 101 is visible instead of hidden by pass 0. Proven on a
+    synthetic 301-pass leg with a 9.000 first pass and a 1.250 spike.
+
+  6 LOW decode pass count. The sanity check was skipped when completion_tokens was missing or 0. Both are now
+    REJECTs: completion_tokens <= 0 fails with "the pass count cannot be sanity-checked", and zero DECODE passes
+    fails on its own. Proven by dec2_nocompl (completion_tokens 0) which FAILs and dec2_v2 which still PASSes.
+
+  7 LOW run_lock_w4.sh preflight. It printed HEAD and the engine/ porcelain count but exited 0 on a mismatch.
+    Now it compares "git diff --name-only $BIN_COMMIT -- engine/" and the porcelain count, prints both, and sets
+    RC=1 on either. HEAD itself stays informational and is printed with the reason: docs and harness commits move
+    HEAD past the build commit without touching engine/, which is the state this tree is in now (HEAD 621559eb40,
+    engine/ identical to 3cb0a03ea4, 0 paths differ).
+
+  8 LOW copy fidelity. run_quality_slot.sh is now in the check; it differs from W3 in 6 lines (NC_EV, the build 6
+    binary default, the qgate work dir).
+
+  9 LOW run order citations. W4_RUN_ORDER.txt now cites plan REV 4, the approved revision, and dec2_v2 and dec4_v4
+    are written out in full instead of "same as 5 with --lookup-max-t N".
+
+  CPU CHECKS AFTER THE FIXES, run_cpu_checks_w4.sh, all five members rc=0 from a clean directory:
+    copy_fidelity rc=0, pregate_selfcheck rc=0 (17 positive, 13 negative), decode_and_arithmetic_fixtures rc=0
+    (6 decode cases, 10 arithmetic cases, 5 real-slice level-2 cases, 1 layout guard, 1 cold-wait aggregate
+    case = 23 assertions), slice_on_w3_logs rc=0
+    (lw3_dec_8k_1024 204 decode rows, lw3_dec_80k_512 72, lw3_ref_8k_a 0, lw3_probe_120k 0), build_legs_table rc=0.
+  Still not runnable without a boot: any post-leg gate against a real build-6 engine log, and the regime.

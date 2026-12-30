@@ -85,7 +85,13 @@ def main():
         if calls and max(calls) > v:
             out.append('gate=REJECT a pass emitted %d tokens, above V=%d from --lookup-max-t %s' % (max(calls), v, lookupt))
             rc = 1
-        if compl > 0 and passes > 0:
+        if compl <= 0:
+            out.append('gate=REJECT completion_tokens=%d from the summary: the pass count cannot be sanity-checked, so the leg is not citable' % compl)
+            rc = 1
+        elif passes == 0:
+            out.append('gate=REJECT no DECODE pass at all after the position rule, so the leg carries no decode figure')
+            rc = 1
+        else:
             if total < compl:
                 out.append('gate=REJECT the decode passes emitted %d tokens in total, fewer than completion_tokens %d' % (total, compl))
                 rc = 1

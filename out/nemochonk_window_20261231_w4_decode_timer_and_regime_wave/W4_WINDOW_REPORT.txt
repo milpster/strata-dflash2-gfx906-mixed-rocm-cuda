@@ -1,0 +1,183 @@
+W4 WINDOW REPORT, window 20261231-nemochonk_w4_decode_timer_and_regime_wave
+Owner gfx906-w4, session ses_d393e4011ffeQVk23mveFAYOKL, agent fixer-w4-gpu-window-owner.
+Scope of this run: the SHORT Q2 timer window, boots 1-3 only. Boots 4-11 were NOT in this run's mandate.
+Engine port 8010 only. Prod 8009 never stopped, never reconfigured, never touched. 8101 never touched.
+Every figure below is measured in this window on build 6; nothing is carried in from another window except the
+W3 comparison numbers, which are named as W3.
+
+================================================================================================
+1. LOCK
+================================================================================================
+  lock_before.txt        owner=none at open (copied by run_lock_w4.sh)
+  opened                 2026-12-30T12:42:22+01:00  (owner=gfx906-w4, window_end 2026-12-30T17:42:22+01:00)
+  binary_commit          3cb0a03ea4   engine_tree_digest  clean at the pinned commit
+  binary_sha256          1a5aad723d1e47661963db20a5d33399bb5b812d9e7089d8dd27288171c24fa4
+  released               2026-12-30T13:08:02+01:00  owner=none, reason carries the headline numbers
+  held 25 min 40 s of a 5 h declaration. Released 4 h 34 min before window_end, so no later lane is blocked.
+
+  WAIT BEFORE THE FIRST BOOT, both conditions in the dispatch:
+    (a) HARNESS_FIX_READY.txt appeared 2026-12-30T12:50:57+01:00, 8 min 35 s after the lock (3 fixes: the
+        arithmetic gate fed from the engine slice; p120k_w4 ring argument 6; the seven-step per-boot sequence).
+    (b) 3080 free: prod 8009 /health http 200 and a real completion 1.61 s "ready"; port 8101 0 listeners; no
+        run_qwen4 / run_*_window process; the 3080 held only Qwen4 prod pid 96414 serving 8009 (its own serve,
+        not a bench), 7.2 GiB, idle-ish 22-48 percent. Radeon VII card0/card1 at 0 percent use and 0 VRAM.
+    Nothing of this lane was booted before (a).
+
+================================================================================================
+2. OPEN PREFLIGHT, plan section 4 (full text in W4_PREFLIGHT_OPEN.txt)
+================================================================================================
+  B1 signature   sha256 as above, 4,744,096 B, proof copy in sha_proof/ sha256-equal ................. PASS
+  B2 commit      HEAD 621559eb40, lock commit 3cb0a03ea4, one docs/harness/records commit between them,
+                 git diff --stat 3cb0a03ea4..HEAD -- engine/ EMPTY ....................................... PASS
+  B3 tree state  git status --porcelain -- engine/ 0 lines, recorded "clean at the pinned commit" ........ PASS
+  B4 strings     16 of 16 required present (STRATA_NC_STREAM_STATS_DECODE=1 is the build-6-only line),
+                 3 of 3 absent (MXFP4_GROUP_TOKENS 0, STAGE_HOST_MISS 0, MXFP4_F32_ACT 0) .................. PASS
+  B5 ldd         libamdhip64.so.6 and libhipblas.so.2 from /opt/rocm-6.1.0/lib, librocblas.so.4 from
+                 /home/srcds/rocm-gfx906-xnack/lib, no "not found" ......................................... PASS
+  prod 8009      health 200 + one real completion "ready" 1.61 s ........................................ PASS
+  game           steam unit inactive, no gamescope/proton/wine .......................................... PASS
+  ports          8010 0 listeners, 8101 0 listeners at open.
+
+================================================================================================
+3. BOOT 1, b0w4_ref (class 20, level 1) - COMPLETE
+================================================================================================
+  boot           2026-12-30T12:52:05+01:00, wall 55 s, boot_exit=0
+  load line      [nc] Host expert budget: 16.15 GiB | host-only 3549/10024 resident (11.05 GiB) | vram copies
+                 1640/4312 (5.10 GiB) | arena 16.15 GiB total | streamed 6475 experts (20.16 GiB) |
+                 total 20.00 / 20.00 GiB        (identical to the W3 class-20 anchor)
+  check_boot     budget_line=present total=20.00 / superchunk_gate=ok / ring_gate=expect_off
+                 check_boot_result=PASS
+  preboot        bin sha matches, host_total 20, ctx 262144, reserve 1.0, chunk 8192, decode unset,
+                 fixed_trip unset, dsa_probe unset, stream_stats=1
+
+  leg              ptok   pp tok/s   tg tok/s  wall s   leg gate
+  lw4_ref_8k_a     8230   113.860    3.964    76.226   PASS   (first request, quoted)
+  lw4_ref_16k_a   16422   117.084    5.475   143.101   PASS
+  lw4_ref_8k_b     8230   113.456    5.809    75.209   PASS   (warmed)
+  lw4_ref_8k_c     8230   114.760    2.179    78.692   PASS   (warmed, spread control)
+  every leg: cached_tokens 0 PASS, one PREFILL + one 2-token TAIL row, engine VmSwap 0 kB, engine live,
+  slice non-empty, no scratch-undersized line, leg_gate_result=PASS.
+
+  POSITION-PAIRED COMPARISON against W3 (summary basis; brackets are the plan's plus/minus 2 percent)
+    lw4_ref_8k_a  113.860  vs 115.410  = -1.34 %   inside band 113.1-117.7
+    lw4_ref_8k_b  113.456  vs 115.517  = -1.78 %   inside band 113.2-117.8
+    lw4_ref_16k_a 117.084  vs 118.637  = -1.31 %   inside band 116.3-121.0
+    All three inside their bands, none a leg failure. The deviation is stated with every number and is
+    consistently about -1.3 to -1.8 percent, i.e. uniform, not one slow leg.
+  CHUNK BASIS (the engine's own PREFILL row), because W3 reports both and the two are not mixed
+    lw4_ref_8k_a  115.802  vs W3 117.633 = -1.56 %
+    lw4_ref_8k_b  114.758  vs W3 116.774 = -1.73 %
+    lw4_ref_16k_a 117.895  vs W3 119.541 = -1.38 %
+  BOOT-INTERNAL SPREAD on the two WARMED 8k legs: 8k_b 113.456 -> 8k_c 114.760 = +1.15 percent (summary),
+  +1.05 percent (chunk). That is the error bar every later 8k number of this window carries; W3's largest
+  same-boot wall spread was 1.61 percent, so it is a normal spread and not a stabilised engine.
+
+  memory per leg (MemAvailable before/after, MiB)  8k_a 13115/12453, 16k_a 12415/12458, 8k_b 12228/11714,
+  8k_c 11893/12593. Engine at the scope snapshot: VmHWM 21,176,480 kB, VmRSS 20,646,456 kB, VmSwap 0 kB,
+  cgroup memory.max 23,622,320,128 (22G), memory.swap.max 0, swap current 0, swap peak 0, oom_kill 0.
+  close-out: scope snapshot, then run_stop.sh (stop_exit=0, port 8010 free, both cards released at 10 MiB,
+  prod 8009 health ok and a real completion 64 chars), then state snapshot (card2 kernel lines 106,
+  0 GPU resets, 0 queue resets, 0 device lost, memavailable 32031 MiB).
+
+================================================================================================
+4. BOOT 2, b1_timer_l2 (class 20, level 2) - LOAD PROVEN, STAGE TIMER DEFECTIVE
+================================================================================================
+  boot           2026-12-30T13:00:10+01:00, wall 52 s, boot_exit=0
+  load line      identical to boot 1 (arena 16.15 GiB, host-only 3549/10024, vram copies 1640/4312,
+                 total 20.00 / 20.00 GiB)
+  check_boot     budget_line=present total=20.00 / superchunk_gate=ok / ring_gate=expect_off
+                 check_boot_result=PASS
+  THE W3 SEGFAULT DID NOT RECUR. Level 2 loaded and served three requests. T1's load half is PROVEN.
+
+  leg               ptok   pp tok/s   tg tok/s   leg gate
+  lw4_t_8k_warm     8231   114.823    3.931     PASS   (warm-up; arithmetic gate PASSES on it)
+  lw4_t_8k_L2       8231   115.667    6.104     FAIL   (arithmetic gate REJECT)
+  lw4_t_16k_L2     16423   116.369    5.438     FAIL   (arithmetic gate REJECT)
+  The two level-2 tok/s figures are recorded and NOT quoted as numbers: a level-2 leg is stage attribution only
+  (plan 2.3 #2).
+
+  WARM-UP LEG, arithmetic gate as it passed (this is the one complete level-2 read-out of the window):
+    arithmetic_level=2 input=lw4_t_8k_warm_engine_slice.log order=engine_log calls_with_stage_rows=2
+    call 1 card 0 chunk_tokens=8229 trunk_rows=2 trunk_ms=4691.814 moe_rows=28 stage_ms=24192.049 sum_ms=28883.863 chunk_wall_ms=70349.782 under
+    call 1 card 1 chunk_tokens=8229 trunk_rows=2 trunk_ms=4657.794 moe_rows=28 stage_ms=36285.863 sum_ms=40943.657 chunk_wall_ms=70349.782 under
+    call 2 card 0 chunk_tokens=2    trunk_rows=1 trunk_ms=10.584   moe_rows=4  stage_ms=11.609   sum_ms=22.193   chunk_wall_ms=1299.823  under
+    call 2 card 1 chunk_tokens=2    trunk_rows=1 trunk_ms=8.247    moe_rows=4  stage_ms=275.053  sum_ms=283.300  chunk_wall_ms=1299.823  under
+    arithmetic_gate=PASS
+
+  THE MEASURED LEGS, exact gate text
+    lw4_t_8k_L2_leg_gate.txt
+      arithmetic_level=2 input=lw4_t_8k_L2_engine_slice.log order=engine_log calls_with_stage_rows=2
+      gate=REJECT call 1 card 0 has [nc-trunk] rows and no [nc-moe] row: the stage rows are missing
+      gate=REJECT call 1 card 1 has [nc-trunk] rows and no [nc-moe] row: the stage rows are missing
+      gate=REJECT call 2 card 0 has [nc-trunk] rows and no [nc-moe] row: the stage rows are missing
+      gate=REJECT call 2 card 1 has [nc-trunk] rows and no [nc-moe] row: the stage rows are missing
+      leg_gate_result=FAIL
+    lw4_t_16k_L2_leg_gate.txt   the same four REJECT lines (calls_with_stage_rows=2), leg_gate_result=FAIL
+    Row census per slice: 8k_L2 trunk 6 / moe 0 / stream 2; 16k_L2 trunk 8 / moe 0 / stream 2;
+    the warm-up on the same boot trunk 6 / moe 64 / stream 2. Same binary, same boot, same flags.
+
+  THE ENGINE DEFECT (full record: FAILURE_level2_moe_stage_slot_budget.txt)
+    engine/src/nemochonk/nc_engine.cu:1015-1021 moe_stage_begin() hands out slot = moe_slot_next and refuses
+    once moe_slot_next >= MOE_PAIRS (:961, 32). moe_slot_next is reset ONLY in gpu_free() (:1187), i.e. at
+    teardown; print_stage_stats resets moe_pair_n (:3027) but not moe_slot_next. The 32 pairs of a card's
+    event pool are therefore a ONE-SHOT BUDGET FOR THE WHOLE BOOT.
+    The warm-up leg spent it: 16 MoE layers per card per chunk, 3 chunks = 48 needed, 32 available. Chunk 2
+    printed 12 of 16 layers per card; chunk 3 and the 2-token TAIL printed none. 22 of 64 row slots were
+    silently dropped on the warm-up leg, 64 of 64 on the measured legs.
+    A stage share computed from these rows would be short by the un-attributed layers and would still read as
+    a real number, which is why the gate's REJECT is the correct outcome.
+    Not a harness defect: the harness fix (arithmetic gate over the engine slice) is what made the warm-up
+    read-out complete enough to expose the budget, and it passed 8k (2 chunks) and 16k (3 trunk rows).
+
+  WHY NO RETRY AND NO BOOT 3, decision and rule cited
+    plan 3.3 retries "a boot lost to an engine crash or a transient 503". This is neither: it is deterministic
+    in the number of MoE layer-spans a boot has already timed, so a fresh level-2 boot repeats it exactly.
+    b1b_timer_l3 runs the same moe_stage_begin/moe_stage_end code with the same 32-slot budget, so it would
+    fail identically; plan 3.1 already voids the level-2 track (and therefore the wm trio) on a level-2
+    failure, and the same reasoning covers b1b. Window stopped clean before spending the clock.
+  close-out: scope snapshot (VmHWM 21,078,556 kB, VmRSS 20,629,212 kB, VmSwap 0, memory.peak = memory.max,
+  oom_kill 0), run_stop.sh stop_exit=0, 8010 free, cards released 10 MiB, prod 8009 ok + 70-char completion,
+  state snapshot card2 kernel lines 106, 0 resets, 0 device lost.
+
+================================================================================================
+5. Q2, THE MoE EXPERT STAGE SHARE - NOT ANSWERED ON REAL DATA
+================================================================================================
+  Rule: Q2 = per card, sum([nc-moe] stage_ms) / that call's chunk_wall_ms, stage only, from the engine slice.
+  The only complete bucket set the window produced is the WARM-UP leg, and it is incomplete by 22 of 64 row
+  slots and is a warm-up by design, so it is not quoted as a Q2 number. The two measured legs carry no stage
+  rows at all. Q2 is therefore NOT ANSWERED, and no partial percentage is offered, because a stage share over
+  28 of 48 layer-spans per card would understate the share and look like a measurement.
+  For the record only, computed from the warm-up's 28-of-48 layer rows so it is visibly a partial, NOT a Q2:
+    card 0 stage_ms 24192.049 / chunk wall 70349.782 = 34.39 percent of the chunk wall, over 28 of that call's
+    48 MoE layer-spans
+    card 1 stage_ms 36285.863 / chunk wall 70349.782 = 51.58 percent, same 28-of-48 coverage
+  The trunk side of the same buckets is complete (card 0 4691.814 ms, card 1 4657.794 ms, 2 chunks each) and
+  is quoted as a trunk reading, not as Q2.
+
+================================================================================================
+6. WHAT THE WINDOW DID AND DID NOT ESTABLISH
+================================================================================================
+  T1 load path      PROVEN on build 6: level 2 loads and serves; the W3 segfault at NcEngine::load (2 hits)
+                    did not recur; the level-2 load line is identical to the level-1 one.
+  T1 attribution    DEFECTIVE, cause found and pinned to line numbers: one-shot 32-slot per-card MoE event
+                    budget. Level 3 not booted (same code path).
+  Q2                NOT ANSWERED. The denominator every wider-MXFP4 multiplier needs does not exist yet.
+  b0w4_ref          COMPLETE: 4 legs, all PASS, every position-paired number inside its band, uniform
+                    -1.3 to -1.8 percent versus W3, boot-internal 8k spread 1.15 percent.
+  T2 / T3 / boots 4-11  NOT RUN in this window (outside this run's mandate).
+  The fix, named not applied (no source edit by this lane): reset moe_slot_next with moe_pair_n in
+  print_stage_stats (:3027), then re-gate and rebuild; the fixed binary is a new build with a new sha.
+
+================================================================================================
+7. CLOSE VERIFICATION
+================================================================================================
+  engine stopped       pid 980264 gone, pid file removed, port 8010 0 listeners
+  cards                card2 10 MiB, card3 10 MiB used (idle), GPU use 0 / 0 percent on the two Radeon VII
+  kernel               card2 kernel lines 106 (baseline at open was 106, W3's was 105 with one line from
+                       06:51 today before this window opened), 0 GPU reset begin, 0 queues reset,
+                       0 device lost from bus
+  engine tree          git status --porcelain -- engine/ 0 lines, unchanged from open
+  lock                 owner=none, released 2026-12-30T13:08:02+01:00
+  prod 8009            postflight health 200 + one real completion "ready" 0.42 s, prod_probe_after_last_stop=PASS
+  ports                8101 0 listeners, 8009 1 listener (Qwen4 prod, never touched by this lane)
+  no commit, no push, no tracked source edit by this lane.

@@ -1,0 +1,5 @@
+leg=lw4_ref_8k_a stream_lines=2 dsa_lines=0 wy_lines=0 probe_lines=0 stage_lines=0 superchunk_lines=0
+expected_tail_lines=0 real_fallthrough_lines=0
+leg=lw4_ref_8k_a log_off0=1329 log_off1=2696 stream=2 decode=0 dsa=0 wy=0 probe=0 stage=0 trunk=0 moe=0 superchunk=0 scratch_undersized=0
+position_rule ptok=8230 prefill_rows=1 tail_rows=1 decode_rows=0
+expected_tail_lines=0 real_fallthrough_lines=0

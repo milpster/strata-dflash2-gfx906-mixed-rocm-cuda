@@ -1,0 +1,34 @@
+HARNESS FIX READY, timer-boot path (b0w4_ref, b1_timer_l2, b1b_timer_l3)
+Written 2026-12-30 by the CPU-only harness lane. No boot, no GPU, no lock, no commit, no /tmp by this lane.
+Every line below is verified by a CPU check that exits 0; run_cpu_checks_w4.sh all five members rc=0.
+
+FIX 1 HIGH  check_leg.sh post now feeds check_leg_arithmetic_w4.py the order-preserving engine slice
+            ($EV/<tag>_engine_slice.log), not _stream_stats.txt, and the checker accepts both layouts (it strips
+            verbatim=/trunk=/moe=/stage_verbatim= and reads bare [nc-trunk] and [nc-moe] lines). Reason: the slice
+            writes every [nc-stream] row first and all stage rows at the end, so bucketing "stage rows before the
+            next [nc-stream] row" rejected every real level-2/3 leg.
+            RE-PROVEN with fixtures made by the real slice_leg_stats_w3.py from synthetic level-2 engine logs
+            (engine print order, per-card rows, 8k 2 chunks / 16k 3 chunks, a 2-token TAIL): 8k PASS (card 0 and 1
+            each trunk_sum 40.000 + stage_sum 30.000 under 900.000), 16k PASS (3 trunk rows, 63.000 + 48.000 under
+            1400.000), over-budget FAIL, missing trunk_ms FAIL, DRAIN_FAIL FAIL, and the old _stream_stats layout
+            now FAILs on purpose so the regression cannot come back. Decode-row checking still reads
+            _stream_stats.txt, unchanged.
+
+FIX 2 HIGH  W4_RUN_ORDER.txt boot 4 is now "boot_w4.sh p120k_w4 6 22.00": the second argument is
+            NC_EXPECT_RING, so 1 could never match the engine's "ring R=6" (nc_engine.cu:7378) and check_boot.sh
+            would have FAILed the boot. The document now states what that argument is and why it is 6.
+
+FIX 3 MED   W4_RUN_ORDER.txt gained section 2b, the seven-step per-boot sequence every one of the eleven boots
+            runs: source w4_env.sh, boot_w4.sh, preboot_extra_w3.sh <boot>, the legs, run_scope_snapshot.sh <boot>,
+            run_stop.sh <boot>, run_state_snapshot.sh <boot>. The scope snapshot is ordered BEFORE the stop because
+            it reads the live cgroup from the engine pid file; the state snapshot is AFTER it because it reads the
+            post-stop box. Steps 3, 5 and 7 are named as the ones no script calls for you.
+
+NOTE 9      W4_RUN_ORDER.txt cites plan rev 4 (the approved revision) instead of rev 2, and dec2_v2 and dec4_v4
+            are spelled out in full instead of "same as 5 with --lookup-max-t N": both are 20k class boots with
+            --chunk 1024 --lookup 3 and their own --lookup-max-t (1 and 3), STRATA_NC_STREAM_STATS=1 and
+            STRATA_NC_STREAM_STATS_DECODE=1.
+
+TIMER-BOOT ANSWER: b0w4_ref, b1_timer_l2 and b1b_timer_l3 may boot. On b1_timer_l2 and b1b_timer_l3 the level-2/3
+arithmetic gate now reads the slice and passes on a correct leg; the Q2 stage share is computed per card, stage
+only, from the same slice (see the harness notes).

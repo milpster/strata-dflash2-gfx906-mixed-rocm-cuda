@@ -58,8 +58,17 @@ case "$MODE" in
     [ -r "$BIN" ] && say "bin_sha256=$(sha256sum "$BIN" | cut -d' ' -f1)" || { say "bin=MISSING $BIN"; RC=1; }
     [ -n "$BIN_COMMIT" ] && say "bin_commit=$BIN_COMMIT (NC_BIN_COMMIT)" || { say "bin_commit=MISSING NC_BIN_COMMIT must name the locked commit"; RC=1; }
     [ -n "$TREE_DIGEST" ] && say "engine_tree_digest=$TREE_DIGEST (NC_TREE_DIGEST)" || { say "engine_tree_digest=MISSING NC_TREE_DIGEST must name the engine tree digest"; RC=1; }
-    say "head_now=$(git rev-parse HEAD)"
-    say "engine_status_porcelain_lines=$(git status --porcelain -- engine/ | wc -l) (0 expected: B3)"
+    HEAD_NOW=$(git rev-parse HEAD)
+    TREE_LINES=$(git status --porcelain -- engine/ | wc -l)
+    say "head_now=$HEAD_NOW (informational: docs and harness commits move HEAD past the build commit)"
+    say "bin_commit_tree=$BIN_COMMIT"
+    say "engine_status_porcelain_lines=$TREE_LINES (0 expected: B3)"
+    if [ -n "$BIN_COMMIT" ]; then
+      ENGINE_DRIFT=$(git diff --name-only "$BIN_COMMIT" -- engine/ | wc -l)
+      say "engine_paths_diff_vs_bin_commit=$ENGINE_DRIFT (0 expected: the booted binary must match the engine tree)"
+      [ "$ENGINE_DRIFT" = "0" ] || { say "gate=REJECT engine/ differs from $BIN_COMMIT in $ENGINE_DRIFT path(s); the digest must be re-derived before open"; RC=1; }
+    fi
+    [ "$TREE_LINES" = "0" ] || { say "gate=REJECT engine/ has $TREE_LINES uncommitted path(s); the digest must be re-derived before open"; RC=1; }
     say "preflight_result=$([ $RC -eq 0 ] && echo PASS || echo FAIL)"
     exit $RC
     ;;
