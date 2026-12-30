@@ -11612,11 +11612,13 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
 
    22 2026-12-29 DESIGN AND DECISION STATE (post-W2, pre-W3)
       22.0 Where the branch stands
-        branch nemochonk-merge at 84d8e9b0f7, pushed to fork; refs/heads/main at ea43a50df6 untouched; backup
-          ref refs/backup/nemochonk-merge-pre-strip-20261229 = 0131576af5
+        branch nemochonk-merge, HEAD 84d8e9b0f7 when this section was written; CORRECTED 2026-12-30 08:30: HEAD is
+          99e36ccf78, three commits on and NOT pushed (23.1). refs/heads/main ea43a50df6 untouched; backup ref
+          refs/backup/nemochonk-merge-pre-strip-20261229 = 0131576af5
         engine tree was 8c93e80d98 when this section was first written, with engine/ clean; SUPERSEDED
-          2026-12-30: the working tree now carries the W3 wave uncommitted, 16 engine/ porcelain paths, and the
-          gate is the engine tree digest 4534d9fe, not git cleanliness (22.13)
+          2026-12-30: the working tree carried the W3 wave uncommitted, 16 engine/ porcelain paths, and the gate
+          was the engine tree digest 4534d9fe, not git cleanliness (22.13). NOW SUPERSEDED: the wave is committed
+          as 6687b6a081 and the tracked tree is clean, so builds are pin-able by commit hash again (23.1, 23.7)
         this section is design and decision state only: no engine edit, no build, no boot, no GPU, no port
           8009 or 8010 action produced any line below
         marks as in sections 20-21: APPROVED = Oracle approved, PENDING = written and awaiting re-review,
@@ -11663,7 +11665,7 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         design correction H: embedding_length is 3072, not 4096, so every design size that used 4096 is
           0.75x here
         engine code that did not exist at HEAD 84d8e9b0f7: STRATA_NC_F16_PROMPT_GEMM (1 = D-a, 2 = D-b2
-          control) now EXISTS in the uncommitted W3 tree and is in build 4 (22.13); STRATA_NC_STAGE_HOST_MISS is
+          control) EXISTS in the W3 tree, now committed, and is in builds 4 and 5 (22.13, 23.7); STAGE_HOST_MISS is
           still ABSENT, so the staging arms stay NOT MEASURED
         B6 variant choice (a1 = D-b2 numeric control, a1_rate = D-a) was the operator's decision and is
           ANSWERED 2026-12-29: D-a signed off under rule 72 with the WikiText PPL/KLD gate, D-b2 kept as the
@@ -11749,7 +11751,7 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         APPROVED
           nemochonk_decode_tg_30tps_implementation_plan_20261229.md             459 lines, rev 4
           nemochonk_wider_mxfp4_implementation_plan_20261229.md                 1288 lines, rev 4
-        PENDING final approval
+        PENDING final approval at 02:15; APPROVED 06:44 since (23.11), so this block is history
           nemochonk_w3_window_plan_draft_20261229.md                           2077 lines, rev 2 plus rev 3 R3-1
             and R3-2 verified, held only on the stale build identity (22.13 is the fix)
         no verdict recorded as of 02:15
@@ -11763,12 +11765,12 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
           nemochonk_gpu_staging_host_miss_experts_implementation_plan_20261229.md 514 lines (664 as the
             W3 draft cites it; that number is stale); runs only if the operator decides
           nemochonk_read_once_memo_design_20261229.md                           357 lines
-        two dirty journals fixed V1-V4 / C1-C3 and still uncommitted:
+        two dirty journals fixed V1-V4 / C1-C3, uncommitted at 02:15 and committed since (23.1):
           nemochonk_cpu_expert_path_design_20261229.md and nemochonk_vram_packing_300mb_and_256k_ctx_plan_20261229.md
         APPROVED and in the tree: the W2 section-21 set, the quality gate design, the determinism atomics
           pin design, the gpu_sync/router_sync reduction design, the rocBLAS f16 HHS call-path design, the
           alternative rocBLAS investigation, the cold read repack design, the custom dense kernel pair
-        implementation journals that now exist beside them, all uncommitted, all APPROVED by 2026-12-30:
+        implementation journals beside them, all APPROVED by 2026-12-30 and all committed since (23.1):
           determinism (284), dsa_indexer (292), decode_d2 (170), decode_d2_decode_verify plan (354), fp16
             prompt gemm (127), gpu_sync_s3_s1 (150), prefill_phase_timer (147), read_pipeline (119),
             wider_mxfp4_step1 (172), dense_kernel_driver (204) lines respectively
@@ -11785,7 +11787,7 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
           tile. The 2^-11 extra narrowing in the C region is accepted under that waiver
           replacement gate: WikiText PPL and KLD before and after (corpus and head of 22.2)
           D-b2 stays the numeric control arm, not a second quality gate
-          the switch code STRATA_NC_F16_PROMPT_GEMM (1 = D-a, 2 = D-b2) now EXISTS in the uncommitted W3 tree
+          the switch code STRATA_NC_F16_PROMPT_GEMM (1 = D-a, 2 = D-b2) EXISTS in the committed W3 tree
             and is in build 4, so this is no longer owed; at HEAD 84d8e9b0f7 it still does not exist (22.13)
         determinism F1 (deterministic DSA selector order), F4 (atomics pin) and the CPU static tiles:
           operator approved DEFAULT ON in the next build and the next window, not one boot behind an env var
@@ -11805,13 +11807,14 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
           determinism D1 (scope of list normalisation and the reduction) and D2 (the rule-72 sign-off)
           rule-72 substitution for any W3 arm beyond D-a (DSA Q13 is the same class of question)
           whether the gpu staging plan ever runs
-          commit-or-not on the uncommitted engine files before the window (W3 plan G2.1)
+          commit-or-not on the uncommitted engine files (W3 plan G2.1): ANSWERED by events, the wave was committed
+            as 6687b6a081 at 02:25:48 and build 5 is built from clean 32d3da2ef8 (23.1, 23.7)
         OPEN FOR THE W3 WINDOW OWNER, not the operator: O1 ring depth 6 or 4, O3 the regime in this window
           or its own, O5 dense request level (the plan recommends against), O8 QS1 first
       22.12 Recording state and corrections, re-read 2026-12-30 02:15 (tree state now see 23.1 and 23.7)
         tree: engine/ carries 16 porcelain paths (14 M plus nc_read_pipeline.cpp and nc_read_pipeline.hpp
-          untracked); nothing committed since HEAD 84d8e9b0f7 (backup ref 0131576af5); the commit goes through
-          the git lane ses_d468c18abffejMuetBaRIhsclt after Oracle's W3 approval and around the window
+          untracked) when this was written; SUPERSEDED 2026-12-30: the tree is committed as 6687b6a081, 32d3da2ef8
+          and 99e36ccf78 and the tracked tree is clean (23.1)
         the preamble above (lines 1-71) was re-verified at 02:15 against the live rules file: sha256
           d995b12e778b7b0bbc998aead5892c3a2f1273b0bc9fa46b860d0fec3d3bc351, 7657 B, 71 numbered lines, highest
           73, item 1 says 71, rule 73 is the questions-tool rule, so the verbatim copy is still exact
@@ -11898,8 +11901,9 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
           the operator decides it, then cross-card
 
    23 W3 WINDOW RESULT 20261230-nemochonk_w3_prefill_measured_wave (supersedes the pending state in 22.11 and the
-      next-moves list in 22.15, and the uncommitted-tree line in 22.12)
-      23.1 Identity, timing and clean close
+      next-moves list in 22.15, and the uncommitted-tree line in 22.12; commit state and post-window work corrected
+      2026-12-30 08:30 in 23.1, 23.7, 23.8 and 23.11)
+      23.1 Identity, timing and clean close (commit state corrected 08:30)
         window 2026-12-30 02:21:58 to 06:05:49, 3 h 44 of a declared 5 h, owner gfx906-w3, session
           ses_d3b78360dffeT6T9CXt9cd1YpL, port 8010 only, CPUs 0-2,4-7
         binary 9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4 (the build-4 of 22.13), commit
@@ -11913,9 +11917,17 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         gates flat all window: min MemAvailable 10388 MiB (floor 2048), min VRAM headroom card2 925 / card3 950
           MiB (gate 512), card2 kernel lines 105, 0 GPU resets, 0 queue resets, 0 monitor aborts, 0 oom_kill after
           the cap fix, every scope swap 0, every engine VmSwap 0, every leg cached_tokens 0
-        commit state CHANGED since 22.12: HEAD is now 6687b6a081 (2026-12-30 02:25:48, the wave-3 code plus the
-          journals), so the wave IS committed; the only tracked engine change left is the post-lock timer fix in
-          engine/src/nemochonk/nc_engine.cu (19 insertions, 10 deletions), still uncommitted at 07:00
+        commit state, CORRECTED 2026-12-30 08:30 (the 07:00 lines saying 6687b6a081 and "timer fix uncommitted"
+          are superseded): HEAD is 99e36ccf787e0ca3c64279373ccdf79b6f52108d on nemochonk-merge, three commits on
+          from the W2 point and NOT pushed; refs/heads/main is still ea43a50df6, untouched
+          6687b6a081 02:25:48 wave 3 code plus journals; 32d3da2ef8 06:18:58 the timer fix; 99e36ccf78 08:11:30
+          the quality-gate fix plus the W3 records
+          99e36ccf78 = 41 files, 3768 insertions, 44 deletions: 16 modified tracked, 3 new journals
+            (window_20261230_w3_prefill_measured_wave, wider_mxfp4 implementation plan, wider_mxfp4 step 1
+            implementation), and 22 force-added out/ records (FINAL_REPORT, 7 RESULT, 2 FAILURE, legs_table.csv,
+            qs1/qs2_compare_fixed.json, 9 build 5 files)
+          tracked tree CLEAN at 08:30: git status shows no modification, only untracked files (164 porcelain
+            entries); push and merge to master stay with the operator (rule 11)
       23.2 HEADLINE: the read ring is the win of the campaign so far
         prefill 16k prompt: B0 reference 118.64 tok/s, ring ON 134.44 and 134.59 tok/s
         prefill 8k prompt: B0 115.41 and 115.52, ring ON 133.41 and 133.23
@@ -11962,23 +11974,51 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         Oracle APPROVED cause and fix at 03:27, and I read the fix in the working tree: the read is now
           cfg_.blocks[b] at :6652, :6668 and :6686, the refusal path clears need, and the fill is guarded by
           if (need > 0) at :6665-6676; compile exit 0
-        tree digest moved from 4534d9fe at lock to b9574750 post-fix, with nc_engine.cu the single modified file;
-          any future comparison must name which tree it means, and the rebuilt binary will be build 5 with a new
-          sha
-      23.8 QS2 FP16 quality: dPPL and KL pass, top-1 undecidable (RESULT_qs2_fp16_quality.txt)
+        tree digest moved from 4534d9fe at lock to b9574750 post-fix, with nc_engine.cu the single modified file
+        the fix is COMMITTED as 32d3da2ef8 (nc_engine.cu +19/-10 plus the journal), and build 5 is built from that
+          clean commit, not from a working tree
+        build 5 binary out/window_binaries_20261230_wave3_build5/standalone_gfx906_build/strata-nemochonk,
+          4,739,792 B, sha256 8395e04ea16186eb717262baac4cfbdd6d6d7a08382ef32ab7573591e1005a71, built 06:21,
+          MEASURED by me
+          gates PASS in the stronger clean-tree form: G2.1 head equals the expected commit and engine/ does not
+            differ from it; 15 switches present, 3 absent as in build 4; ldd gives libamdhip64.so.6 and
+            libhipblas.so.2 from /opt/rocm-6.1.0/lib and librocblas.so.4 from /home/srcds/rocm-gfx906-xnack/lib
+          the sha differs from build 4 although the size matches, because the -B directory path is embedded;
+            .text and .rodata differ too, and NcEngine::load is 33 bytes smaller, so it is a real code change
+          nc_unit_test sha 06b81a7a is byte-identical to build 4 ON PURPOSE: nc_unit_test.cpp.o is unchanged and
+            the object holds zero undefined references to NcEngine, so the linker never pulls nc_engine.cu.o from
+            the archive. THE TIMER FIX CANNOT BE TESTED THROUGH nc_unit_test; proving it needs a boot of B1/B1b
+          build 4 sha 9f76a5a2 stays the W3 window binary, untouched and never replaced; build 5 has never been
+            booted (W3_BUILD_NOTES.txt sections A-I are the record)
+      23.8 QS2 FP16 quality: dPPL and KL pass, top-1 INCONCLUSIVE, no PASS claimed (RESULT_qs2_fp16_quality.txt)
         Oracle ruling 2026-12-30 05:45, recorded verbatim in the RESULT file
-        both arms clear dPPL (0.5 pct bar), KL mean both directions (5e-3), KL p99 (5e-2) and the NaN bar
+        both arms clear dPPL (0.5 pct), KL mean both directions (5e-3), KL p99 (5e-2) and the NaN bar
         top-1 is INCONCLUSIVE, NOT an arm failure: C0's own top-1 disagreement is 0.989 pct, so the design
-          substitution T' = max(T, 3 x N0) moves the a1 bar from 99.0 to 97.033 pct and both Wilson lower bounds
-          (98.62 a1_rate, 98.67 a1) clear it
-        three script defects of the quality tool, all handed to fix lane ses_d3abb3deeffeSf6hPA55E9Qbon
-          a  the top-1 substitution was applied only for a2, so a floor-worse-than-bar gate prints FAIL where it
-             must print INCONCLUSIVE
-          b  _judge returns INCONCLUSIVE on a widened bar without saying so, which hides the same problem
-          c  a1's evidence regex expects "f16_f32" while the binary prints "f16 operands, f32 C", so a live arm
-             reads NOT MEASURED
-        quality/qs1_compare_fixed.json and quality/qs2_compare_fixed.json are that lane's output and were NOT
-          on disk at 07:00 (checked); until they land the top-1 verdict is open. No quality PASS is claimed for B6
+          substitution T' = max(T, 3 x N0) moves the bar from 99.0 to 97.033 pct and both arms' points and Wilson
+          lower bounds clear the widened bar
+        the script defects below were FIXED by lane ses_d3a4637cdffepwrPlDeV6hek5K and Oracle-APPROVED about 08:08
+          the fixes, read in tools/nemochonk_rounding_quality_gate.py and proven by its own run
+          a  _bars now widens the top-1 bar in the min sense: T' = min(T, 100 - 3 x N0 disagreement), giving
+             97.032967032967706 with kind floor_widened
+          b  the floor early-return is gone, so base and base_b receive the substitution too
+          c  evidence patterns now name the right arms: a1 is D-b2 and a1_rate is D-a, and old stored records
+             re-scan their leg log instead of trusting the pattern
+          d  _judge maps PASS on a floor_widened bar to INCONCLUSIVE, keeps FAIL as FAIL, and keeps an a2_sigma
+             clear as PASS
+          tests 33/33 (was 26), selftest 18/18 (was 15), pytest 1 passed, all three re-run by me at 08:30;
+            the old quality/qs1_compare.json and qs2_compare.json are untouched as the pre-fix history
+        corrected verdicts, quality/qs1_compare_fixed.json and qs2_compare_fixed.json, both committed in
+          99e36ccf78; read from the JSON by me
+          base_b (C0 control): every metric INCONCLUSIVE, overall NOT MEASURED - which is the honest reading of a
+            floor pair, and arm_live PASS
+          a1_rate (D-a): dPPL PASS +0.00491 pct, KL mean PASS 9.69e-4, KL reverse PASS 9.71e-4, p99 PASS 1.14e-2,
+            top-1 INCONCLUSIVE 98.767 against the widened 97.033 bar; NaN PASS, arm_live PASS
+          a1 (D-b2): dPPL PASS -0.00133 pct, KL 9.20e-4, reverse 9.25e-4, p99 1.04e-2, top-1 INCONCLUSIVE 98.812
+            against 97.033; NaN PASS, arm_live PASS
+          precheck and the P1-versus-P2 confirmation tier are NOT MEASURED in both files (no records), so the
+            pair counts show 2 NOT MEASURED in qs2 and 1 in qs1 (base_b's own)
+        STILL NO QUALITY PASS IS CLAIMED FOR B6: the arms pass every decidable bar and the top-1 criterion is
+          undecidable at this floor until rule 55 is fixed or the operator rules on the substituted bar
       23.9 Incidents, all recorded, none a gate breach
         the class-22 cgroup OOM: w3_env.sh exports NC_MEMORY_MAX_GB=22 for every boot, which fits class 20 (arena
           16.15 GiB) but not class 22 (18.03 GiB); the first ring boot died at 21.94 GiB anon with oom_memcg on
@@ -11994,7 +12034,8 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         the B0 nonce finding is in 23.3 and is the one that changes a gate's meaning
       23.10 NOT MEASURED in this window, each with its evidence file
         B1 (STRATA_NC_STREAM_STATS=2), B1b (level 3) and therefore Q2 the MoE expert stage share: the segfault
-          of 23.7, now fixed but not rebuilt
+          of 23.7; fixed, committed and rebuilt as build 5, but build 5 has never been booted, so the fix is
+          UNPROVEN until the next window boots it
         STRATA_NC_STREAM_STATS_DECODE, misses and promotion volume per token, union_experts over passes,
           cold_wait_ms, per-call phase split: flag and [nc-decode] row do not exist in this binary
         STRATA_NC_MXFP4_GROUP_TOKENS and the wider-MXFP4 multipliers: no arm, no leg, so Q2's denominator is
@@ -12010,17 +12051,22 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         F3's partial-equality max-abs-diff gate: no layer-output tap exists, not substituted
         B6 range gate (per-shape max |C|): no 65504 print in this binary; replaced by the arming dtype row, the
           empty scratch scan, QS1's 0 NaN/Inf over 24570 rows and the QS2 verdict
-      23.11 Next moves, in order
-        fix lane ses_d3abb3deeffeSf6hPA55E9Qbon finishes the quality-tool fix, *_fixed.json written and cited
-        Oracle review of that fix, then of this window's results
-        git lane commits the timer fix, the quality-gate fix and the journals
-        build 5 rebuild plus run_build_gates.sh against the new tree digest, and a new sha to quote
-        then decode TG plan rev 4 implementation and wider MXFP4 steps 2 and 3
+      23.11 Next moves and what is already done, CORRECTED 2026-12-30 08:30
+        DONE since the window: the quality-tool fix (23.8, Oracle approved about 08:08); the W3 report, APPROVED
+          06:44 after six substantive and two text defects were fixed; the timer fix committed as 32d3da2ef8;
+          build 5 built and gated (23.7); the commit as 99e36ccf78 (23.1)
+        open, in order
+          operator decision on push and on merge to master (rule 11); nothing here pushes
+          decode TG plan rev 4 implementation (30 tok/s target)
+          wider MXFP4 steps 2 and 3, both gated on B1 and Q2, which need a boot the fix makes possible
+          gpu staging and cross-card work, each only on an operator decision
+          the next window: prove the timer fix with B1/B1b level-2 and level-3 boots (nc_unit_test cannot, 23.7)
+            and run REG, whose cutoff this window lost at 05:31:58
       23.12 Recording state
-        sources read for this section: FINAL_REPORT_w3_prefill_measured_wave.txt (177 lines) and
-          journal/window_20261230_w3_prefill_measured_wave_20261230.md (42 lines), plus the RESULT files where a
-          number had to be checked
-        verified by me rather than quoted: the lock file, the 8009 health probe, the presence or absence of
-          quality/*_fixed.json, HEAD 6687b6a081 and its timestamp, the post-lock diff in nc_engine.cu, and the
-          ledger's 33 rows
+        sources read for this section: FINAL_REPORT_w3_prefill_measured_wave.txt (177 lines),
+          journal/window_20261230_w3_prefill_measured_wave_20261230.md (42 lines), W3_BUILD_NOTES.txt sections A-I,
+          and the two *_fixed.json files where a verdict had to be read
+        verified by me rather than quoted at 08:30: HEAD 99e36ccf78 with its parent 32d3da2ef8 and 6687b6a081,
+          refs/heads/main ea43a50df6, the clean tracked tree, the 41-file stat, build 5's and build 4's shas and
+          sizes, the identical nc_unit_test sha, 33/33 and 18/18 and 1 pytest re-run, and the *_fixed.json verdicts
         only brainfile.txt was written; no engine edit, no out/ edit, no build, no boot, no lock write, no commit
