@@ -92,6 +92,17 @@ static int nc_stream_stats_level() {
     return lvl;
 }
 
+// STRATA_NC_STREAM_STATS_DECODE: keeps the request window open for a single-token call and prints the per-call
+// [nc-decode] line beside the unchanged [nc-stream] one. Unset, empty or '0' is the shipped behaviour, where a
+// decode call ends the request window and stays silent; level 0 still prints nothing whatever this says.
+static bool nc_stream_stats_decode() {
+    static const bool on = []() {
+        const char* e = std::getenv("STRATA_NC_STREAM_STATS_DECODE");
+        return e != nullptr && e[0] != '\0' && e[0] != '0';
+    }();
+    return on;
+}
+
 // STRATA_NC_DSA_PROBE: the global block whose tile calls are timed one pair each (gate 0 item 4), or -1 when the
 // variable is unset or names no block. Read once, like STRATA_NC_STREAM_STATS above.
 static int nc_dsa_probe_block() {
@@ -231,6 +242,40 @@ struct NcStreamStats {
     std::vector<float> block_span_ms;
     std::vector<int> block_id;
     std::vector<NcMoeStageRecord> moe_stages;
+    // Per-call marks: the request window above spans a whole request, so a decode line rebased to it would print
+    // cumulative volumes and phase sums once per token. These are recorded at each call's own begin()/mark and
+    // only the [nc-decode] line reads them; the [nc-stream] line keeps reading the request accumulators.
+    double   call_mark_ms = 0.0;
+    uint64_t call_mark_bytes = 0;
+    uint64_t call_mark_rchar = 0;
+    // The seven phase accumulators as they stood at the call mark, so the decode line prints this call's phases.
+    double   call_base_router_sync_ms = 0.0;
+    double   call_base_cold_read_ms = 0.0;
+    double   call_base_h2d_copy_ms = 0.0;
+    double   call_base_gpu_sync_ms = 0.0;
+    double   call_base_cpu_join_ms = 0.0;
+    double   call_base_promo_ms = 0.0;
+    double   call_base_promo_read_ms = 0.0;
+    double   call_base_read_wait_ms = 0.0;
+    uint64_t call_base_batches = 0;
+    // The NcStats counters as they stood at the call mark: both are cumulative over the request, so this call's
+    // share is the difference.
+    uint64_t base_cpu_expert_misses = 0;
+    uint64_t base_lru_promotions = 0;
+    uint64_t base_cold_experts = 0;
+    // Deltas this call: cpu_expert_misses and lru_promotions against the marks above, cold_experts against the
+    // request accumulator. Read by the [nc-decode] line only.
+    uint64_t misses_call = 0;
+    uint64_t promo_call = 0;
+    uint64_t cold_experts_call = 0;
+    // D2's denominator: the union of missed experts summed over the layer passes of this call, and how many passes
+    // contributed. At T == 1 one pass is one token, so g = union_experts / passes.
+    uint64_t union_experts = 0;
+    uint64_t union_passes = 0;
+    uint64_t miss_tokens = 0;
+    // Host gap from the router wait of a layer to the cold read of its first missing expert: neither the read nor
+    // the H2D copy (both booked separately) is part of it.
+    double   cold_wait_ms = 0.0;
 
     void begin(const NcStats& s) {
         enabled = nc_stream_stats_level() >= 1;
@@ -250,6 +295,45 @@ struct NcStreamStats {
         block_span_ms.clear();
         block_id.clear();
         moe_stages.clear();
+        cold_wait_ms = 0.0;
+        union_experts = union_passes = miss_tokens = 0;
+        misses_call = promo_call = cold_experts_call = 0;
+        // The default path stays free of the mark: with the instrument off there is no window to rebase and no
+        // second clock read, so begin() costs exactly what it cost before this line existed.
+        if (enabled) mark_call(s, rchar_start);
+    }
+
+    // Opens one call's window against the request accumulators: every per-call figure is this call's share of the
+    // same counters, so nothing has to be reset mid-request and the [nc-stream] totals stay untouched.
+    void mark_call(const NcStats& s, uint64_t rchar_now) {
+        call_mark_ms = nc_mono_ms();
+        call_mark_bytes = s.host_file_stream_bytes;
+        call_mark_rchar = rchar_now;
+        call_base_router_sync_ms = router_sync_ms;
+        call_base_cold_read_ms = cold_read_ms;
+        call_base_h2d_copy_ms = h2d_copy_ms;
+        call_base_gpu_sync_ms = gpu_sync_ms;
+        call_base_cpu_join_ms = cpu_join_ms;
+        call_base_promo_ms = promo_ms;
+        call_base_promo_read_ms = promo_read_ms;
+        call_base_read_wait_ms = read_wait_ms;
+        call_base_batches = batches;
+        base_cpu_expert_misses = s.cpu_expert_misses;
+        base_lru_promotions = s.lru_promotions;
+        base_cold_experts = cold_experts;
+        cold_experts_call = 0;
+        union_experts = union_passes = miss_tokens = 0;
+        cold_wait_ms = 0.0;
+    }
+
+    // One layer pass counts its whole union of missed experts here. Both count sites call this so the T == 1 packet
+    // branch and the T > 1 bucket build can never drift apart. Cold experts of the pass must not be added twice:
+    // the packet branch passes its two lists, the grouped branch only the buckets, because its cold list is still
+    // empty at that point.
+    void count_pass(uint64_t experts, int tokens) {
+        union_experts += experts;
+        union_passes += 1;
+        miss_tokens += (uint64_t)tokens;
     }
 };
 
@@ -2730,7 +2814,7 @@ struct NcEngine::Impl {
     int sc_cold_rows = 0;
 
     void print_stream_stats(int chunk_tokens, double chunk_wall_ms, const NcStats& st) {
-        const NcStreamStats& s = stream_stats;
+        NcStreamStats& s = stream_stats;
         const uint64_t read_bytes = st.host_file_stream_bytes >= s.bytes_start ? st.host_file_stream_bytes - s.bytes_start : 0;
         const uint64_t streams = st.host_file_streams >= s.streams_start ? st.host_file_streams - s.streams_start : 0;
         const uint64_t rchar_now = nc_read_rchar();
@@ -2760,6 +2844,56 @@ struct NcEngine::Impl {
                      s.read_pipe_direct ? 1 : 0, s.read_pipe_repack ? 1 : 0,
                      s.read_wait_ms, s.reader_read_ms, s.reader_repack_ms, s.read_inflight_max,
                      (unsigned long long)s.short_reads, (unsigned long long)s.pread_fallbacks);
+        // STRATA_NC_STREAM_STATS_DECODE: one line per call, every volume and every phase a delta against the call
+        // mark, so a decode step reports its own numbers instead of the request's running totals. It prints for a
+        // single-token call and for a verify pass (T > 1), because g only exists where a pass carries several
+        // tokens; a prefill chunk adds no line beyond the [nc-stream] one.
+        if ((chunk_tokens == 1 || chunk_tokens <= nc_verify_legacy_rows) && nc_stream_stats_decode()) {
+            const uint64_t call_bytes = st.host_file_stream_bytes >= s.call_mark_bytes
+                                        ? st.host_file_stream_bytes - s.call_mark_bytes : 0;
+            const uint64_t rchar_now = nc_read_rchar();
+            const uint64_t call_rchar = rchar_now >= s.call_mark_rchar ? rchar_now - s.call_mark_rchar : 0;
+            s.misses_call = st.cpu_expert_misses >= s.base_cpu_expert_misses
+                            ? st.cpu_expert_misses - s.base_cpu_expert_misses : 0;
+            s.promo_call = st.lru_promotions >= s.base_lru_promotions
+                           ? st.lru_promotions - s.base_lru_promotions : 0;
+            s.cold_experts_call = s.cold_experts >= s.base_cold_experts
+                                  ? s.cold_experts - s.base_cold_experts : 0;
+            const uint64_t misses = s.misses_call;
+            const uint64_t promos = s.promo_call;
+            const double call_wall = nc_mono_ms() - s.call_mark_ms;
+            const double call_mib = (double)call_bytes / 1048576.0;
+            // misses counts every token of every pass, so a pass's own miss count is misses / miss_tokens: that
+            // is the design's "missed experts of one token", and g = (union per pass) / (one token's misses).
+            const double miss_per_token_pass = s.miss_tokens > 0 ? (double)misses / (double)s.miss_tokens : 0.0;
+            const double union_per_pass = s.union_passes > 0
+                                          ? (double)s.union_experts / (double)s.union_passes : 0.0;
+            const double g = s.union_passes > 0 && s.miss_tokens > 0 && misses > 0
+                             ? union_per_pass / miss_per_token_pass : 0.0;
+            const double miss_per_token = chunk_tokens > 0 ? (double)misses / (double)chunk_tokens : 0.0;
+            std::fprintf(stderr,
+                         "[nc-decode] call_tokens=%d call_wall_ms=%.3f misses=%llu misses_per_token=%.3f "
+                         "promotions=%llu cold_experts=%llu volume_MiB=%.4f volume_MiB_per_token=%.4f "
+                         "rchar_delta=%llu union_experts=%llu union_passes=%llu miss_tokens=%llu "
+                         "union_per_pass=%.3f misses_per_pass_token=%.3f g=%.4f router_sync_ms=%.3f cold_read_ms=%.3f h2d_copy_ms=%.3f "
+                         "gpu_sync_ms=%.3f cpu_join_ms=%.3f promo_ms=%.3f promo_read_ms=%.3f "
+                         "cold_wait_ms=%.3f read_wait_ms=%.3f batches=%llu\n",
+                         chunk_tokens, call_wall, (unsigned long long)misses, miss_per_token,
+                         (unsigned long long)promos, (unsigned long long)s.cold_experts_call,
+                         call_mib, chunk_tokens > 0 ? call_mib / (double)chunk_tokens : 0.0,
+                         (unsigned long long)call_rchar, (unsigned long long)s.union_experts,
+                         (unsigned long long)s.union_passes, (unsigned long long)s.miss_tokens,
+                         union_per_pass, miss_per_token_pass, g,
+                         s.router_sync_ms - s.call_base_router_sync_ms,
+                         s.cold_read_ms - s.call_base_cold_read_ms,
+                         s.h2d_copy_ms - s.call_base_h2d_copy_ms,
+                         s.gpu_sync_ms - s.call_base_gpu_sync_ms,
+                         s.cpu_join_ms - s.call_base_cpu_join_ms,
+                         s.promo_ms - s.call_base_promo_ms,
+                         s.promo_read_ms - s.call_base_promo_read_ms,
+                         s.cold_wait_ms, s.read_wait_ms - s.call_base_read_wait_ms,
+                         (unsigned long long)(s.batches - s.call_base_batches));
+        }
         std::fflush(stderr);
     }
 
@@ -3440,6 +3574,9 @@ struct NcEngine::Impl {
         const std::vector<int32_t> no_ks;   // the empty stand-in read when the table is off
         std::vector<int> promote_candidates;
         uint64_t pre_chunk_lru = 0;
+        // When this layer's router wait finished (STRATA_NC_STREAM_STATS only, else 0): the start of the host gap
+        // that ends at the layer's first cold read, so cold_wait_ms holds neither the read nor the H2D copy.
+        double router_done_ms = 0.0;
         // --nc-read-ring: the layer's slice of the read pipeline. cold_pre_on false means this layer reads
         // inline, exactly as before, and the consumer then has one branch and no new state.
         int  cold_pre_base = 0;    // absolute index of this layer's first batch
@@ -3578,7 +3715,10 @@ struct NcEngine::Impl {
         const bool st = stream_stats.enabled;
         double t_router = st ? nc_mono_ms() : 0.0;
         cudaEventSynchronize(g.ev_router);
-        if (st) stream_stats.router_sync_ms += nc_mono_ms() - t_router;
+        if (st) {
+            stream_stats.router_sync_ms += nc_mono_ms() - t_router;
+            plan.router_done_ms = nc_mono_ms();
+        }
 
         plan.cpu_groups.clear();
         if (sc_rows > 0) {
@@ -3734,6 +3874,10 @@ struct NcEngine::Impl {
                     }
                 }
             }
+            // This pass's union of missed experts: every miss landed in one of these two lists (host-resident at
+            // the group above, past-budget at the staged one), and the grouped branch's cpu_buckets are not built
+            // on this path, so nothing is counted twice.
+            if (st) stream_stats.count_pass((uint64_t)(plan.cpu_groups.size() + plan.cold_pcie.size()), T);
             plan.n_gpu_tasks = gcnt;
             plan.n_peer_tasks = pcnt;
             // This launch's resident task rows are [0, gcnt); the staged cold experts of this layer continue after
@@ -3817,6 +3961,16 @@ struct NcEngine::Impl {
                         }
                     }
                 }
+            }
+            // This pass's union of missed experts: every miss of the pass is in a bucket by now, and the cold list
+            // is still empty (it is filled by the emission loop below), so the buckets are the whole union and
+            // adding cold_pcie here would double count.
+            if (st) {
+                uint64_t pass_union = 0;
+                for (int e = 0; e < E; ++e) {
+                    if (!cpu_buckets[(size_t)e].empty()) ++pass_union;
+                }
+                stream_stats.count_pass(pass_union, T);
             }
             if (promote_thresh > 0 && !m.pinned_mxfp4_no_host && m.vram_slots > 0) {
                 const int max_cands = (T >= 32) ? MoeLayerWeights::MAX_PROMO_BATCH : 1;
@@ -4394,9 +4548,18 @@ struct NcEngine::Impl {
                     const size_t off = (size_t)si * m.eb.total();
                     {
                         std::string rerr;
+                        // The host gap of this layer ends at its first cold read of the visit, from the router
+                        // wait to here, exactly as the chunk-major bracket records it: the batch event wait stays
+                        // gpu_sync_ms and the read stays cold_read_ms.
+                        const double t_wait = st ? nc_mono_ms() : 0.0;
                         double t = st ? nc_mono_ms() : 0.0;
                         const bool ok = read_expert_blob(m, e, cfg, h_stage_base + off, rerr);
-                        if (st) { stream_stats.cold_read_ms += nc_mono_ms() - t; stream_stats.cold_experts++; }
+                        if (st) {
+                            stream_stats.cold_read_ms += nc_mono_ms() - t;
+                            stream_stats.cold_experts++;
+                            if (cbase == 0 && si == 0)
+                                stream_stats.cold_wait_ms += std::max(0.0, t_wait - plan.router_done_ms);
+                        }
                         if (!ok) { err = rerr; return false; }
                     }
                     const uint8_t* dw1_p = d_stage_base + off;
@@ -4664,9 +4827,17 @@ struct NcEngine::Impl {
                     // the GPU still reads. A piped batch has both cases already materialised by the readers.
                     if (!piped) {
                         std::string rerr;
+                        // The host gap of this layer ends at its first cold read: from the router wait to here,
+                        // with the batch event wait and the read itself booked as gpu_sync_ms and cold_read_ms.
+                        const double t_wait = st ? nc_mono_ms() : 0.0;
                         double t = st ? nc_mono_ms() : 0.0;
                         const bool ok = read_expert_blob(m, e, cfg, h_stage_base + off, rerr);
-                        if (st) { stream_stats.cold_read_ms += nc_mono_ms() - t; stream_stats.cold_experts++; }
+                        if (st) {
+                            stream_stats.cold_read_ms += nc_mono_ms() - t;
+                            stream_stats.cold_experts++;
+                            if (base == 0 && si == 0)
+                                stream_stats.cold_wait_ms += std::max(0.0, t_wait - plan.router_done_ms);
+                        }
                         if (!ok) { err = rerr; return false; }
                     }
                     const uint8_t* dw1_p = d_stage_base + off;
@@ -8183,16 +8354,19 @@ bool NcEngine::forward_input_impl(const int* token_ids, const uint16_t* emb_bf16
     }
 
     // STRATA_NC_STREAM_STATS: accumulators span one request (reset_stats() at its start) and one line is
-    // printed per prefill chunk. A decode call (T == 1) ends the request window and stays silent.
-    const bool stream_stats_on = impl_->stream_stats.enabled && T > 1;
+    // printed per prefill chunk. A decode call (T == 1) ends the request window and stays silent, unless
+    // STRATA_NC_STREAM_STATS_DECODE keeps the window open and adds the per-call [nc-decode] line.
+    static const bool st_dec = nc_stream_stats_decode();
+    const bool stream_stats_on = impl_->stream_stats.enabled && (T > 1 || st_dec);
     // Level 2 stage timers are a prefill instrument: a decode step records nothing and pays no drain, exactly as
     // the [nc-stream] line itself is silent there.
     const bool stage_on = impl_->stream_stats.perf && T > 1;
     double stream_stats_t0 = 0.0;
     if (stream_stats_on) {
         if (!impl_->stream_stats.active) impl_->stream_stats.begin(stats_);
+        else impl_->stream_stats.mark_call(stats_, nc_read_rchar());
         stream_stats_t0 = nc_mono_ms();
-    } else if (impl_->stream_stats.enabled && impl_->stream_stats.active && T == 1) {
+    } else if (impl_->stream_stats.enabled && impl_->stream_stats.active && T == 1 && !st_dec) {
         impl_->stream_stats.active = false;
     }
 
@@ -8545,11 +8719,13 @@ bool NcEngine::forward_superchunk(const int* token_ids, int T, bool need_full_lo
     const int H = cfg_.dim;
     const int R = cfg_.num_residuals;
     const int n_gpus = (int)impl_->gpus.size();
-    const bool stream_stats_on = impl_->stream_stats.enabled && T > 1;
+    static const bool st_dec = nc_stream_stats_decode();
+    const bool stream_stats_on = impl_->stream_stats.enabled && (T > 1 || st_dec);
     const bool stage_on = impl_->stream_stats.perf && T > 1;
     double stream_stats_t0 = 0.0;
     if (stream_stats_on) {
         if (!impl_->stream_stats.active) impl_->stream_stats.begin(stats_);
+        else impl_->stream_stats.mark_call(stats_, nc_read_rchar());
         stream_stats_t0 = nc_mono_ms();
     }
 
