@@ -232,7 +232,14 @@ CFG = {'b0_ref': 'W3 reference, class 20, no arm env, F1+F4+tiles ON by default'
        'dec_stepA': 'class 20k, chunk 1024, reserve 1.0, --lookup 3 --lookup-max-t 5'}
 KIND = {'lw3_ref_8k_a': 'warm-up', 'lw3_r_off_8k_warm': 'warm-up', 'lw3_r_on_8k_warm': 'warm-up',
         'f3_on_8k_warm': 'warm-up', 'f3_res_8k_warm': 'warm-up', 'lw3_det_8k_warm': 'warm-up',
-        'w3_throw_da': 'throwaway', 'w3_throw_db2': 'throwaway', 'lw3_probe_120k': 'confirmation'}
+        'w3_throw_da': 'throwaway', 'w3_throw_db2': 'throwaway', 'lw3_probe_120k': 'confirmation',
+        'lw3_t_8k_L2': 'not measured', 'lw3_t_16k_L2': 'not measured', 'lw3_t_8k_L3': 'not measured',
+        'lw3_r_norepack_16k': 'not run'};
+NOT_MEASURED_NOTE = {
+    'lw3_t_8k_L2': 'STRATA_NC_STREAM_STATS=2 segfaults in NcEngine::load before any leg: see FAILURE_timer_level2_load_segfault.txt',
+    'lw3_t_16k_L2': 'same load-time segfault, no leg ran',
+    'lw3_t_8k_L3': 'same code path (level read once per process), no boot was attempted',
+    'lw3_r_norepack_16k': 'dropped against the clock; the repack share of the ring gain is NOT MEASURED'}
 
 def main():
     rows = []
@@ -242,7 +249,9 @@ def main():
         r['chunk'] = CHUNK.get(boot, '')
         if not r.get('S') or r.get('S') == 'unset':
             r['S'] = SVAL.get(boot, '')
-        if not os.path.exists(os.path.join(EV, boot + '_preboot.txt')):
+        if leg in NOT_MEASURED_NOTE:
+            r['notes'] = NOT_MEASURED_NOTE[leg]
+        elif not os.path.exists(os.path.join(EV, boot + '_preboot.txt')):
             r['notes'] = 'pending: no preboot file yet'
         rows.append(r)
     out = os.environ.get('NC_LEGS_TABLE_OUT') or os.path.join(EV, 'legs_table.csv')

@@ -1,1 +1,41 @@
 w00 base: exit 0 in 104.2 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha c261a097be9597ba, evidence no arm switch declared, log out/qgate_w3/logs/base_w00.log
+w01 base: exit 0 in 96.9 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha 8b2428e6094b743a, evidence no arm switch declared, log out/qgate_w3/logs/base_w01.log
+w02 base: exit 0 in 96.9 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha 59220d287e56ca28, evidence no arm switch declared, log out/qgate_w3/logs/base_w02.log
+w03 base: exit 0 in 100.4 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha 4d25b5b4b98a1063, evidence no arm switch declared, log out/qgate_w3/logs/base_w03.log
+w04 base: exit 0 in 98.3 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha c2e3260a69062ecc, evidence no arm switch declared, log out/qgate_w3/logs/base_w04.log
+w05 base: exit 0 in 96.4 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha 25b762c4f5426a44, evidence no arm switch declared, log out/qgate_w3/logs/base_w05.log
+w00 base_b: exit 0 in 102.5 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha 18eda2e682710535, evidence no arm switch declared, log out/qgate_w3/logs/base_b_w00.log
+w01 base_b: exit 0 in 113.5 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha 6c2c0a503d56c3cb, evidence no arm switch declared, log out/qgate_w3/logs/base_b_w01.log
+w02 base_b: exit 0 in 99.0 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha cc247cbd5b185408, evidence no arm switch declared, log out/qgate_w3/logs/base_b_w02.log
+w03 base_b: exit 0 in 92.6 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha 350c29a6940f8c1e, evidence no arm switch declared, log out/qgate_w3/logs/base_b_w03.log
+w04 base_b: exit 0 in 101.9 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha 2c31a6db6dc2afa9, evidence no arm switch declared, log out/qgate_w3/logs/base_b_w04.log
+w05 base_b: exit 0 in 100.1 s, final_norm 50331648 B of 50331648 expected (4096 rows x 3072 x 4), sha 0e8dc4bb238a9594, evidence no arm switch declared, log out/qgate_w3/logs/base_b_w05.log
+  head 262144/262144 rows
+w00 base vs base_b: PPL 5.979084 / 5.973193, dPPL -0.0985 %, KL 6.352e-04/6.389e-04, p99 6.729e-03, top-1 98.803 % (lower 98.422), non-finite 0, final_norm differs
+  head 262144/262144 rows
+w01 base vs base_b: PPL 6.956461 / 6.960047, dPPL +0.0515 %, KL 7.066e-04/7.514e-04, p99 6.753e-03, top-1 99.096 % (lower 98.757), non-finite 0, final_norm differs
+  head 262144/262144 rows
+w02 base vs base_b: PPL 4.214718 / 4.210064, dPPL -0.1104 %, KL 9.468e-04/9.296e-04, p99 1.195e-02, top-1 98.974 % (lower 98.617), non-finite 0, final_norm differs
+  head 262144/262144 rows
+w03 base vs base_b: PPL 3.967761 / 3.974445, dPPL +0.1685 %, KL 1.139e-03/1.148e-03, p99 1.306e-02, top-1 99.096 % (lower 98.757), non-finite 0, final_norm differs
+  head 262144/262144 rows
+w04 base vs base_b: PPL 6.418480 / 6.421261, dPPL +0.0433 %, KL 7.081e-04/7.091e-04, p99 6.976e-03, top-1 99.023 % (lower 98.673), non-finite 0, final_norm differs
+  head 262144/262144 rows
+w05 base vs base_b: PPL 6.238627 / 6.236552, dPPL -0.0333 %, KL 6.026e-04/6.019e-04, p99 6.640e-03, top-1 99.072 % (lower 98.729), non-finite 0, final_norm differs
+=== C0 floor (same binary twice) ===
+base vs base_b: 6 windows, 24570 rows, dPPL +0.0020 %, KL 7.897e-04 / rev 7.965e-04, p99 8.960e-03, top-1 99.011 %, byte identical 0/6
+N0 note: C0 shows a non-zero floor: every bar becomes max(bar, 3 x N0) and the substitution is recorded with the number it replaced
+=== arms ===
+arm     metric                 value         bar  verdict
+base_b  dppl_pct         -0.00347258        0.02  INCONCLUSIVE
+base_b  kl_mean          0.000789708       1e-05  FAIL
+base_b  kl_rev_mean      0.000796498       1e-05  FAIL
+base_b  kl_p99            0.00896037       0.001  FAIL
+base_b  top1_pct              99.011        99.9  FAIL
+base_b  nan                        0           0  PASS
+base_b  arm_live                PASS              the control arm carries no switch to prove, and all 6 leg records are complete legs (exit 0, full final_norm, rows match the window)
+base_b  precheck        NOT MEASURED              P0 top-32 ids, drift and finiteness
+base_b  P1-vs-P2                                  NOT MEASURED: no P2 compare record: the confirmation tier did not run
+base_b  OVERALL                                   FAIL
+counts: {'PASS': 0, 'FAIL': 1, 'INCONCLUSIVE': 0, 'NOT MEASURED': 0}
+report: /mnt/srcds/land-nemochonk/merge/out/nemochonk_window_20261230_w3_prefill_measured_wave/quality/qs1_compare.json

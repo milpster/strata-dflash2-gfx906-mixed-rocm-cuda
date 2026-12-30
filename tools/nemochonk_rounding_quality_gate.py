@@ -24,7 +24,8 @@ Modes, in the order a window runs them:
   --precheck    the P0 tier: the engine's own top-32 logits and last-row logits of two arms, compared id by id,
                 plus a finiteness scan of both final_norm dumps.  Catches a broken arm before the head runs.
   --compare     the verdicts.  Reads every pair, precheck and functional record under <work>, takes the floor N0
-                from the base-versus-base pair, applies the floor-first rule bar' = max(bar, 3 N0), and reports
+                from the base-versus-base pair, applies the floor-first rule bar' = max(bar, 3 N0) for the max-sense metrics and bar' = min(bar,
+                100 - 3 N0) for top-1, and reports
                 PASS / FAIL / INCONCLUSIVE / NOT MEASURED per arm and per metric.
   --functional  the P3 tier against a running server on 8010: the needle set (tools/needle_bench.py, reused),
                 40 short QA items, 8 reasoning items, and greedy token agreement over 16 prompts, with a throwaway
@@ -131,13 +132,13 @@ ARMS = {    "base": {"label": "base", "bars": "floor", "env": {},
            "note": "FP16 prompt GEMM, the D-b2 variant (f16 in, f32 out); 2 = D-b2 per "
                    "journal/nemochonk_fp16_prompt_gemm_implementation_plan_20261229.md:256. This is the NUMERIC "
                    "CONTROL, not B6's rate arm: see a1_rate",
-           "evidence": [_ARM_LINE(r"prompt[ _-]?gemm", r"f16_f32(?![\w])")]},
+           "evidence": [_ARM_LINE(r"prompt[ _-]?gemm", r"arm D-b2")]},
     "a1_rate": {"label": "a1_rate", "bars": "a1", "env": {"STRATA_NC_F16_PROMPT_GEMM": "1"},
                 "note": "the same switch at 1 = D-a (f16 in, f16 C, f32 accumulate), the arm B6 in "
                         "journal/nemochonk_fp16_prompt_gemm_implementation_plan_20261229.md:96 rates as the 2x "
                         "lever. Its extra C narrowing (2^-11 into f16 before bf16) is a rounding on top of the "
                         "operand rounding and is the one the sign-off must name (:334-336)",
-                "evidence": [_ARM_LINE(r"prompt[ _-]?gemm", r"f16(?!_f32)")]},
+                "evidence": [_ARM_LINE(r"prompt[ _-]?gemm", r"arm D-a(?![\w])")]},
     "a2": {"label": "a2", "bars": "a2", "env": {"STRATA_NC_STAGE_HOST_MISS": "1"},
            "note": "GPU staging of host-miss experts; flag and env mirror per "
                    "journal/nemochonk_gpu_staging_host_miss_experts_implementation_plan_20261229.md:372",
@@ -1055,22 +1056,33 @@ def _bars(arm_spec: dict, floor: dict, overrides: dict) -> dict:
     bars = {"source": name, "provisional": TOP1_BAR_PROVISIONAL,
             "dppl_pct": base["dppl_pct"], "kl_mean": base["kl_mean"], "kl_p99": base["kl_p99"],
             "top1_pct": base["top1_pct"], "substituted": {}}
-    if name == "floor" or not floor.get("available"):
+    if not floor.get("available"):
         return bars
+    # The floor is applied to EVERY arm, control arms included: a control leg is the same binary as the other
+    # control leg and shows the same floor, so a floor bar it cannot meet is INCONCLUSIVE, not a clean pass.
     subs = floor.get("substitutions") or {}
     for key in ("dppl_pct", "kl_mean", "kl_p99"):
         candidate = FLOOR_MULTIPLE * float(subs.get(key) or 0.0)
         if candidate > bars[key]:
-            bars["substituted"][key] = {"from": bars[key], "to": candidate,
+            bars["substituted"][key] = {"from": bars[key], "to": candidate, "kind": "floor_widened",
                                        "why": f"max(bar, {FLOOR_MULTIPLE:g} x |N0|), |N0| = {subs.get(key)}"}
             bars[key] = candidate
+    # Top-1 is a MIN-sense metric, so the floor widens DOWNWARD: T' = min(T, 100 - 3 x N0 disagreement).
+    disagreement = FLOOR_MULTIPLE * float(subs.get("top1_disagreement_pct") or 0.0)
+    widened = 100.0 - disagreement
+    if widened < bars["top1_pct"]:
+        bars["substituted"]["top1_pct"] = {
+            "from": bars["top1_pct"], "to": widened, "kind": "floor_widened",
+            "why": (f"min(bar, 100 - {FLOOR_MULTIPLE:g} x N0 top-1 disagreement); N0 disagreement = "
+                    f"{subs.get('top1_disagreement_pct')} %")}
+        bars["top1_pct"] = widened
     # The A2 top-1 bar is also held three sigma below what C0's self-agreement measured (design section 6).
-    if name == "a2" and floor.get("available"):
+    if name == "a2":
         sigma = float(subs.get("top1_sigma_pp") or 0.0)
         candidate = min(bars["top1_pct"], float(floor["top1_pct"]) - 3.0 * sigma)
         if candidate < bars["top1_pct"]:
             bars["substituted"]["top1_pct"] = {
-                "from": bars["top1_pct"], "to": candidate,
+                "from": bars["top1_pct"], "to": candidate, "kind": "a2_sigma",
                 "why": f"min(bar, C0 top-1 {floor['top1_pct']:.4f} % - 3 sigma of {sigma:.4f} points)"}
             bars["top1_pct"] = candidate
     return bars
@@ -1129,12 +1141,14 @@ def mode_compare(args) -> int:
         pre = [x for x in (_read_or_none(precheck_path(work, args.base_arm, arm, i))
                            for i, _ in windows) if x]
         pre_ok = bool(pre) and all(bool(x.get("ok")) for x in pre)
-        per_metric["dppl_pct"] = _judge(dppl, bars["dppl_pct"], "max")
-        per_metric["kl_mean"] = _judge(kl_mean, bars["kl_mean"], "max")
-        per_metric["kl_rev_mean"] = _judge(kl_rev, bars["kl_mean"], "max")
-        per_metric["kl_p99"] = _judge(kl_p99, bars["kl_p99"], "max")
+        subs = bars.get("substituted") or {}
+        per_metric["dppl_pct"] = _judge(dppl, bars["dppl_pct"], "max", substitution=subs.get("dppl_pct"))
+        per_metric["kl_mean"] = _judge(kl_mean, bars["kl_mean"], "max", substitution=subs.get("kl_mean"))
+        per_metric["kl_rev_mean"] = _judge(kl_rev, bars["kl_mean"], "max", substitution=subs.get("kl_mean"))
+        per_metric["kl_p99"] = _judge(kl_p99, bars["kl_p99"], "max", substitution=subs.get("kl_p99"))
         per_metric["top1_pct"] = _judge({"point": 100.0 * top1_count / rows_total, "lo": 100.0 * lo,
-                                         "hi": 100.0 * hi}, bars["top1_pct"], "min", lower_bound=True)
+                                         "hi": 100.0 * hi}, bars["top1_pct"], "min", lower_bound=True,
+                                        substitution=subs.get("top1_pct"))
         per_metric["nan"] = {"verdict": "PASS" if nonfinite == 0 else "FAIL", "value": nonfinite,
                              "bar": 0, "detail": "NaN/Inf rows across both arms of every window"}
         evidence = _arm_evidence(work, arm, windows, arms[arm])
@@ -1188,8 +1202,14 @@ def _dppl_bootstrap(work, arm_a, arm_b) -> dict:
             "windows": boot["windows"], "iters": boot["iters"], "seed": boot["seed"]}
 
 
-def _judge(stats, bar, sense, lower_bound=False) -> dict:
-    """One metric against its bar. The top-1 gate uses the Wilson LOWER bound, the rest the point."""
+def _judge(stats, bar, sense, lower_bound=False, substitution=None) -> dict:
+    """One metric against its bar. The top-1 gate uses the Wilson LOWER bound, the rest the point.
+
+    A bar the noise floor widened (kind "floor_widened") cannot certify an arm: a value that clears it is
+    INCONCLUSIVE, because the floor itself meets it every time (design section 4). A value that misses the
+    widened bar is still FAIL, and the A2 three-sigma tightening (kind "a2_sigma") is a real bar, so a clear
+    on it stays PASS.
+    """
     if stats is None or stats.get("missing"):
         return {"verdict": "NOT MEASURED", "bar": bar, "detail": "no per-position series on disk"}
     point = stats["point"]
@@ -1208,10 +1228,45 @@ def _judge(stats, bar, sense, lower_bound=False) -> dict:
         verdict = "INCONCLUSIVE"
     else:
         verdict = "FAIL"
+    detail = (f"bar {'<=' if sense == 'max' else '>='} {bar:g}, judged on the "
+              f"{'Wilson lower bound' if lower_bound else 'point estimate'}")
+    if verdict == "PASS" and (substitution or {}).get("kind") == "floor_widened":
+        verdict = "INCONCLUSIVE"
+        detail += (f"; bar widened by the C0 floor ({substitution['from']:g} -> {substitution['to']:g}), so a "
+                   f"clear does not certify the arm")
     return {"verdict": verdict, "point": point, "lo": lo, "hi": hi, "bar": bar, "sense": sense,
-            "judged": judged,
-            "detail": f"bar {'<=' if sense == 'max' else '>='} {bar:g}, judged on the "
-                      f"{'Wilson lower bound' if lower_bound else 'point estimate'}"}
+            "judged": judged, "substitution": substitution, "detail": detail}
+
+
+def _evidence_patterns(spec) -> list:
+    """One arm's evidence patterns in the (regex, minimum) shape scan_evidence reports them in."""
+    patterns = list((spec or {}).get("evidence") or ())
+    if len(patterns) == 1 and isinstance(patterns[0], dict) and "all" in patterns[0]:
+        patterns = list(patterns[0]["all"])
+    return [(str(spec[0] if isinstance(spec, (tuple, list)) else spec),
+             int(spec[1] if isinstance(spec, (tuple, list)) else 1)) for spec in patterns]
+
+
+def _evidence_changed(record, spec) -> bool:
+    """True when the arm's current pattern is not the one the leg's stored evidence was judged with."""
+    if not _evidence_patterns(spec):
+        return False
+    stored = [((item or {}).get("pattern"), int((item or {}).get("min") or 1))
+              for item in (((record.get("evidence") or {}).get("patterns")) or [])]
+    return stored != _evidence_patterns(spec)
+
+
+def _read_log(path):
+    """A leg's stderr log, resolved against the repository root; None when it is not on disk."""
+    if not path:
+        return None
+    log = Path(path)
+    if not log.is_absolute():
+        log = ROOT / log
+    try:
+        return log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
 
 
 def _arm_evidence(work, arm, windows, spec=None) -> dict:
@@ -1244,20 +1299,33 @@ def _arm_evidence(work, arm, windows, spec=None) -> dict:
         return {"verdict": "PASS",
                 "detail": f"the control arm carries no switch to prove, and all {len(records)} leg records "
                           f"are complete legs (exit 0, full final_norm, rows match the window)"}
-    live = [bool(r.get("evidence_live")) for r in records]
+    live, rescanned = [], []
+    for r in records:
+        stored = bool(r.get("evidence_live"))
+        # A stored verdict is only a verdict about the pattern that was current when the leg ran. When the arm's
+        # pattern has been corrected since, the leg's own log is the evidence, not the stale boolean.
+        if _evidence_changed(r, spec):
+            text = _read_log(r.get("log"))
+            if text is not None:
+                stored = bool(scan_evidence(text, spec["evidence"])["live"])
+                rescanned.append(f"w{int(r.get('window')):02d}")
+        live.append(stored)
     mentions = {}
     for r in records:
         mentions.update(r.get("binary_mentions_env") or {})
+    note = (f"; re-scanned {', '.join(rescanned)} with the arm's current pattern, because the record was "
+            f"written with an older one" if rescanned else "")
     if all(live):
         shown = [f"{k}: {'in binary' if v else 'ABSENT from binary'}" for k, v in mentions.items()]
         return {"verdict": "PASS", "detail": "every leg's log carries the arm's evidence pattern"
-                + (f" ({'; '.join(shown)})" if shown else "")}
+                + (f" ({'; '.join(shown)})" if shown else "") + note}
     if not any(live):
         shown = [f"{k} {'in binary' if v else 'ABSENT from binary'}" for k, v in mentions.items()]
         return {"verdict": "NOT MEASURED",
                 "detail": "no leg's log carries the arm's evidence pattern, so the arm may not have run"
-                          + (f" ({'; '.join(shown)})" if shown else "")}
-    return {"verdict": "INCONCLUSIVE", "detail": f"{sum(live)} of {len(live)} legs carry the evidence pattern"}
+                          + (f" ({'; '.join(shown)})" if shown else "") + note}
+    return {"verdict": "INCONCLUSIVE",
+            "detail": f"{sum(live)} of {len(live)} legs carry the evidence pattern" + note}
 
 
 def _p1_vs_p2(args, work, arm, bars) -> dict:
@@ -1790,10 +1858,34 @@ def mode_selftest(args) -> int:
           f"point 0.1, interval [0.05, 0.6], bar 0.5 -> {verdict['verdict']}")
 
     bars = _bars({"bars": "a1"}, {"available": True, "substitutions": {"dppl_pct": 0.4, "kl_mean": 1e-9,
-                                                                     "kl_p99": 1e-7}}, {})
+                                                                       "kl_p99": 1e-7,
+                                                                       "top1_disagreement_pct": 0.7}}, {})
     check("the floor widens a bar only when 3 x N0 exceeds it",
-          abs(bars["dppl_pct"] - 1.2) < 1e-9 and abs(bars["kl_mean"] - 5.0e-3) < 1e-12,
+          abs(bars["dppl_pct"] - 1.2) < 1e-9 and abs(bars["kl_mean"] - 5.0e-3) < 1e-12
+          and bars["substituted"]["dppl_pct"]["kind"] == "floor_widened",
           f"dPPL bar {bars['dppl_pct']:g} (3 x 0.4), KL bar {bars['kl_mean']:g} (unchanged)")
+
+    control = _bars({"bars": "floor"}, {"available": True, "substitutions": {"dppl_pct": 0.02}}, {})
+    check("a control arm is widened by the floor too, and its record is kept",
+          abs(control["dppl_pct"] - 0.06) < 1e-12 and control["substituted"]["dppl_pct"]["kind"] == "floor_widened",
+          f"floor arm dPPL bar {control['dppl_pct']:g} (3 x 0.02), so a control clear is INCONCLUSIVE")
+
+    widened = _judge({"point": 0.05, "lo": 0.01, "hi": 0.09}, control["dppl_pct"], "max",
+                     substitution=control["substituted"]["dppl_pct"])
+    failed_widened = _judge({"point": 0.50, "lo": 0.40, "hi": 0.60}, control["dppl_pct"], "max",
+                            substitution=control["substituted"]["dppl_pct"])
+    check("clearing a floor-widened bar is INCONCLUSIVE and missing it is FAIL",
+          widened["verdict"] == "INCONCLUSIVE" and failed_widened["verdict"] == "FAIL",
+          f"0.05 % against 0.06 %: {widened['verdict']}; 0.50 %: {failed_widened['verdict']}")
+
+    sigma_bars = _bars({"bars": "a2"}, {"available": True, "top1_pct": 99.5,
+                                       "substitutions": {"top1_sigma_pp": 0.4}}, {})
+    sigma_clear = _judge({"point": 99.7, "lo": 99.6, "hi": 99.9}, sigma_bars["top1_pct"], "min",
+                         lower_bound=True, substitution=sigma_bars["substituted"]["top1_pct"])
+    check("the A2 three-sigma tightening is a real bar: a clear on it stays PASS",
+          sigma_bars["substituted"]["top1_pct"]["kind"] == "a2_sigma" and sigma_clear["verdict"] == "PASS",
+          f"top-1 bar {sigma_bars['top1_pct']:.4f} % (kind a2_sigma), 99.6 % lower bound -> "
+          f"{sigma_clear['verdict']}")
 
     failed = [c for c in checks if not c["ok"]]
     payload = {"schema": SCHEMA, "mode": "selftest", "created": now_iso(),

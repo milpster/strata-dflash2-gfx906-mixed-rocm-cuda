@@ -25,9 +25,9 @@ want() {
     f16)        case "$BOOT" in b6_f16_da*) v=1 ;; b6_f16_db2*) v=2 ;; *) v=unset ;; esac ;;
     partials)   case "$BOOT" in f3_partials_on*) v=1 ;; f3_partials_reserve*) v=reserve ;; *) v=unset ;; esac ;;
     det)        case "$BOOT" in det_optout*) v=0 ;; *) v=unset ;; esac ;;
-    pipe)       case "$BOOT" in b2_ring_off*) v=0 ;; b2_ring_on*|b2_ring_norepack*) v=1 ;; *) v=unset ;; esac ;;
-    ring)       case "$BOOT" in b2_ring*) v=6 ;; *) v=0 ;; esac ;;
-    hosttotal)  case "$BOOT" in b2_ring*) v=22 ;; *) v=20 ;; esac ;;
+    pipe)       case "$BOOT" in b2_ring_off*) v=0 ;; b2_ring_on*|b2_ring_norepack*|b2_probe_120k*) v=1 ;; *) v=unset ;; esac ;;
+    ring)       case "$BOOT" in b2_ring*|b2_probe_120k*) v=6 ;; *) v=0 ;; esac ;;
+    hosttotal)  case "$BOOT" in b2_ring*|b2_probe_120k*) v=22 ;; *) v=20 ;; esac ;;
     ctx)        case "$BOOT" in reg*) v=393216 ;; *) v=262144 ;; esac ;;
     chunk)      case "$BOOT" in dec_*) v=1024 ;; *) v=8192 ;; esac ;;
     reserve)    v=1.0 ;;
@@ -111,6 +111,8 @@ case "$TAG" in
     case "$BOOT" in b2_ring_off*) ;; *) say "gate=REJECT tag $TAG belongs to the ring OFF boot, not $BOOT" >> "$OUT"; RC=1 ;; esac ;;
   lw3_r_on_*)
     case "$BOOT" in b2_ring_on*) ;; *) say "gate=REJECT tag $TAG belongs to the ring ON boot, not $BOOT" >> "$OUT"; RC=1 ;; esac ;;
+  lw3_probe_120k)
+    case "$BOOT" in b2_probe_120k*) ;; *) say "gate=REJECT tag $TAG belongs to the 120k probe boot, not $BOOT" >> "$OUT"; RC=1 ;; esac ;;
   lw3_r_norepack_16k)
     case "$BOOT" in b2_ring_norepack*) ;; *) say "gate=REJECT tag $TAG belongs to the norepack boot, not $BOOT" >> "$OUT"; RC=1 ;; esac ;;
   lw3_f16_da_*|w3_throw_da)

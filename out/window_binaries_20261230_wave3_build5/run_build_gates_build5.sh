@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+set -uo pipefail
+cd /mnt/srcds/land-nemochonk/merge
+L=out/window_binaries_20261230_wave3_build5
+BIN=${NC_BIN:-$L/standalone_gfx906_build/strata-nemochonk}
+UT=$L/standalone_gfx906_build/nc_unit_test
+OUT="$L/build_gates.txt"
+LDD_OUT="$L/build_gates_ldd.txt"
+LIBPATH_P="/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib"
+EXPECT_HEAD=32d3da2ef8acbbd8df536110fdacf0eaf07eee57
+RC=0
+exec > >(tee "$OUT") 2>&1
+echo "build_gates BUILD5 at $(date -Iseconds)"
+echo "bin=$BIN"
+echo "--- G2.1 identity: a CLEAN COMMITTED tree, not a working tree"
+echo "G2.1_gate_note=the W3 gate (out/nemochonk_window_20261230_w3_prefill_measured_wave/run_build_gates.sh) rejected a"
+echo "G2.1_gate_note=  clean tree, because the W3 wave was uncommitted and the binary could only be pinned by an engine"
+echo "G2.1_gate_note=  tree digest. Build 5 runs on a committed tree, so the identity is the commit hash itself plus"
+echo "G2.1_gate_note=  the clean-tree check, which is the stronger and the intended form of the same gate."
+HEAD=$(git rev-parse HEAD)
+echo "G2.1_head=$HEAD"
+if [ "$HEAD" = "$EXPECT_HEAD" ]; then
+  echo "G2.1_head_expected=PASS ($EXPECT_HEAD)"
+else
+  echo "G2.1_head_expected=REJECT expected $EXPECT_HEAD"
+  RC=1
+fi
+echo "G2.1_head_subject=$(git log -1 --format='%s')"
+echo "G2.1_head_parent=$(git rev-parse HEAD^)"
+DIRTY=$(git status --porcelain --untracked-files=no -- engine/)
+if [ -z "$DIRTY" ]; then
+  echo "G2.1_engine_tracked_clean=yes"
+else
+  echo "G2.1_engine_tracked_clean=NO REJECT"
+  printf '%s\n' "$DIRTY"
+  RC=1
+fi
+ENGALL=$(git status --porcelain --untracked-files=all -- engine/)
+if [ -z "$ENGALL" ]; then
+  echo "G2.1_engine_clean_including_untracked=yes"
+else
+  echo "G2.1_engine_clean_including_untracked=NO REJECT"
+  printf '%s\n' "$ENGALL"
+  RC=1
+fi
+echo "G2.1_engine_tree_vs_head= nothing in engine/ differs from the commit"
+echo "G2.1_repo_other_dirty_paths (not gated; outside engine/):"
+git status --porcelain --untracked-files=no | grep -v '^ M engine/' | head -20
+echo "--- G2.1b the fix this build exists for"
+FIX=$(git show --stat --format='' "$EXPECT_HEAD" | grep -c 'engine/src/nemochonk/nc_engine.cu' || true)
+echo "G2.1b_fix_touches_nc_engine_cu=$FIX expect_ge1"
+if [ "$FIX" -ge 1 ]; then echo "G2.1b_fix_in_a_compiled_source=yes"; else echo "G2.1b=REJECT the fix did not touch a compiled engine source"; RC=1; fi
+echo "G2.1b_fix_subject=$(git log -1 --format='%s' "$EXPECT_HEAD")"
+echo "--- G2.2 the new switches in the SOURCE that was compiled"
+for s in STRATA_NC_READ_PIPELINE STRATA_NC_STREAM_STATS STRATA_NC_F16_PROMPT_GEMM STRATA_NC_ATOMICS_PIN STRATA_NC_DSA_ORDERED_TOPK STRATA_NC_CPU_STATIC_TILES STRATA_NC_MOE_PARTIALS STRATA_NC_COLD_STAGE_DEPTH STRATA_NC_DSA_TILE STRATA_NC_MXFP4_FIXED_TRIP STRATA_NC_DSA_MQA_DB STRATA_NC_DSA_MQA_IDX_LDS; do
+  n=$(grep -rho "$s" engine/src/nemochonk/ 2>/dev/null | wc -l)
+  echo "G2.2_src_$s=$n"
+  [ "$n" -ge 1 ] || { echo "G2.2=REJECT $s absent from the compiled source"; RC=1; }
+done
+for f in --decode-verify --decode-chunk --nc-read-ring; do
+  n=$(grep -rho -- "$f" engine/src/nemochonk/ 2>/dev/null | wc -l)
+  echo "G2.2_src_$f=$n"
+  [ "$n" -ge 1 ] || { echo "G2.2=REJECT $f absent from the compiled source"; RC=1; }
+done
+echo "--- G2.3 sha256"
+[ -x "$BIN" ] || { echo "G2.3=REJECT binary missing or not executable: $BIN"; exit 1; }
+echo "G2.3_sha256=$(sha256sum "$BIN" | cut -d' ' -f1)"
+echo "G2.3_size_bytes=$(stat -c %s "$BIN")"
+[ -x "$UT" ] || { echo "G2.3=REJECT nc_unit_test missing"; RC=1; }
+echo "G2.3_nc_unit_test_sha256=$(sha256sum "$UT" | cut -d' ' -f1)"
+echo "G2.3_nc_unit_test_size_bytes=$(stat -c %s "$UT")"
+echo "G2.3_build4_window_binary=$(sha256sum out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk | cut -d' ' -f1) expect_9f76a5a2"
+echo "G2.3_note=the build directory path is embedded in the binary, so the same sources built into a different -B"
+echo "G2.3_note=  directory give a different sha256. Build 5 and build 4 therefore differ by sha and not by source."
+echo "--- G2.4 strings, one line per switch this build must carry"
+declare -A EXP=( [STRATA_NC_READ_PIPELINE]=1 [STRATA_NC_STREAM_STATS]=1 [STRATA_NC_F16_PROMPT_GEMM]=1 [STRATA_NC_ATOMICS_PIN]=1 [STRATA_NC_DSA_ORDERED_TOPK]=1 [STRATA_NC_CPU_STATIC_TILES]=1 [STRATA_NC_MOE_PARTIALS]=1 [STRATA_NC_COLD_STAGE_DEPTH]=1 [STRATA_NC_DSA_TILE]=1 [STRATA_NC_MXFP4_FIXED_TRIP]=1 [STRATA_NC_DSA_MQA_DB]=1 [STRATA_NC_DSA_MQA_IDX_LDS]=1 [--decode-verify]=1 [--decode-chunk]=1 [--nc-read-ring]=1 [STRATA_NC_MXFP4_GROUP_TOKENS]=0 [STRATA_NC_STAGE_HOST_MISS]=0 [STRATA_NC_STREAM_STATS_DECODE]=0 )
+LIVE=0
+ABSENT=0
+for k in "${!EXP[@]}"; do
+  n=$(strings -a "$BIN" | grep -c -F -- "$k" || true)
+  if [ "$n" -ge 1 ]; then
+    echo "G2.4_$k=$n PRESENT"
+    [ "${EXP[$k]}" = "1" ] || { echo "G2.4=REJECT $k was expected ABSENT but is present"; RC=1; }
+    LIVE=$((LIVE+1))
+  else
+    echo "G2.4_$k=0 ABSENT"
+    [ "${EXP[$k]}" = "0" ] || { echo "G2.4=REJECT $k was expected PRESENT but is absent"; RC=1; }
+    ABSENT=$((ABSENT+1))
+  fi
+done | sort
+for k in "${!EXP[@]}"; do
+  n=$(strings -a "$BIN" | grep -c -F -- "$k" || true)
+  if [ "${EXP[$k]}" = "1" ] && [ "$n" -lt 1 ]; then RC=1; fi
+  if [ "${EXP[$k]}" = "0" ] && [ "$n" -ge 1 ]; then RC=1; fi
+done
+echo "G2.4_summary=15 switches required present, 3 required absent"
+echo "G2.4_absent_note=STRATA_NC_MXFP4_GROUP_TOKENS, STRATA_NC_STAGE_HOST_MISS and STRATA_NC_STREAM_STATS_DECODE are"
+echo "G2.4_absent_note=  still absent, so B3/Q3-width, the GPU staging arm and B4/Q6 stay NOT MEASURED exactly as in W3."
+echo "--- G2.4b instrumentation tags and control strings"
+for t in '[nc-stream]' '[nc-trunk]' '[nc-moe]' '[nc-dsa]' '[nc-probe]' '[nc-wy]'; do
+  echo "G2.4b_tag_$t=$(strings -a "$BIN" | grep -c -F -- "$t" || true)"
+done
+for t in '[nc-cpu]' '[nc-layer]'; do
+  n=$(strings -a "$BIN" | grep -c -F -- "$t" || true)
+  echo "G2.4b_tag_$t=$n ABSENT_expected"
+  [ "$n" -eq 0 ] || { echo "G2.4b=REJECT $t was expected absent but is present"; RC=1; }
+done
+for c in --superchunk NC_SUPERCHUNK --host-experts-gb --host-total-gb --dflash2-multi-gpu --chunk --vram-reserve-gb 'Host expert budget' 'read pipeline: ring R='; do
+  n=$(strings -a "$BIN" | grep -c -F -- "$c" || true)
+  echo "G2.4b_control_$c=$n"
+  [ "$n" -ge 1 ] || { echo "G2.4b=REJECT control string absent: $c"; RC=1; }
+done
+echo "--- G2.5/G2.6 ldd on the production library path"
+LD_LIBRARY_PATH="$LIBPATH_P" ldd "$BIN" > "$LDD_OUT" 2>&1 || true
+cat "$LDD_OUT"
+grep -q 'libamdhip64.so.6 => /opt/rocm-6.1.0/lib' "$LDD_OUT" || { echo "G2.6=REJECT libamdhip64.so.6 not from /opt/rocm-6.1.0/lib"; RC=1; }
+grep -q 'libhipblas.so.2 => /opt/rocm-6.1.0/lib' "$LDD_OUT" || { echo "G2.6=REJECT libhipblas.so.2 not from /opt/rocm-6.1.0/lib"; RC=1; }
+grep -q 'librocblas.so.4 => /home/srcds/rocm-gfx906-xnack/lib' "$LDD_OUT" || { echo "G2.6=REJECT librocblas.so.4 not from the xnack tree"; RC=1; }
+grep -q 'not found' "$LDD_OUT" && { echo "G2.6=REJECT not found entries"; RC=1; }
+grep -q 'libamdhip64.so.6 => /opt/rocm-6.1.0/lib' "$LDD_OUT" && grep -q 'libhipblas.so.2 => /opt/rocm-6.1.0/lib' "$LDD_OUT" && grep -q 'librocblas.so.4 => /home/srcds/rocm-gfx906-xnack/lib' "$LDD_OUT" && ! grep -q 'not found' "$LDD_OUT" && echo "G2.6=pass"
+echo "--- G2.7 nc_unit_test built, run state"
+echo "G2.7_nc_unit_test=built $(sha256sum "$UT" | cut -d' ' -f1)"
+echo "G2.7_nc_unit_test_run=NOT RUN in build 5 (builds and CPU checks only, no GPU execution)"
+echo "--- build 4 window binary untouched"
+echo "G2.8_build4_sha256=$(sha256sum out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk | cut -d' ' -f1)"
+echo "G2.8_build4_mtime=$(stat -c %y out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk)"
+echo "G2.8_build4_nc_unit_test_sha256=$(sha256sum out/window_binaries_20261230_wave3/standalone_gfx906_build/nc_unit_test | cut -d' ' -f1)"
+echo "build_gates_result=$([ $RC -eq 0 ] && echo PASS || echo FAIL)"
+exit $RC

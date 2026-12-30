@@ -1,0 +1,28 @@
+B2 ring OFF boot attempt 1, 2026-12-30 03:18:31 - 03:18:49. OOM-KILLED BY ITS OWN CGROUP CAP, not a crash.
+
+EVIDENCE
+  journalctl: "strata-nemochon invoked oom-killer ... oom-kill:constraint=CONSTRAINT_MEMCG,
+    oom_memcg=/user.slice/.../run-p2876131-i49010156.scope, task=strata-nemochon,pid=2876131"
+  journalctl: "Memory cgroup out of memory: Killed process 2876131 (strata-nemochon)
+    total-vm:70876352kB, anon-rss:23011672kB"  = 21.94 GiB anon
+  systemd: "run-p2876131-i49010156.scope: Failed with result 'oom-kill'."
+  preflight: memory_max_gb=22  host_total_gb=22
+
+WHY
+  w3_env.sh exports NC_MEMORY_MAX_GB=22 for EVERY boot in the window, and that is correct for class 20:
+  its host arena is 16.15 GiB and anon peaks about 19.5 GiB, so 22 G has room. Class 22 raises the arena to
+  18.03 GiB (MEASURED on this boot's own load line) and adds the 191.25 MiB ring, so anon peaks at 21.94 GiB and
+  lands exactly on the 22 G cap. PLAN GAP, not an engine defect: plan 5.2 defines class 22 as "same as 5.1 except
+  NC_HOST_TOTAL_GB=22" and therefore inherits the class-20 memory cap, which class 22 does not fit in.
+  Cost of the boot: 18 s, no leg, no GPU work beyond the load.
+
+FIX, and why it does not touch the measurement
+  The boots run with NC_MEMORY_MAX_GB=26 (NC_MEMORY_MIN_GB stays 22, MemorySwapMax stays 0). The cgroup cap is a
+  WATCHDOG, not a residency knob: it decides whether the process may exist, never how much RAM the engine puts in
+  the arena. Host total stays 22 GiB, chunk stays 8192, ring stays R=6, reserve stays 1.0, so every load-line gate
+  of plan 5.2 and the whole A/B against the ON boot are unchanged. The window's own memory gates are untouched and
+  still apply: MemAvailable floor 2048 MiB by the 10 s monitor, and scope memory.peak recorded per boot.
+  The measured number that must NOT move is the load line: 22.00/22.00 GiB total, arena 18.03 GiB, host-only 3988
+  above 3549, streamed 6036 below 6475. Attempt 1 produced exactly those, so the gate is satisfied and the only
+  thing wrong was the watchdog's ceiling.
+  Both class-22 boots get the same 26 G, so the A/B stays a one-variable comparison (the pipeline switch).

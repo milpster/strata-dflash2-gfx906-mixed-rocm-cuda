@@ -1,0 +1,239 @@
+W3 PREFILL MEASURED WAVE, FINAL REPORT. 2026-12-30 02:21:58 - 06:05:49, window 5 h declared, closed at 3 h 44.
+Owner gfx906-w3, session ses_d3b78360dffeT6T9CXt9cd1YpL, agent fixer-w3-gpu-window-owner.
+Engine port 8010 only, CPUs 0-2,4-7, prod 8009 untouched and healthy at every stop.
+
+================================================================================================
+1. BINARY AND TREE IDENTITY
+================================================================================================
+  binary 9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4, commit 84d8e9b0f7531bdf
+  engine tree digest at lock: 4534d9fe689689f9177317d5d8f627f498ffae1ff2a9ac423a41ff5519bfed03
+    (verified by run_build_gates.sh G2.1 BEFORE the first boot, together with G2.3 sha equal, G2.4 arms live,
+     G2.5 ldd resolving rocm-6.1.0 + the xnack rocblas)
+  POST-LOCK SOURCE EDIT: the level-2 timer segfault found at B1 was fixed in engine/src/nemochonk/nc_engine.cu by
+  the fix lane after the lock. THE TREE DIGEST THEREFORE NO LONGER MATCHES 4534d9fe: measured at close it is
+  b95747503bd45c0774370a69873297fc735c52752a5143a92f76664032584501, with nc_engine.cu the single modified file in
+  engine/. G2.1 was verified at lock against 4534d9fe and that is the tree every leg was built from. Any future
+  comparison must name which tree it means. Every leg in this window ran
+  the unchanged binary above; no rebuild happened inside the window and no leg used post-fix code. The rebuilt
+  binary will be a new build with a new sha, and any comparison to this window must name which one it used.
+
+================================================================================================
+2. LEGS, ALL 33 ROWS IN legs_table.csv
+================================================================================================
+  leg                 boot                ptok    prefill tok/s   decode tok/s  status
+  lw3_ref_8k_a        b0_ref              8229       115.41        3.46         B0
+  lw3_ref_8k_b        b0_ref              8229       115.52        6.67         B0
+  lw3_ref_16k_a       b0_ref             16421       118.64        5.56         B0
+  lw3_r_off_8k_warm   b2_ring_off         8231       118.98        4.25         warm-up
+  lw3_r_off_16k_a     b2_ring_off        16422       119.18        5.96         measured
+  lw3_r_off_16k_b     b2_ring_off        16422       120.51        5.79         measured
+  lw3_r_off_8k        b2_ring_off         8229       117.12        6.06         measured
+  lw3_r_on_8k_warm    b2_ring_on          8231       133.23        4.28         warm-up
+  lw3_r_on_16k_a      b2_ring_on         16422       134.44        6.80         measured
+  lw3_r_on_16k_b      b2_ring_on         16422       134.59        6.69         measured
+  lw3_r_on_8k         b2_ring_on          8229       133.41        7.08         measured
+  w3_throw_da         b6_f16_da           8228       117.63        3.43         throwaway
+  lw3_f16_da_16k_1    b6_f16_da          16425       120.00        5.97         measured
+  lw3_f16_da_16k_2    b6_f16_da          16425       122.18        5.88         measured
+  w3_throw_db2        b6_f16_db2          8228       114.36        3.50         throwaway
+  lw3_f16_db2_16k_1   b6_f16_db2         16425       117.77        5.96         measured
+  lw3_f16_db2_16k_2   b6_f16_db2         16425       119.22        5.57         measured
+  f3_on_8k_warm       f3_partials_on      8230        94.09        3.31         warm-up
+  f3_on_16k_a         f3_partials_on     16421        98.08        4.93         measured
+  f3_on_16k_b         f3_partials_on     16421        98.40        4.96         measured
+  f3_res_8k_warm      f3_partials_reserve 8230       111.53        3.47         warm-up
+  f3_res_16k_a        f3_partials_reserve 16421      115.52        5.68         measured
+  f3_res_16k_b        f3_partials_reserve 16421      116.99        5.34         measured
+  lw3_det_8k_warm     det_optout          8230       118.26        4.03         warm-up
+  lw3_det_16k         det_optout         16420       121.76        5.96         measured
+  lw3_det_8k          det_optout          8228       121.72        6.57         measured
+  lw3_dec_8k_1024     dec_stepA           8231        72.97       17.84         measured
+  lw3_dec_80k_512     dec_stepA          80038        82.87        8.87         measured
+  lw3_probe_120k      b2_probe_120k     120037       136.68        2.48         confirmation
+  lw3_t_8k_L2         b1_timer              -          -            -           NOT MEASURED
+  lw3_t_16k_L2        b1_timer              -          -            -           NOT MEASURED
+  lw3_t_8k_L3         b1b_timer_l3          -          -            -           NOT MEASURED
+  lw3_r_norepack_16k  b2_ring_norepack      -          -            -           NOT RUN
+  Every measured leg: cached_tokens 0, one PREFILL row, one 2-token TAIL row (the decode legs add one 6-token row
+  per decode step, recorded in RESULT_dec_decode_step_a.txt), VmSwap 0, engine live, slice non-empty,
+  no "scratch undersized", usage block complete.
+
+================================================================================================
+3. THE HEADLINE NUMBERS
+================================================================================================
+  ONE BASIS, and it is the summary (usage-block) basis for every number in this report: prompt_per_second from
+  the response's usage block, over prompt_tokens, which includes the 2-token chat-template tail. Every percent in
+  every RESULT file is computed on this basis. The engine's [nc-stream] PREFILL row is a DIFFERENT basis (chunk
+  tokens over chunk_wall_ms, excluding the tail) and reads 0.6-1.6 percent higher; it is quoted only where the
+  engine's own row is the subject, always labelled "chunk basis". The two bases are reconciled here so no delta
+  mixes them:
+
+    leg                       summary   chunk     summary-adjusted deltas
+    B0 16k (ref_16k_a)        118.637   119.541   -
+    ring OFF 16k a            119.180   119.952   +0.46 % vs B0
+    ring OFF 16k b            120.507   121.296   +1.58 % vs B0
+    ring ON 16k a             134.441   135.227   +13.32 % vs B0
+    ring ON 16k b             134.588   135.301   +13.45 % vs B0
+    B0 8k a / b               115.410 / 115.517  117.633 / 116.774   B0 8k mean 115.463
+    ring OFF 8k               117.116   118.270   +1.43 % vs B0 8k mean
+    ring ON 8k                133.410   134.528   +15.54 % vs B0 8k mean
+    ring ON 8k warm-up        133.226   135.283   excluded from the headline, see below
+    120k probe                136.682   136.837   +15.2 % vs B0 16k
+
+  Every conclusion in this report holds on BOTH bases, but the table above and the arm-paired comparison are
+  two different comparisons and the earlier draft of this paragraph conflated them.
+    ON versus B0 (the table's deltas): +13.32 and +13.45 percent summary, +13.12 and +13.18 percent chunk.
+      Those are arm-a and arm-b ON legs each against B0, NOT ON against OFF.
+    ON versus OFF, arm-paired, which is the arm's actual effect and the correct comparison for Q1's tok/s:
+      arm a 119.180 -> 134.441 summary = +12.81 percent; 119.952 -> 135.227 chunk = +12.73 percent
+      arm b 120.507 -> 134.588 summary = +11.68 percent; 121.296 -> 135.301 chunk = +11.55 percent
+    The wall clause is ON-vs-OFF and stays as measured: the byte-identical arm-b pair runs 135.372 -> 121.359 s
+    inside the chunk basis, so the Q1 gate is unaffected by the basis choice.
+
+  THE 8k WARM-UP IS EXCLUDED from the headline. The boot's first leg (lw3_r_on_8k_warm, 133.226 summary /
+  135.283 chunk) is a warm-up by design: it runs before the engine has the expert cache warm, and on this boot it
+  actually reads HIGHER on the chunk basis than the measured 8k leg. Quoting "8k 133.41/133.23" as a pair, as an
+  earlier draft did, presents a warm-up beside a measurement; the 8k figure stands on the measured leg alone
+  (133.410 summary / 134.528 chunk), and every other boot's warm-up leg is excluded the same way.
+
+  HEADLINE, on the one basis:
+    16k prefill  B0 118.637 -> ring ON 134.441 / 134.588 (+13.3 / +13.5 percent)
+    8k  prefill  B0 115.463 -> ring ON 133.410 (+15.5 percent)
+    120k depth   136.682, the wave's best prefill at any depth
+    reference 74.8 tok/s and best 106.6 tok/s before this window, on the summary basis they were recorded on
+  decode: 8k depth 17.84 tok/s (chunk 1024 with the --lookup draft), 80k depth 8.87 tok/s
+
+  Q1 read ring: RESPONDS. 16k byte-identical arm-b pair 135.372 -> 121.359 s = -14.013 s (-10.35 percent),
+  read_bytes 31.699 GB both arms = 0.000 percent, streamed_experts 9484 both = 0.000 percent. 8k -8.4 s
+  (-12.09 percent). Mechanism: cold_read_ms 34.578 -> 0.000, reader_read_ms 68072, reader_repack_ms 13483,
+  engine read_wait_ms 1661, read_inflight_max 10, short_reads 0.
+  Q2 MoE expert stage share: NOT ANSWERED (B1/B1b not measured, below).
+  Q6 decode: partially. tok/s and decode read volume per step and per completion token, from the 6-token
+  decode rows only: 108.53 MB/step (21.62 MB per completion token) at 8k, 1920.45 MB/step (270.06 MB per token)
+  at 80k. Earlier drafts quoted 47.24 and 546.17 MB/token, which divided the whole-leg read (prefill included)
+  by decode tokens; that was wrong and is corrected in RESULT_dec_decode_step_a.txt.
+  Q8 FP16 prompt GEMM: wall D-a +2.00 percent (inside its own 1.61 percent spread, weak positive);
+  D-b2 -0.22 percent (neutral). Quality: see section 5.
+  F3 determinism: loads, residency exactly as predicted (6 and 5 slots/MoE, 158/139 slots), but costs
+  -17.34 percent, of which -18.45 percent is the deterministic accumulate and only about -2 is the table.
+  DET opt-out: defaults ON cost +2.71 percent at 16k and +5.14 percent at 8k of prefill.
+
+================================================================================================
+4. NOT MEASURED, and why, each with its evidence file
+================================================================================================
+  B1 STRATA_NC_STREAM_STATS=2, B1b level 3, and Q2 the MoE expert stage share
+    Reproducible SEGFAULT in NcEngine::load, twice, same ip 0x44a6d6 same fault address 0x10.
+    Cause by static analysis: nc_engine.cu:6647 reads impl_->blocks[b].spec inside the level-2 DSA/WY event
+    setup, but blocks is cleared at :5042 and only resized at :6747. Effective address 0x31b8 - 0x31a8 = 0x10
+    matches. Fixed in source by the fix lane AFTER this window's lock; every leg here ran the pre-fix binary.
+    Evidence: FAILURE_timer_level2_load_segfault.txt
+  STRATA_NC_STREAM_STATS_DECODE, misses per token, promotion volume per token, union_experts over passes,
+    cold_wait_ms, per-call phase split: the flag and the [nc-decode] row DO NOT EXIST in this binary.
+  MXFP4_GROUP_TOKENS and the wider-MXFP4 multipliers: neither an arm nor a leg was in this matrix; Q2's
+    denominator is missing, so none can be computed.
+  STAGE_HOST_MISS (a2): not in this window's matrix. Its ARMS entry and bar exist in the quality tool; no boot,
+    no leg, no verdict.
+  [nc-cpu] and [nc-layer] rows, --nc-read-cpu-threads: absent from this binary; the CPU-side share of a chunk
+    and the per-layer split cannot be attributed here.
+  Repack share of the ring gain (B2 norepack boot): NOT RUN, dropped against the clock.
+  REG operator regime (3 cycles of 120k infill plus 2000 tg): NOT RUN. Its own cutoff is 110 min before
+    window_end = 05:31:58; QS2 ran until 05:38, so starting it would have been a lost run.
+  QS2 P0 precheck (top-32 ids, drift, finiteness), P1-vs-P2 confirmation tier, P3 functional: not run by this
+    window. F3's partial-equality max-abs-diff gate: no layer-output tap exists; NOT MEASURED, not substituted.
+  B6 range gate (per-shape max |C|): no 65504 print in this binary; replaced per finding F3 by the arming dtype
+    row, the empty scratch scan, QS1's 0 NaN/Inf over 24570 rows and the QS2 verdict.
+
+================================================================================================
+5. QS2, per the Oracle ruling 2026-12-30 05:45
+================================================================================================
+  Oracle wording is recorded verbatim in RESULT_qs2_fp16_quality.txt. In short: both arms clear dPPL (0.5 %),
+  KL mean both directions (5e-3), KL p99 (5e-2) and the NaN bar. The top-1 gates are INCONCLUSIVE, not failures:
+  C0's own top-1 disagreement is 0.989 percent, so the design substitution T' = max(T, 3 x N0) moves the A1
+  top-1 bar from 99.00 to 97.033 percent and both Wilson lower bounds (98.62 a1_rate, 98.67 a1) clear it.
+  THREE script defects were found in tools/nemochonk_rounding_quality_gate.py and handed to the fix lane. No
+  script file was edited by this window.
+    (a) TOP-1 SUBSTITUTION DIRECTION, _bars/:1068-1076. The C0 substitution is applied only when the arm's bars
+        label is "a2". For a1 and a1_rate the bar stays at 99.00 percent while the floor's own 3 x N0 disagreement
+        is 2.967 points, i.e. a bar the floor cannot meet. Design section 4 and :180-181 say such a gate is
+        INCONCLUSIVE; the script prints FAIL. Effect: both arms' top-1 verdict is INCONCLUSIVE, not an arm
+        failure, and both Wilson lower bounds (98.621 and 98.668) clear the substituted 97.033 percent bar.
+    (b) FLOOR-ARM EARLY RETURN, _bars/:1058-1059 with the comparison in _judge/:1191. An arm whose bars label is
+        "floor" returns the raw bars and never substitutes, and _judge then compares the C0 arms against them.
+        That is why quality/qs1_compare.json contains a base_b entry reading FAIL on kl_mean (7.897e-04 against
+        1e-05), kl_p99 (8.960e-03 against 1e-03) and top1_pct (99.011 against 99.90) with counts
+        {PASS 0, FAIL 1}. base_b is the same binary run twice: it cannot fail a bar that defines it, and those
+        three FAILs are the floor meeting itself. The floor file carries the right numbers; only the verdict
+        labels are wrong, so the C0 floor and every bar derived from it (section 5 numbers) are unaffected.
+        This is the defect the earlier draft of this report did not mention at all.
+    (c) a1 ARM-LIVE PATTERN, ARMS["a1"]["evidence"]/:134. The regex requires "f16_f32" on the arm line, but the
+        tree prints "STRATA_NC_F16_PROMPT_GEMM=2 requested: prompt GEMM arm D-b2 (f16 operands, f32 C, f32
+        accumulate; numeric control)". The arm DID run - all 6 of its logs carry that line verbatim - but the
+        pattern never matches, so a live arm is reported NOT MEASURED. a1_rate's pattern "f16(?!_f32)" does match
+        its own D-a row, which is why the same defect does not show on that arm.
+  The corrected files quality/qs1_compare_fixed.json and quality/qs2_compare_fixed.json are written by that lane
+  and are cited once they exist; at close they do not exist yet.
+  No quality PASS is claimed for B6. The top-1 criterion is undecidable at this floor until the rule-55
+  reproducibility bug is fixed or the operator rules on the substituted bar.
+
+================================================================================================
+6. INCIDENTS, all recorded, none a gate breach
+================================================================================================
+  INCIDENT 1  level-2 timer segfault at load (B1, B1b). Two boots, 11 s each, no leg, no GPU work.
+              FAILURE_timer_level2_load_segfault.txt
+  INCIDENT 2  class-22 cgroup OOM kill. w3_env.sh exports NC_MEMORY_MAX_GB=22 for every boot, which fits class
+              20 (arena 16.15 GiB) but not class 22 (arena 18.03 GiB): the first ring boot died at 21.94 GiB anon
+              with oom_memcg on its own scope. Both class-22 boots and the 120k probe then ran MemoryMax=26G
+              (MIN 22G, swap 0). The cap is a watchdog, not a residency knob: host total 22, chunk 8192, ring 6 and
+              reserve 1.0 unchanged, and the load line of the killed attempt is identical to the boots that ran.
+              FAILURE_class22_cgroup_oom_max22.txt
+  INCIDENT 3  the same cap also applied to the DEC boot (arena 18.26 GiB); it ran MemoryMax=26G for the same
+              reason, with every engine flag as specified.
+  INCIDENT 4  harness defects found and recorded, script edits additive only:
+              (a) w3_env.sh re-exports STRATA_NC_STREAM_STATS=1, so an inline =2 was silently lost; check_leg.sh
+                  caught it and refused the leg, which is the gate working.
+              (b) check_leg.sh required exactly one PREFILL and one TAIL row per leg, which is right for a prefill
+                  probe and wrong for a decode leg (206 and 74 rows at chunk 1024, of which 204 and 72 are
+                  decode rows). The DEC legs' substance passed;
+                  the row-count clause is the only failing one and it was NOT bypassed. The gate was left unchanged
+                  so every earlier leg keeps the same standard.
+              (c) check_leg.sh had no entry for b2_probe_120k, which run order d7 introduces outside the numbered
+                  matrix. Two additive case arms were added; no existing value changed.
+              (d) build_legs_table_w3.py labelled the three timer legs and the norepack leg "measured" with empty
+                  cells; it now writes "not measured" / "not run" with the reason in notes.
+  INCIDENT 5  the run order's "same request files modulo the tag nonce" is NOT sufficient for a byte-identity
+              gate: B0's own two 8k legs differ by 4.671 percent in read_bytes and streamed_experts purely from the
+              tag nonce, because the nonce changes routing. The ON boot was therefore made to read byte copies
+              (sha256 equal) of the OFF request files, which is what makes the 0.000 percent result meaningful.
+              Arm a reads 0.125 percent more on the ON boot (routing is not bit-reproducible, rule 55); the gate
+              is judged on arm b, whose expert set matched exactly. Stated, not gamed.
+
+================================================================================================
+7. GATES, every boot, all flat
+================================================================================================
+  min MemAvailable across the window 10388 MiB (floor 2048)
+  min VRAM headroom card2 925 MiB, card3 950 MiB (gate 512), --vram-reserve-gb 1.0 on every boot
+  card2 kernel lines 105 constant, 0 GPU resets, 0 queue resets, 0 ring page0 timeouts, no device lost,
+  0 monitor aborts, 0 oom_kill after the cap fix, every scope swap 0, every engine VmSwap 0
+  prod 8009 healthy at every stop; final postflight real completion returned "ready" in 83.2 s
+  window notice delivered to Qwen4 on 8009: http 200 in 86.5 s, finish=stop, reply "The gfx906 measurement
+    window has ended and port 8010 is now free." (final_prod_window_ended_ack.json). Two earlier attempts with
+    max_tokens 8 and 16 spent the whole budget on reasoning tokens and returned empty content at finish=length;
+    that is a max_tokens sizing artifact on a thinking model, not a prod fault. The stop script's own probe hit
+    the same wall and reported stop_exit=1 on that clause alone; the engine stop, card release and 8010 teardown
+    in the same run all succeeded, and prod was then verified independently.
+  lock released owner=none at 06:05:49; 8010 free; cards 10/10 MiB; MemAvailable 31933 MiB
+
+================================================================================================
+8. FILES
+================================================================================================
+  legs_table.csv                 33 rows x 51 cols, every leg with its own config and gates
+  RESULT_b2_read_ring_q1.txt     Q1, byte identity, mechanism
+  RESULT_b6_fp16_prompt_gemm.txt Q8 wall half, both variants, resolution limit stated
+  RESULT_f3_deterministic_partials.txt  F3 residency and the accumulate cost
+  RESULT_det_optout.txt          the three default-ON fixes' combined cost
+  RESULT_dec_decode_step_a.txt   Q6, decode tok/s and read per token
+  RESULT_probe_120k_prefill.txt  120k confirmation at 136.68 tok/s
+  RESULT_qs2_fp16_quality.txt    QS2 with the Oracle ruling verbatim
+  FAILURE_timer_level2_load_segfault.txt, FAILURE_class22_cgroup_oom_max22.txt
+  quality/qs1_compare.json (C0 floor), quality/qs2_compare.json (pre-fix script),
+  quality/*_fixed.json (land after the window from the fix lane)

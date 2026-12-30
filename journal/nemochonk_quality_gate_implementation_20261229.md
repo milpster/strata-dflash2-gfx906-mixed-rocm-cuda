@@ -222,3 +222,75 @@ section 4). No engine edit, no build, no GPU touched, nothing committed.
     the floor's dPPL pooled by NLL sums, with the mean of per-window ratios beside it
     --dump --dry-run printing the command and creating or deleting nothing
     how many perfect rows A2's 99.90 % top-1 bar needs (3838, measured; 3837 do not clear it)
+
+8. REVISION 4 DEFECTS FIXED (2026-12-30, design section 4)
+
+  Four defects, all found by reading the w3 window data, all fixed before the window is reported.
+
+  8.1 DEFECT a - the floor never reached the top-1 agreement bar
+    _bars widened only the max-sense metrics (dPPL, KL mean, KL p99). Top-1 is min-sense: it needs
+    T' = min(T, 100 - 3 x N0 disagreement), which is the same rule stated for a metric where more is better.
+    The C0 floor of the w3 window disagrees on 0.989 % of rows, so the A1 bar 99.00 % cannot be met by any arm
+    and was silently a gate no arm could pass. Fix: _bars applies the min-sense widening for every arm and
+    records bars["substituted"]["top1_pct"] = {from 99.0, to 97.03296703296704, kind "floor_widened"}.
+    The dPPL and KL entries now carry kind "floor_widened" too.
+
+  8.2 DEFECT b - control arms were skipped entirely
+    _bars returned early for bars["source"] == "floor", so base/base_b were judged against the raw design bars
+    while every arm was judged against widened ones. A control leg is the same binary as the other control leg
+    and meets the floor by construction, so it cleared the raw bars with zero margin and was reported PASS on
+    noise. Fix: the early return is gone; the control arms get the same substitution recorded (top-1 99.90 ->
+    97.033; dPPL 0.02 and KL 1e-5/1e-3 stay, 3 x N0 sits far below them). BARS["floor"] is still the
+    unsubstituted design table.
+
+  8.3 DEFECT c - the A1 evidence pattern was a dtype, not an arm
+    ARMS["a1"] matched r"f16_f32(?!\w)", which the D-a boot line can satisfy and which reads a precision rather
+    than a switch. A1 therefore proved nothing about which variant ran. Fix: a1 matches "arm D-b2" on the same
+    line as "prompt gemm", a1_rate matches "arm D-a". Verified by scan against the three real w3 logs:
+      a1 live on a1_w00.log only; a1_rate live on a1_rate_w00.log only; base live on neither.
+    The same defect made the six stored run records of a1 carry evidence_live=false from the old pattern, so
+    _arm_evidence re-scans a leg's own log when the stored pattern is not the current one and says so.
+
+  8.4 DEFECT d - a widened bar could certify an arm
+    _judge treated a clear on a floor-widened bar as PASS, which is exactly what design :180-181 forbids: a gate
+    the floor itself meets cannot tell an arm apart. Fix: _judge takes the metric's substitution, and a PASS on
+    kind "floor_widened" becomes INCONCLUSIVE (detail names both bars); a FAIL on it stays FAIL; the A2 three
+    sigma tightening is kind "a2_sigma" and a clear on it stays PASS; unsubstituted metrics are unchanged.
+
+  8.5 CHECK COMMANDS AND RESULTS (all exit 0)
+    python3 -m pytest tools/test_nemochonk_rounding_quality_gate.py   1 passed
+    python3 tools/test_nemochonk_rounding_quality_gate.py             33/33 checks pass (was 26)
+    python3 tools/nemochonk_rounding_quality_gate.py --selftest       18/18 checks pass (was 15)
+
+    New offline checks: the real w3 C0 floor widens the A1 top-1 bar to 97.033 and records kind floor_widened;
+    the control arm is widened too; clearing a widened top-1 bar is INCONCLUSIVE and missing it is FAIL; a
+    widened dPPL bar behaves the same; A2 with a floor this wide is INCONCLUSIVE on top-1; the A2 three-sigma
+    entry (kind a2_sigma) still PASSes a clear; the A1 evidence pattern fires on the D-b2 boot line only and the
+    rate pattern on D-a only. New selftest checks: the control-arm widening, widened clear INCONCLUSIVE versus
+    miss FAIL, and the a2_sigma clear PASS.
+
+  8.6 COMPARE RE-RUN INTO NEW FILES (CPU only, reads out/qgate_w3, no engine, no port)
+    qs1: --arms base_b --base-arm base --floor-a base --floor-b base_b
+         -> out/nemochonk_window_20261230_w3_prefill_measured_wave/quality/qs1_compare_fixed.json, exit 0
+    qs2: --arms a1_rate a1 --base-arm base --floor-a base --floor-b base_b
+         -> out/nemochonk_window_20261230_w3_prefill_measured_wave/quality/qs2_compare_fixed.json, exit 0
+    The earlier qs1_compare.json and qs2_compare.json are untouched: the comparison is by file.
+
+  8.7 CORRECTED VERDICTS
+    qs1 (base_b, the C0 control arm):  dppl INCONCLUSIVE, kl_mean INCONCLUSIVE, kl_rev INCONCLUSIVE,
+      kl_p99 INCONCLUSIVE, top-1 INCONCLUSIVE, NaN PASS, arm_live PASS, precheck NOT MEASURED,
+      P1-vs-P2 NOT MEASURED. Before the fix this arm read FAIL on four metrics against unwidened bars; it was
+      always noise, never a difference. Overall NOT MEASURED (precheck and P2 absent).
+    qs2 a1_rate (D-a, the rate arm):   dPPL +0.00491 % PASS, KL mean 9.69e-4 PASS, KL rev 9.71e-4 PASS,
+      p99 1.14e-2 PASS, top-1 98.767 % INCONCLUSIVE (bar 97.033, widened by the floor), NaN PASS,
+      arm_live PASS, precheck NOT MEASURED, P1-vs-P2 NOT MEASURED. Overall NOT MEASURED.
+    qs2 a1 (D-b2, the numeric control): dPPL -0.00133 % PASS, KL mean 9.20e-4 PASS, KL rev 9.25e-4 PASS,
+      p99 1.04e-2 PASS, top-1 98.812 % INCONCLUSIVE, NaN PASS, arm_live PASS (re-scanned logs), precheck
+      NOT MEASURED, P1-vs-P2 NOT MEASURED. Overall NOT MEASURED.
+    Both FP16 arms sit inside the A1 dPPL and KL bars with room; their top-1 cannot be certified against a
+    floor that already spends most of the bar's headroom, and that is reported as INCONCLUSIVE, not PASS.
+
+  8.8 STILL OPEN, NOT TOUCHED HERE
+    precheck and P1-vs-P2 are NOT MEASURED for every arm because the w3 work directory holds no precheck
+    records and no P2 directory was passed; both are separate runs. Nothing was committed (lane rule) and no
+    engine, GPU or port was used.

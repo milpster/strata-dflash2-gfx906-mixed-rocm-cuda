@@ -1,0 +1,64 @@
+B6 FP16 PROMPT GEMM, class 20, two boots plus B0 as the control. 2026-12-30 03:40-03:55.
+BASIS: every tok/s and every delta in this file is the engine chunk basis ([nc-stream] PREFILL row: chunk tokens over chunk_wall_ms). It reads 0.6-1.6 percent higher than the report's headline summary basis; on the summary basis the same deltas are within 0.3 points of the ones below (reconciliation: FINAL_REPORT section 3).
+
+ARM-LIVE EVIDENCE (plan gate, before any number)
+  D-a boot arming row, verbatim from the engine log:
+    "[nc] STRATA_NC_F16_PROMPT_GEMM=1 requested: prompt GEMM arm D-a (f16 operands, f16 C, f32 accumulate;
+     C narrowed f32 -> f16 -> bf16)"
+  D-b2 boot arming row, verbatim:
+    "[nc] STRATA_NC_F16_PROMPT_GEMM=2 requested: prompt GEMM arm D-b2 (f16 operands, f32 C, f32 accumulate;
+     numeric control)"
+  Both rows are printed by nc_f16_prompt_gemm_variant() on the FIRST prompt GEMM call, which happens during load
+  (the load runs a prompt forward), so they land in the boot log and NOT in a leg's slice. A recorder that greps
+  only the leg slice finds nothing and would wrongly call the arm absent; the row is in
+  run/nemochonk-probe-8010.log and in each boot's stop-copied engine log.
+  The dtype named is the dtype taken: D-a "f16 operands, f16 C", D-b2 "f16 operands, f32 C".
+  Scratch-undersized scan: 0 occurrences of "scratch undersized" in any leg slice of either boot, and 0 in the
+  boot logs. That is the only signal C was left stale, so the boot is clear on it.
+  The range gate is REPLACED per finding F3, not waived: this binary has no 65504 print. The substitutes are the
+  arming dtype row above, the empty scratch scan, the QS1 finiteness scan (0 NaN/Inf over all 12 dumps, both
+  arms, 24570 rows) and the QS2 verdict. A per-shape max|C| does not exist here and the summary says so.
+
+PROMPT IDENTITY
+  The D-b2 request files are byte copies of the D-a ones (sha256 equal on both 16k legs), so the two boots differ
+  by the variant alone. Within each boot arm 1 and arm 2 carry different nonces, so prefix reuse is defeated.
+
+TOK/S, 16k, all legs fresh prefill (cached_tokens 0)
+  arm                          tok     wall_s    tok/s    read_GB
+  B0 control (arm unset)       16419   137.350   119.54   34.282
+  B6 D-a  arm 1 (f16 C)        16423   135.792   120.94   34.246
+  B6 D-a  arm 2                16423   133.604   122.92   33.858
+  B6 D-b2 arm 1 (f32 C)        16423   138.440   118.63   34.239
+  B6 D-b2 arm 2                16423   136.953   119.92   33.955
+
+  D-a  mean 121.93 tok/s = +2.00 percent against B0's 119.54. Its OWN mirrored pair moves 2.18 s = 1.61 percent.
+  D-b2 mean 119.28 tok/s = -0.22 percent against B0. Its own pair moves 1.49 s = 1.08 percent. Rate neutral, which
+  is exactly what the arm's plan predicts for the f16-operands/f32-C control on this library.
+
+THE HONEST VERDICT, stated with the resolution limit the plan demands
+  D-a's +2.00 percent mean gain is the SAME ORDER as its own within-boot mirrored-pair spread (1.61 percent), and
+  the two D-a legs do not overlap B0 by a wide margin: arm 2 (122.92) clears B0 by 2.8 percent while arm 1
+  (120.94) clears it by 1.2 percent. So this is a WEAK POSITIVE that is NOT resolved against this box's spread,
+  not a confirmed gain. Per plan 7.4 and 11.2, a leg inside the spread is a MEASURED NULL and is written as one:
+  the correct statement is "D-a is at or slightly above the control, by an amount this box's within-boot spread
+  cannot separate, and the variant that is measurably faster than the control in neither case is D-b2".
+  The 3-6 percent band the arm's own plan expected at 120k does NOT appear at 16k on this binary. That is a
+  result and is not restated as pending.
+  No decode change appeared in either boot (every leg is a prefill probe with tg 16 at the measured 5.5-6.0
+  tok/s range, and the tail row is 2 tokens), so the M <= 6 GEMV path was not disturbed and the arm did not reach
+  further than designed.
+
+WHAT THIS MEANS FOR Q8's WALL HALF
+  Q8 is answered as: FP16 prompt GEMM D-a is rate-neutral-to-slightly-positive at 16k (121.93 vs 119.54, +2.0
+  percent inside a 1.6 percent own spread); D-b2 is rate-neutral (119.28 vs 119.54). Neither is a lever on this
+  box at this depth. Its QUALITY half is QS2, which runs later and is the verdict the wave is allowed to claim.
+
+GATES, both boots
+  D-a: memory.peak 23622320128 B = 22.0 GiB, scope swap 0, oom_kill 0, VmSwap 0, VmHWM 21081156 kB,
+       min MemAvailable 12555 MiB, headroom 926/967 MiB, 0 aborts, 45 monitor samples.
+  D-b2: memory.peak 23622320128 B = 22.0 GiB, scope swap 0, oom_kill 0, VmHWM 21096448 kB,
+       min MemAvailable 12298 MiB, headroom 926/966 MiB, 0 aborts, 41 monitor samples.
+  Both: card2 kernel lines 105, 0 resets, 0 queue resets, no device lost, every leg cached_tokens 0 with exactly
+  one PREFILL and one 2-token TAIL row, prod 8009 healthy at every stop and never touched.
+  Both boots ran class 20 (host total 20, arena 16.15 GiB, host-only 3549, streamed 6475) so they are directly
+  comparable to B0.

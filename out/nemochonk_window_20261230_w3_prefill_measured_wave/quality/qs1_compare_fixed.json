@@ -1,0 +1,193 @@
+{
+ "schema": "nemochonk_rounding_quality_gate/1",
+ "mode": "compare",
+ "created": "2026-12-30T08:02:18+0100",
+ "git": {
+  "head": "32d3da2ef8acbbd8df536110fdacf0eaf07eee57",
+  "ref": "refs/heads/nemochonk-merge"
+ },
+ "work": "out/qgate_w3",
+ "manifest_created": "2026-12-29T20:28:55+0100",
+ "corpus_sha256": "bbf94c53a05abe9ee670d3b6343608095822c85e26de37c70b24fc571964574a",
+ "regime": {
+  "windows": 6,
+  "window_tokens": 4096,
+  "rows_per_window": 4095,
+  "scored_total": 24570,
+  "protocol": "stride 0, no overlap, no prefix carry; row r predicts token r+1"
+ },
+ "floor": {
+  "available": true,
+  "pair": [
+   "base",
+   "base_b"
+  ],
+  "windows": 6,
+  "rows": 24570,
+  "dppl_pct": 0.002035810876373233,
+  "dppl_pct_pooled_by": "ratio of NLL sums over all windows (design section 3 pooling)",
+  "dppl_pct_per_window": [
+   -0.09852806475516562,
+   0.051547303598487026,
+   -0.1104062306005904,
+   0.16845468079573767,
+   0.043320054472983927,
+   -0.03327241503536804
+  ],
+  "dppl_pct_mean_of_windows": 0.0035192214126807584,
+  "kl_mean": 0.0007897083618091524,
+  "kl_rev_mean": 0.000796498280413243,
+  "kl_p99": 0.008960368733711236,
+  "top1_pct": 99.01098901098902,
+  "identical_windows": 0,
+  "byte_identical": false,
+  "substitutions": {
+   "dppl_pct": 0.002035810876373233,
+   "kl_mean": 0.0007897083618091524,
+   "kl_rev_mean": 0.000796498280413243,
+   "kl_p99": 0.008960368733711236,
+   "top1_disagreement_pct": 0.9890109890109784,
+   "top1_sigma_pp": 0.06313056550809695
+  },
+  "note": "C0 shows a non-zero floor: every bar becomes max(bar, 3 x N0) and the substitution is recorded with the number it replaced"
+ },
+ "arms": {
+  "base_b": {
+   "windows": 6,
+   "rows": 24570,
+   "bars": {
+    "source": "floor",
+    "provisional": "provisional until C0 has run on this box (design section 4)",
+    "dppl_pct": 0.02,
+    "kl_mean": 0.0023691250854274573,
+    "kl_p99": 0.02688110620113371,
+    "top1_pct": 97.03296703296706,
+    "substituted": {
+     "kl_mean": {
+      "from": 1e-05,
+      "to": 0.0023691250854274573,
+      "kind": "floor_widened",
+      "why": "max(bar, 3 x |N0|), |N0| = 0.0007897083618091524"
+     },
+     "kl_p99": {
+      "from": 0.001,
+      "to": 0.02688110620113371,
+      "kind": "floor_widened",
+      "why": "max(bar, 3 x |N0|), |N0| = 0.008960368733711236"
+     },
+     "top1_pct": {
+      "from": 99.9,
+      "to": 97.03296703296706,
+      "kind": "floor_widened",
+      "why": "min(bar, 100 - 3 x N0 top-1 disagreement); N0 disagreement = 0.9890109890109784 %"
+     }
+    }
+   },
+   "metrics": {
+    "dppl_pct": {
+     "verdict": "INCONCLUSIVE",
+     "point": -0.003472579930674513,
+     "lo": -0.08028179065895674,
+     "hi": 0.06803229730298899,
+     "bar": 0.02,
+     "sense": "max",
+     "judged": -0.003472579930674513,
+     "substitution": null,
+     "detail": "bar <= 0.02, judged on the point estimate"
+    },
+    "kl_mean": {
+     "verdict": "INCONCLUSIVE",
+     "point": 0.0007897083618091524,
+     "lo": 0.0006484055535914897,
+     "hi": 0.0009534676532612609,
+     "bar": 0.0023691250854274573,
+     "sense": "max",
+     "judged": 0.0007897083618091524,
+     "substitution": {
+      "from": 1e-05,
+      "to": 0.0023691250854274573,
+      "kind": "floor_widened",
+      "why": "max(bar, 3 x |N0|), |N0| = 0.0007897083618091524"
+     },
+     "detail": "bar <= 0.00236913, judged on the point estimate; bar widened by the C0 floor (1e-05 -> 0.00236913), so a clear does not certify the arm"
+    },
+    "kl_rev_mean": {
+     "verdict": "INCONCLUSIVE",
+     "point": 0.000796498280413243,
+     "lo": 0.0006570106498643288,
+     "hi": 0.0009546999054087502,
+     "bar": 0.0023691250854274573,
+     "sense": "max",
+     "judged": 0.000796498280413243,
+     "substitution": {
+      "from": 1e-05,
+      "to": 0.0023691250854274573,
+      "kind": "floor_widened",
+      "why": "max(bar, 3 x |N0|), |N0| = 0.0007897083618091524"
+     },
+     "detail": "bar <= 0.00236913, judged on the point estimate; bar widened by the C0 floor (1e-05 -> 0.00236913), so a clear does not certify the arm"
+    },
+    "kl_p99": {
+     "verdict": "INCONCLUSIVE",
+     "point": 0.008960368733711236,
+     "lo": 0.0067331599187860506,
+     "hi": 0.011125305877960345,
+     "bar": 0.02688110620113371,
+     "sense": "max",
+     "judged": 0.008960368733711236,
+     "substitution": {
+      "from": 0.001,
+      "to": 0.02688110620113371,
+      "kind": "floor_widened",
+      "why": "max(bar, 3 x |N0|), |N0| = 0.008960368733711236"
+     },
+     "detail": "bar <= 0.0268811, judged on the point estimate; bar widened by the C0 floor (0.001 -> 0.0268811), so a clear does not certify the arm"
+    },
+    "top1_pct": {
+     "verdict": "INCONCLUSIVE",
+     "point": 99.01098901098901,
+     "lo": 98.87936650666252,
+     "hi": 99.12728841686035,
+     "bar": 97.03296703296706,
+     "sense": "min",
+     "judged": 98.87936650666252,
+     "substitution": {
+      "from": 99.9,
+      "to": 97.03296703296706,
+      "kind": "floor_widened",
+      "why": "min(bar, 100 - 3 x N0 top-1 disagreement); N0 disagreement = 0.9890109890109784 %"
+     },
+     "detail": "bar >= 97.033, judged on the Wilson lower bound; bar widened by the C0 floor (99.9 -> 97.033), so a clear does not certify the arm"
+    },
+    "nan": {
+     "verdict": "PASS",
+     "value": 0,
+     "bar": 0,
+     "detail": "NaN/Inf rows across both arms of every window"
+    },
+    "arm_live": {
+     "verdict": "PASS",
+     "detail": "the control arm carries no switch to prove, and all 6 leg records are complete legs (exit 0, full final_norm, rows match the window)"
+    },
+    "precheck": {
+     "verdict": "NOT MEASURED",
+     "windows": 0,
+     "detail": "P0 top-32 ids, drift and finiteness"
+    }
+   },
+   "verdict": "NOT MEASURED",
+   "p1_vs_p2": {
+    "verdict": "NOT MEASURED",
+    "detail": "no P2 compare record: the confirmation tier did not run"
+   }
+  }
+ },
+ "bar_source": "design section 4",
+ "head_note": "the host float32 head is COMMON to both arms of a pair; every absolute PPL is engine trunk+norm with our head and is never a published figure",
+ "counts": {
+  "PASS": 0,
+  "FAIL": 0,
+  "INCONCLUSIVE": 0,
+  "NOT MEASURED": 1
+ }
+}

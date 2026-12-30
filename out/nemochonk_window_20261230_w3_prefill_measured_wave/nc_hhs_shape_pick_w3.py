@@ -45,7 +45,7 @@ def load_tables(path):
                             tt = tuple(pv['value'])
                         elif pv.get('type') == 'HighPrecisionAccumulate':
                             hh = pv['value']
-                walk(r.get('library'), tt, hh, depth + 1)
+                walk(r.get('library'), ops, tt, hh, depth + 1)
             return
         if t == 'Matching':
             tables.append((ops, types, hpa, node.get('table', [])))

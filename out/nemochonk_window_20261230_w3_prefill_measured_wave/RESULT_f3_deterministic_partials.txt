@@ -1,0 +1,66 @@
+F3 DETERMINISTIC MoE PARTIALS, class 20, two boots. 2026-12-30 03:57-04:13. IT LOADS (finding F2 confirmed on hardware).
+BASIS: every tok/s and every delta in this file is the engine chunk basis ([nc-stream] PREFILL row: chunk tokens over chunk_wall_ms). It reads 0.6-1.6 percent higher than the report's headline summary basis; on the summary basis the same deltas are within 0.3 points of the ones below (reconciliation: FINAL_REPORT section 3).
+
+ARM-LIVE GATE: the per-card residency report printed on BOTH boots, in the tree's own wording. Verbatim, boot 1:
+  "[nc] STRATA_NC_MOE_PARTIALS=1: 240 MiB partial table plus 0 MiB task map on card 0 costs 6 of 164 expert
+   slots per MoE layer (158 planned, 164 without the table); 39 MiB of expert budget left over"
+  "[nc] STRATA_NC_MOE_PARTIALS=1: 240 MiB partial table plus 0 MiB task map on card 1 costs 5 of 144 expert
+   slots per MoE layer (139 planned, 144 without the table); 17 MiB of expert budget left over"
+Boot 2 printed the identical two lines with "=reserve". No allocation-guard message on either boot; the guard was
+scanned for ("drop --chunk", "cannot run", "allocation guard") and found 0 times.
+
+THE THREE NUMBERS THE PLAN REQUIRES, against the class-20 anchor (164/512 GPU0, 144/512 GPU1, host-only
+3549/10024, W2 b2_s0_engine.log):
+
+  figure                                    card 0              card 1              plan predicted
+  residency report "costs d of s slots"     6 of 164 (158)      5 of 144 (139)      5.38 slots/MoE
+  load line "slots/MoE"                     158/512 = 30.9 %    139/512 = 27.1 %    ~159 and ~139
+  host-only resident                        3609/10178          3609/10178          3549 anchor, rises
+  vram copies / streamed                    1580/4158, 6569     1580/4158, 6569     1580 below 1640, 6569 above 6475
+
+  Both boots print the SAME residency figures, so the reserve boot is a genuine memory-matched control: the table's
+  cost is identical whether or not the accumulate path runs, exactly as R3-1 said it would be. The cost is
+  RESIDENCY and it is recorded as residency; headroom moved to 967/950 MiB (from 926/966) and per R3-1 that is
+  NOT read as the table's cost.
+
+TOK/S, 16k, all legs fresh prefill (cached_tokens 0)
+  arm                            tok     wall_s    tok/s
+  B0 (partials unset, off side)  16419   137.350   119.54
+  F3 =1     arm a                16419   166.343    98.71
+  F3 =1     arm b                16419   165.982    98.92
+  F3 reserve arm a               16419   141.094   116.37
+  F3 reserve arm b               16419   139.467   117.73
+
+  F3 =1       mean  98.81 tok/s  = -17.34 percent against B0
+  F3 reserve  mean 117.05 tok/s  =  -2.09 percent against B0
+  reserve vs =1               = +18.45 percent
+
+WHAT THAT SEPARATES, and this is the arm's real finding
+  The partial TABLE is nearly free: reserving it (same table, same 240 MiB per card, atomics kept) costs only
+  -2.09 percent against B0, which is about this box's own within-boot spread. The DETERMINISTIC ACCUMULATE PATH is
+  what costs the 18.45 percent: the ascending-k gather that replaces the atomicAdd. So the price of determinism on
+  this box at chunk 8192 is about 18 percent of prefill, and almost none of it is the memory the arm was expected
+  to cost.
+
+PARTIAL-EQUALITY GATE: the same-binary comparison against the reserve boot with max abs diff 0 on the gathered
+  layer output is NOT MEASURED by this window. It needs a layer-output dump, and the only dumping instrument here
+  is the quality gate's final_norm tap, which captures the LAST block's norm, not the MoE layer's gathered output.
+  Claiming max abs diff 0 from final_norm would be a different measurement, so the gate is recorded as NOT
+  MEASURED rather than substituted. The atomicAdd order caveat also stands: the reserve arm is the atomic path, so
+  a moved number between the arms is expected and is not by itself a defect.
+  What CAN be said and is said: both arms ran the same binary, the same chunk, the same prompts and the same
+  residency, and the =1 arm's two legs agree with each other to 0.21 percent (98.71 vs 98.92), so its own
+  reproducibility is intact.
+
+MEMORY AND GATES, both boots
+  F3 =1:   memory.peak 23622320128 B = 22.0 GiB, scope swap 0, oom_kill 0, VmSwap 0, VmHWM 21119192 kB,
+           min MemAvailable 12155 MiB, headroom 967/951 MiB, 0 aborts, 50 monitor samples.
+  reserve: memory.peak 23622320128 B = 22.0 GiB, scope swap 0, oom_kill 0, VmHWM 21118820 kB,
+           min MemAvailable 12465 MiB, headroom 967/950 MiB, 0 aborts, 42 monitor samples.
+  Both: card2 kernel lines 105, 0 resets, 0 queue resets, no device lost, every leg cached_tokens 0 with one
+  PREFILL and one 2-token TAIL row, prod 8009 healthy at every stop and never touched.
+
+ANSWER: F3 loads on this two-card shape and its residency cost is exactly what the plan predicted (6 and 5 slots
+per MoE layer, 158 and 139 slots/MoE). Its wall cost is -17.34 percent, and the control arm shows that 15+ of
+those 18 points are the deterministic accumulate, not the table. F3 is never a speed claim: it is the third
+default-ON fix isolated, and it is expensive.

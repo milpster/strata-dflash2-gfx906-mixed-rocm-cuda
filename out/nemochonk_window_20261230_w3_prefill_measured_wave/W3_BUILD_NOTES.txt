@@ -1,5 +1,7 @@
 W3_BUILD_NOTES.txt
 Window 20261230_w3_prefill_measured_wave, build lane only
+Sections 1-11 = BUILD 4 (sha 9f76a5a2...), the W3 WINDOW BINARY. The trailing BUILD 5 section = the post-window
+timer-fix binary (sha 8395e04e...), which has not been booted. Read section A of that section before quoting either.
 Filled 2026-12-29 by the W3 build-only lane (Fixer); REBUILT 2026-12-30 01:51-01:52 against the settled tree.
 No boot, no engine start, no HTTP server on 8010, no contact with prod 8009, no gfx906 lock taken, no stop of anything,
 no commit. Builds only, no GPU execution.
@@ -92,8 +94,9 @@ warning_lines=564 in the final strata-nemochonk log, in three classes:
 4. BINARY
 binary_path=out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk
 binary_sha256=9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4
-  (FINAL, build 4, 2026-12-30 01:51. Three earlier shas from the same build directory are SUPERSEDED and must not be
-  quoted: cba9f9b4789695a27cd7920c0555a23df4eabcd510d10bbb0b13df13c08a083e build 1,
+  (FINAL for BUILD 4, 2026-12-30 01:51; still the W3 WINDOW BINARY. A later post-window build 5 exists with sha
+  8395e04e... - see the BUILD 5 section at the end of this file; it did not replace this binary.
+  Three earlier shas from the same build directory are SUPERSEDED and must not be quoted: cba9f9b4789695a27cd7920c0555a23df4eabcd510d10bbb0b13df13c08a083e build 1,
   dd5d8f65b4033edf56cfd6b679832a07176ec8b4addd2c893902464414beacc4 build 2,
   f25b1e3d05f9f44c8c7ce36b163baebc9bf37cc1cc80e0b5d6b798c30758c08e build 3.)
 binary_size_bytes=4739792 (4.5 MiB; 43,880 B larger than build 3, consistent with the new DSA/decode-verify code)
@@ -265,3 +268,129 @@ self_check="Resource check: 7 device kernels, dense vgpr=64 sgpr=20 lds=12800 wa
   passed". Both are the script's own hard gates (vgpr 64, sgpr 20, lds 12800, wave 64, 288 v_dot2, zero spills); it
   would have exited non-zero otherwise.
 note=the driver has still NEVER been executed (plan 6.1 D0 belongs to the window, not to this lane).
+
+
+
+===============================================================================
+BUILD 5 - POST-WINDOW TIMER SEGFAULT FIX (appended 2026-12-30 06:20-06:24, build-only lane)
+===============================================================================
+Everything in sections 1-11 above describes BUILD 4 and stays true as history. THIS SECTION is the only part of
+this file that describes build 5. Where the two disagree, sections 1-11 are build 4 and this section is build 5.
+
+A. WHICH BINARY IS WHICH (the distinction that must not blur)
+  build 4  out/window_binaries_20261230_wave3/standalone_gfx906_build/strata-nemochonk
+           sha256 9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4, 4,739,792 B, built 01:51
+           THIS IS STILL THE W3 WINDOW BINARY. Do not replace it, do not boot build 5 in its place.
+  build 5  out/window_binaries_20261230_wave3_build5/standalone_gfx906_build/strata-nemochonk
+           sha256 8395e04ea16186eb717262baac4cfbdd6d6d7a08382ef32ab7573591e1005a71, 4,739,792 B, built 06:21
+           THIS IS THE POST-WINDOW TIMER-FIX BINARY. It exists to carry one bug fix. It has not been booted.
+  Build 4 was verified untouched after the build 5 work: same sha 9f76a5a2..., same mtime 2026-12-30 01:51:21, and
+  every file in out/window_binaries_20261230_wave3/ is unchanged (nothing newer than 01:51:35).
+
+B. SOURCE STATE (plan G2.1 in its clean-tree form)
+  head_commit=32d3da2ef8acbbd8df536110fdacf0eaf07eee57
+  head_subject=nemochonk timer: fix level-2 load segfault reading impl_->blocks before resize
+  head_parent=6687b6a08138468f8269534904c8a123d632b662 (the W3 wave commit)
+  branch=nemochonk-merge
+  git status --porcelain --untracked-files=no -- engine/  -> EMPTY
+  git status --porcelain --untracked-files=all -- engine/ -> EMPTY (no stray untracked engine file either)
+  So unlike builds 1-4, this binary is pin-able by the COMMIT HASH, not by a working-tree digest. The W3 gate
+  (section 9, run_build_gates.sh) REJECTED a clean tree on purpose, because the wave was uncommitted and a digest was
+  the only identity available. For build 5 the same gate is satisfied in its intended, stronger form: head equals the
+  expected commit, and engine/ does not differ from that commit at all.
+  The repo is otherwise dirty, OUTSIDE engine/ (brainfile.txt, a few W3 harness files and two quality logs). Those
+  paths are not compiled and are recorded in build_gates.txt as G2.1_repo_other_dirty_paths for honesty.
+
+C. WHAT THE FIX IS, AND PROOF IT REACHED THE BINARY
+  The commit changes one file, engine/src/nemochonk/nc_engine.cu (+19/-10), in NcEngine::load: the DSA/WY pool
+  sizing pass read impl_->blocks[b].spec while impl_->blocks had not been resized or filled yet, so it indexed an
+  empty vector - the level-2 boot segfault. It now reads cfg_.blocks[b], which is loaded before load() runs, and it
+  also stops filling dsawy slots when the span did not fit the pool.
+  Four independent checks that this code is in build 5 and NOT in build 4:
+    1. source sha of engine/src/nemochonk/nc_engine.cu: build 4 compiled dbc89759... (= 6687b6a081:...), build 5
+       compiled 30399ab1... (= HEAD:... and = the working file).
+    2. nc_engine.cu.o sha256 differs: build 4 f3c09e58..., build 5 5f63b108....
+    3. symbol size of strata::nemochonk::NcEngine::load(...): build 4 0x1e9b9, build 5 0x1e998 (33 bytes smaller,
+       consistent with the guard and the cfg_ read replacing the impl_ read).
+    4. the fix lands in a source that the strata-nemochonk target really compiles (nc_engine.cu is in
+       nemochonk_core, and libnemochonk_core.a is linked into the executable).
+
+D. BUILD RECORD
+  scripts=out/window_binaries_20261230_wave3_build5/{configure.sh,build.sh,build_unit_test.sh}
+    These are build 4's three scripts with the directory string replaced and nothing else. Proven, not asserted:
+    replacing "..._wave3_build5" back to "..._wave3" in each new script reproduces the build 4 file sha256 exactly
+    (configure.sh 25bcac1a..., build.sh f84d5d11..., build_unit_test.sh 361b1507...). See prep_script_rewrite.txt.
+  configure: command is configure.sh, i.e.
+    PATH=/opt/rocm-6.1.0/bin:$PATH taskset -c 0-7 nice -n 10 cmake -S engine/src/nemochonk
+    -B out/window_binaries_20261230_wave3_build5/standalone_gfx906_build -G Ninja -DNEMOCHONK_HIP=ON
+    -DSTRATA_HIP_GFX906=ON -DCMAKE_HIP_ARCHITECTURES=gfx906
+    -DCMAKE_HIP_COMPILER=/opt/rocm-6.1.0/llvm/bin/clang++ -DCMAKE_PREFIX_PATH=/opt/rocm-6.1.0
+    -DCMAKE_HIP_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 -isystem /opt/rocm-6.1.0/include"
+    -DSTRATA_ENABLE_DFLASH2=ON -DSTRATA_HAVE_DFLASH2=OFF
+    exit 0, wall 3 s, fresh empty build dir, target line "-- strata-nemochonk: HIP 6.1.40091 targets = gfx906",
+    HIP compiler Clang 17.0.0 from /opt/rocm-6.1.0/llvm/bin/clang++. Same known unused-variable CMake warning as
+    build 4. Log: configure.log / configure.status.
+  build strata-nemochonk: build.sh, 21 ninja edges from empty, exit 0, WALL 40 s, 0 errors, 564 warnings in the
+    same three classes as build 4 (552 -Wunused-result, 8 -Wpass-failed=transform-warning,
+    4 -Wdeprecated-declarations for rocblas_set_atomics_mode). Log: build.log / build.status.
+  build nc_unit_test: build_unit_test.sh, exit 0, WALL 6 s, 0 errors, 1780 warnings. Not run (no GPU).
+  gate script=out/window_binaries_20261230_wave3_build5/run_build_gates_build5.sh, exit 0, build_gates_result=PASS.
+    It only reads files and calls git/strings/ldd. No boot, no GPU, no socket, no /proc, no journalctl, no kill:
+    verified by grep before it was run. Output: build_gates.txt and build_gates_ldd.txt.
+
+E. BINARY
+  binary=out/window_binaries_20261230_wave3_build5/standalone_gfx906_build/strata-nemochonk
+  binary_sha256=8395e04ea16186eb717262baac4cfbdd6d6d7a08382ef32ab7573591e1005a71
+  binary_size_bytes=4739792 (identical to build 4)
+  Why the sha differs from build 4 although the size matches: the build directory path is embedded in the binary
+  (CMAKE_CACHEFILE_DIR and the source paths), so the same sources built into a different -B directory always give a
+  different sha. The two binaries are NOT byte-different only by that path - .text and .rodata also differ, and the
+  NcEngine::load size check in C proves a real code change. Section sizes were compared directly:
+    .text   build 4 02e20b05... vs build 5 d2894c5f...  DIFFER
+    .rodata build 4 5bc6299d... vs build 5 e7dbead3...  DIFFER
+    .data   build 4 5a91910d... vs build 5 5a91910d...  same
+  Do not treat "same size as build 4" as "same binary"; treat build 5's sha as the identity.
+
+F. LDD ON THE PRODUCTION LIBRARY PATH (LD_LIBRARY_PATH=/home/srcds/rocm-gfx906-xnack/lib:/opt/rocm-6.1.0/lib)
+  libamdhip64.so.6 => /opt/rocm-6.1.0/lib/libamdhip64.so.6
+  libhipblas.so.2           => /opt/rocm-6.1.0/lib/libhipblas.so.2
+  librocblas.so.4           => /home/srcds/rocm-gfx906-xnack/lib/librocblas.so.4
+  no "not found" lines. G2.6=pass. Full output in build_gates_ldd.txt. Same library picture as build 4.
+
+G. SWITCH STRINGS IN BUILD 5 (strings -a on the exact path, raw grep counts)
+  Every switch this build was asked to carry is PRESENT:
+    STRATA_NC_READ_PIPELINE 1, STRATA_NC_STREAM_STATS 4, STRATA_NC_F16_PROMPT_GEMM 4, STRATA_NC_ATOMICS_PIN 1,
+    STRATA_NC_DSA_ORDERED_TOPK 1, STRATA_NC_CPU_STATIC_TILES 1, STRATA_NC_MOE_PARTIALS 7,
+    STRATA_NC_COLD_STAGE_DEPTH 2, STRATA_NC_DSA_TILE 1, STRATA_NC_MXFP4_FIXED_TRIP 1, STRATA_NC_DSA_MQA_DB 1,
+    STRATA_NC_DSA_MQA_IDX_LDS 1, --decode-verify 3, --decode-chunk 3, --nc-read-ring 5.
+  Still ABSENT, exactly as in build 4 (so these arms stay NOT MEASURED):
+    STRATA_NC_MXFP4_GROUP_TOKENS 0   -> B3 (G=16 width) dropped, Q3 width half NOT MEASURED
+    STRATA_NC_STAGE_HOST_MISS 0      -> GPU staging arm does not exist
+    STRATA_NC_STREAM_STATS_DECODE 0  -> B4 dropped, Q6 per-token accounting NOT MEASURED
+  Note again the pair a reader conflates: --decode-verify and --decode-chunk exist (decode correctness path), while
+  STRATA_NC_STREAM_STATS_DECODE does not (decode statistics timer).
+  Instrumentation tags present: [nc-http] 7, [nc-trunk] 2, [nc-stream] 1, [nc-moe] 1, [nc-dsa] 1, [nc-probe] 1,
+  [nc-wy] 1. Still ABSENT: [nc-cpu] 0, [nc-layer] 0, so plan 5.5's cpu_phase_us and group histogram remain NOT
+  MEASURED and B1's arithmetic gate is still judged on [nc-trunk] + [nc-moe] only.
+  Control strings all present: --superchunk 12, NC_SUPERCHUNK 3, --host-experts-gb 10, --host-total-gb 9,
+  --dflash2-multi-gpu 5, --chunk 12 (one more occurrence than build 4, from the new code), --vram-reserve-gb 2,
+  "Host expert budget" 1, "read pipeline: ring R=" 1.
+
+H. NC_UNIT_TEST IN BUILD 5 - AND WHY ITS SHA IS UNCHANGED (read this before quoting it)
+  nc_unit_test_sha256=06b81a7abe7ea63a4afbad1b0b60d62268a9c87676e7cc8ca54cb310d6884ef6
+  This is the SAME sha as build 4's nc_unit_test, byte for byte, and the link is not stale. Cause, measured:
+    nc_unit_test.cpp.o is byte-identical between the two builds (4f1b8613...), because nc_unit_test.cpp did not
+    change between 6687b6a081 and 32d3da2ef8.
+    nc_unit_test does NOT link any NcEngine code at all. Its object holds 0 undefined references to NcEngine
+    (nm -C .../nc_unit_test.cpp.o | grep 'U .*NcEngine' -> 0), so the linker never pulls nc_engine.cu.o out of
+    libnemochonk_core.a to satisfy it. That is why nm -C nc_unit_test | grep NcEngine -> 0 hits, even though the
+    archive member exists.
+  Consequence, and it matters for the window: THE TIMER FIX IS NOT TESTABLE THROUGH nc_unit_test, and a rebuild of
+  the unit test would not have shown a new sha either. Any check of the level-2 timer fix must boot the engine.
+  nc_unit_test was NOT run in this lane (no GPU).
+
+I. WHAT THIS LANE DID NOT DO
+  No boot, no engine start, no HTTP server on 8010, no contact with prod 8009, no GPU kernel execution, no
+  nc_unit_test run, no lock read or write, no process stopped, no commit, no stage.
+  Writes were confined to out/window_binaries_20261230_wave3_build5/ and this section of this file. Build 4's
+  directory, RUN_ORDER_W3.txt, build_legs_table_w3.py and the slice_*.py scripts were not touched.

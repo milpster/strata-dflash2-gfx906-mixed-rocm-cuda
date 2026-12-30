@@ -1,0 +1,36 @@
+W3 ENGINE DEFECT, found in-window 2026-12-30 03:14-03:15, reproducible twice.
+
+WHAT
+  A boot with STRATA_NC_STREAM_STATS=2 (timer level 2) segfaults during NcEngine::load, 11 s after the load
+  line, before the host expert budget line. Level 1 (b0_ref) loads fine and served three legs.
+
+EVIDENCE
+  kernel: strata-nemochon[2704368]: segfault at 10 ip 000000000044a6d6 error 4 in strata-nemochonk
+    (repeat, pid 2749767, same ip, same fault address)
+  gdb info symbol: NcEngine::load(...) + 26534 in .text
+  disassembly at the fault (0x44a6d6): movzbl -0x31a8(%r11),%rbp   with %r11 = 0x31b8, i.e. effective
+    address 0x31b8 - 0x31a8 = 0x10, which is exactly the recorded fault address
+
+CAUSE, read from the tree (static analysis, not a debugger backtrace)
+  engine/src/nemochonk/nc_engine.cu:6647, inside the level-2 DSA/WY event setup:
+      const auto& spec = impl_->blocks[(size_t)b].spec;
+  impl_->blocks is EMPTY at that point. It is cleared in free_all (:5042) and only resized at :6747,
+  which is 100 lines AFTER the level-2 block runs. So blocks[b] dereferences a null vector start and reads
+  .spec out of address 0. The DSA/WY block costs 1136 bytes per block entry (0x718 x 0x28), which matches
+  the offset arithmetic in the faulting instruction.
+  The level-2 setup was written before the blocks vector is populated; the lane's own journal
+  (journal/nemochonk_prefill_phase_timer_implementation_20261229.md, OPEN ISSUES) records that no leg was ever
+  run on hardware by that lane, which is why this was not caught.
+
+CONSEQUENCE FOR THIS WINDOW
+  B1 (STRATA_NC_STREAM_STATS=2) and B1b (=3) are NOT MEASURED. Q2 (the MoE expert stage's share of the chunk,
+  and the denominator every wider-MXFP4 multiplier rests on) is NOT ANSWERED by this window.
+  The level-2 boots cost 2 boot attempts (11 s each), no leg, no gate breach. Cards, resets, card2 kernel lines
+  all unchanged; 8010 free; prod 8009 untouched and healthy throughout.
+
+NOT FIXED HERE, and why
+  Fixing it means moving the level-2 DSA/WY event setup after impl_->blocks.resize (:6747), or sizing the pairs
+  from the placement tables the way the block does for everything else. That is a tracked engine edit, which is
+  the git lane's work and was explicitly outside this window owner's mandate (the lock's own not_doing line says
+  "no tracked code edit of this lane"). The window records the defect with its exact line, its fault address and
+  the arithmetic rather than working around it.

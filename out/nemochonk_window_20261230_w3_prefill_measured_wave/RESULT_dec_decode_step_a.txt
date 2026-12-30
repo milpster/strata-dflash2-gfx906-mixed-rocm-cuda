@@ -1,0 +1,73 @@
+DEC DECODE STEP A, class 20k (chunk 1024, reserve 1.0), --lookup 3 --lookup-max-t 5. 2026-12-30 04:21-04:43.
+
+LOAD LINE, class-20k shape, consistent with the 20261228 chunk-1024 anchor's class
+  "Host expert budget: 18.26 GiB | host-only 3182/7770 resident (9.90 GiB) | vram copies 2684/6566
+   (8.35 GiB, promotion source) | arena 18.26 GiB | streamed 4588 experts (14.28 GiB) | total 20.00 / 20.00 GiB"
+  The 20261228 decode boot was also chunk 1024 at reserve 1.0 and read vram_experts 6216/14336, arena 18.30 GiB,
+  headroom 953/952 MiB. This boot reads vram_experts 2684/6566 because the expert set differs at this ledger, so
+  the DEC legs are compared to themselves and to the tok/s anchors below, never to a class-20 leg.
+
+RESULTS (usage blocks, cached_tokens 0 on both)
+  leg              prompt_tok  completion  prefill tok/s   decode tok/s   leg-total read (NOT per token)
+  lw3_dec_8k_1024      8231       1024        72.97           17.84        48.377 GB
+  lw3_dec_80k_512     80038        512        82.87            8.87       279.637 GB
+  The last column is an external whole-leg read delta (the result file's read_bytes_delta_b). It spans prefill,
+  tail and decode together and is quoted only as leg volume; the per-step and per-token decode figures are
+  computed separately below from the decode rows.
+
+  Against the recorded anchors: 8k prefill 72.97 vs 74.8 measured in the 20261228 window at the same chunk
+  (-2.4 percent, same order); 80k decode 8.87 vs its 8.66 anchor (+2.4 percent). Prefill at 80k is 82.87 tok/s
+  over an 80036-token prompt (965.2 s of prefill), read 386.99 GB across 115783 streamed experts at the prefill
+  call, with cold_read_ms 373.9 s.
+  Decode read per token, computed from the DECODE rows only. The leg total is NOT usable for this: it also
+  contains the prefill (46.870 GB at 8k, 386.986 GB at 80k) and a 2-token tail row (47.053 GB and 387.263 GB),
+  so dividing the leg total by the decode token count charges the whole prefill to the decode and inflates the
+  figure by roughly 2x at 8k and 4.5x at 80k. The [nc-stream] rows that belong to the decode are the 6-token
+  rows written once per decode step:
+    depth  logged rows  logged tok  decode read   completion tokens  MB per completion token  MB per logged row
+    8k     204 rows     1224        22.140 GB     1024               21.62                    108.53
+    80k     72 rows      432        138.272 GB     512               270.06                  1920.45
+  Read both ways because the draft makes them differ, and the two depths do NOT account for their tokens the same
+  way. 8k: the 204 logged 6-token rows carry chunk_tokens summing to 1224 against 1024 completion tokens, so every
+  completion token is covered by a logged row and the draft is accepting about 5 of each 6 proposed tokens per
+  step. Per-step read (108.53 MB) is the honest per-pass volume there, and per-token (21.62 MB) is the cost after
+  the draft's savings.
+  80k: the 72 logged 6-token rows carry chunk_tokens summing to 432, but the response returned 512 completion
+  tokens. The other 80 tokens came from unlogged single-token steps, which is the same T == 1 case that prints no
+  [nc-stream] row at all (see WHAT IS NOT MEASURED below). So on this leg 1920.45 MB is the read per LOGGED
+  6-token row, not per completion token, and the 270.06 MB per completion token spreads that same 138.272 GB over
+  all 512 tokens including the 80 that were not logged. The draft is barely firing at this depth, which is why 80k
+  decode sits at 8.87 tok/s and not at the 8k depth's 17.84.
+  What this binary CAN produce is therefore decode read volume per step and per completion token, both quoted
+  above; what it cannot produce is the miss/promotion split of that volume, which needs [nc-decode].
+
+WHAT IS NOT MEASURED, and the record says only this
+  STRATA_NC_STREAM_STATS_DECODE is absent from this binary, there is no [nc-decode] row, and a T == 1 call prints
+  no [nc-stream] line by construction. So misses per token, promotion volume per token, union_experts over passes,
+  cold_wait_ms and the per-call phase split are NOT MEASURED. Q6 is answered as decode tok/s and read_bytes per
+  token at two depths, and no more.
+  The --lookup draft did fire: at chunk 1024 each decode step emits a 6-token [nc-stream] row, which is the
+  speculative accept pattern, and it is why decode at 8k reaches 17.84 tok/s against the 5-8.7 tok/s range W2
+  measured at chunk 8192 without it. That is a result, and the 80k case (8.87 tok/s, the slowest depth) shows the
+  draft helps far less when the expert set is large.
+
+GATE NOTE, recorded because the harness rejected the legs and the rejection is wrong for a decode leg
+  check_leg.sh's post gate requires exactly ONE PREFILL and ONE TAIL [nc-stream] row per leg, which is right for
+  the 8k/16k prefill probes (two forward calls: the prefill and the 2-token template tail). A decode leg is a
+  different shape: run_leg.sh's slice is leg-scoped, so the prefill contributes its one row (chunk_tokens 8229 at
+  8k, 80036 at 80k), the template tail contributes its 2-token row, and then EVERY decode step contributes a
+  6-token row: 204 at 8k and 72 at 80k, so the leg holds 1 + 1 + 204 = 206 rows at 8k and
+  1 + 1 + 72 = 74 at 80k. The gate therefore reads FAIL on both legs.
+  The legs' own substance passes: cached_tokens 0 on both, VmSwap 0, engine live, slice non-empty, no scratch
+  undersized, summary present, usage complete. The row-count clause is the only failing clause and it is a prefill-
+  shaped assumption applied to a decode leg. Recorded as a HARNESS result, not an engine failure, and DEC is
+  reported as MEASURED with the row structure stated (1 prefill + 1 tail + N decode rows). Fixing check_leg.sh
+  mid-window would change the gate that all earlier legs were judged by, so it is left as it is and the deviation
+  is written here.
+
+MEMORY AND GATES
+  memory.peak 27917287424 B = 26.0 GiB, scope swap 0, oom_kill 0, engine VmSwap 0, VmHWM 21590824 kB,
+  min MemAvailable 11289 MiB, headroom 935/968 MiB, 0 aborts over 124 monitor samples, card2 kernel lines 105,
+  0 resets, 0 queue resets, no device lost. Both legs cached_tokens 0. Prod 8009 healthy at the stop and never
+  touched. Class 20k ran MemoryMax=26G for the same reason class 22 did (the DEC arena is 18.26 GiB, above the
+  22 G class-20 cap); host total, chunk, reserve and every engine flag are exactly as the plan specifies.

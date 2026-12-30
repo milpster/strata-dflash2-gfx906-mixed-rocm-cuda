@@ -11775,6 +11775,8 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         W3 harness in out/nemochonk_window_20261230_w3_prefill_measured_wave/ is the operative set, not a
           journal: see 22.15 for which copies are live and which are stale
       22.11 Operator decisions: ANSWERED 2026-12-29, re-read 2026-12-30 02:15 (replaces the pending list)
+        SUPERSEDED IN PART by 23: the W3 window the pending list was waiting on has run and closed (23.1), and the
+          rule-72 clearance that needed a cost now has one (23.6)
         every line below is an operator answer of 2026-12-29; no engine edit, build, boot or GPU action has
           followed any of them yet
         THE W3 WINDOW GO WAS GRANTED 2026-12-30 about 00:35, which supersedes the "do not open it until the
@@ -11806,7 +11808,7 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
           commit-or-not on the uncommitted engine files before the window (W3 plan G2.1)
         OPEN FOR THE W3 WINDOW OWNER, not the operator: O1 ring depth 6 or 4, O3 the regime in this window
           or its own, O5 dense request level (the plan recommends against), O8 QS1 first
-      22.12 Recording state and corrections, re-read 2026-12-30 02:15
+      22.12 Recording state and corrections, re-read 2026-12-30 02:15 (tree state now see 23.1 and 23.7)
         tree: engine/ carries 16 porcelain paths (14 M plus nc_read_pipeline.cpp and nc_read_pipeline.hpp
           untracked); nothing committed since HEAD 84d8e9b0f7 (backup ref 0131576af5); the commit goes through
           the git lane ses_d468c18abffejMuetBaRIhsclt after Oracle's W3 approval and around the window
@@ -11870,7 +11872,8 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
         decode_tg plan rev 4: arms use --lookup-max-t 1/3/5 giving V=2/4/6 and no --decode-verify; the P1
           quality gate costs 90-135 s per window and per arm at 4095 rows/window and 24,570 positions per
           arm, so 6 windows x 3 arms is about 30-40 min
-      22.15 W3 window mechanics and the next moves, state 2026-12-30 02:15
+      22.15 W3 window mechanics and the next moves, state 2026-12-30 02:15 (the moves below were carried out; the
+        result is 23 and the current order is 23.11)
         the gfx906 window is NOT open: /mnt/srcds/Strata/run/gfx906-window-owner.lock still says owner=none,
           released 2026-12-29T17:49:30+01:00 by the W2 owner; prod 8009 answered health 200 and port 8010 is
           free (both MEASURED by me at 02:15)
@@ -11893,3 +11896,131 @@ brainfile.txt status entry 2026-12-24 part 2 (append-only)
           Qwen4, and report against 106.6 tok/s and 74.8 s
         after that: decode TG plan rev 4 implementation, wider_mxfp4 steps 2 and 3, the gpu staging plan if
           the operator decides it, then cross-card
+
+   23 W3 WINDOW RESULT 20261230-nemochonk_w3_prefill_measured_wave (supersedes the pending state in 22.11 and the
+      next-moves list in 22.15, and the uncommitted-tree line in 22.12)
+      23.1 Identity, timing and clean close
+        window 2026-12-30 02:21:58 to 06:05:49, 3 h 44 of a declared 5 h, owner gfx906-w3, session
+          ses_d3b78360dffeT6T9CXt9cd1YpL, port 8010 only, CPUs 0-2,4-7
+        binary 9f76a5a2ef479f87d5d4717fd0f902feeae5ad63dc58fd9ffa6cd82e15085ba4 (the build-4 of 22.13), commit
+          84d8e9b0f7, engine tree digest 4534d9fe at lock; gates re-verified by run_build_gates.sh G2.1/G2.3/G2.4/
+          G2.5 before the first boot
+        no rebuild inside the window and no leg ran post-fix code: every one of the 33 rows in legs_table.csv
+          (51 columns) ran the same binary
+        close, MEASURED by me after the fact: lock owner=none released 2026-12-30T06:05:49+01:00, port 8010
+          free, cards 10/10 MiB, MemAvailable 31933 MiB, prod 8009 health 200 and one real completion "ready" in
+          83.2 s; Qwen4 notified
+        gates flat all window: min MemAvailable 10388 MiB (floor 2048), min VRAM headroom card2 925 / card3 950
+          MiB (gate 512), card2 kernel lines 105, 0 GPU resets, 0 queue resets, 0 monitor aborts, 0 oom_kill after
+          the cap fix, every scope swap 0, every engine VmSwap 0, every leg cached_tokens 0
+        commit state CHANGED since 22.12: HEAD is now 6687b6a081 (2026-12-30 02:25:48, the wave-3 code plus the
+          journals), so the wave IS committed; the only tracked engine change left is the post-lock timer fix in
+          engine/src/nemochonk/nc_engine.cu (19 insertions, 10 deletions), still uncommitted at 07:00
+      23.2 HEADLINE: the read ring is the win of the campaign so far
+        prefill 16k prompt: B0 reference 118.64 tok/s, ring ON 134.44 and 134.59 tok/s
+        prefill 8k prompt: B0 115.41 and 115.52, ring ON 133.41 and 133.23
+        prefill 120k depth: 136.68 tok/s at 120037 prompt tokens (confirmation leg), the best prefill at any
+          depth this box has produced
+        against the campaign record: 74.8 tok/s was the box reference and 106.6 the previous best (W1, 120k
+          depth); 16k prefill is 1.13x the old best and 1.80x the reference
+        decode, step A only: 8k depth 17.84 tok/s (47.24 MB/token) and 80k depth 8.87 tok/s (546.17 MB/token),
+          the --lookup draft fired in both
+      23.3 Q1 read ring: RESPONDS, and the win is overlap not reading less (RESULT_b2_read_ring_q1.txt)
+        16k byte-identical arm-b pair: 135.372 -> 121.359 s = -14.013 s = -10.35 pct
+          read_bytes 31.699 GB on BOTH arms = 0.000 pct, streamed_experts 9484 on both = 0.000 pct
+        8k: -8.4 s = -12.09 pct
+        mechanism, the numbers the plan asked for: cold_read_ms 34.578 -> 0.000, reader_read_ms 68072,
+          reader_repack_ms 13483, engine read_wait_ms 1661, read_inflight_max 10, short_reads 0, pread_fallbacks
+          0, ring row "ring R=6 readers=7 direct=1 repack=1 slot=31.88 MiB ring=191.25 MiB"
+          so seven readers did 68.1 s of reading and 13.5 s of repack while the engine thread waited 1.66 s: the
+          gain is overlap plus the repack moved off the request thread, exactly the 22.8 E4 prediction
+        quote reader_read_ms and read_wait_ms only; read_share_pct and active_MiBps are wrong by construction
+        the byte-identity gate had to be rebuilt: the run order's "same request files modulo the tag nonce" is
+          NOT sufficient, because the nonce changes routing and B0's own 8k pair then differs 4.671 pct in
+          read_bytes. The ON boot read sha256-equal copies of the OFF files, which is what makes 0.000 pct
+          meaningful. Arm a still differs 0.125 pct (routing is not bit-reproducible, rule 55); judged on arm b,
+          stated not gamed
+      23.4 B6 FP16 prompt GEMM wall (RESULT_b6_fp16_prompt_gemm.txt)
+        D-a 120.00 and 122.18 tok/s = +2.00 pct against B0 118.64, which sits INSIDE its own 1.61 pct spread:
+          read as a weak positive, not a certified gain
+        D-b2 117.77 and 119.22 = -0.22 pct, the expected rate-neutral control
+        quality half is 23.8; no quality PASS is claimed for either arm
+      23.5 F3 deterministic MoE partials: loads as predicted, costs 17 pct (RESULT_f3_deterministic_partials.txt)
+        98.08 and 98.40 tok/s at 16k = -17.34 pct against B0
+        decomposition: -18.45 pct is the deterministic accumulate, only about -2 pct is the table itself
+        with reserve 1.0 it loads and residency is exactly the 22.14 prediction: 158 and 139 slots, i.e. 6 and 5
+          slots per MoE layer, against the 164/144 anchor
+        consequence: F3 is correct and now measured as expensive; it stays opt-in and default-off
+      23.6 DET opt-out: what the three default-ON fixes cost (RESULT_det_optout.txt)
+        defaults ON are slower than the opt-out by 2.71 pct at 16k and 5.14 pct at 8k of prefill; that is the
+          price of F1 + F4 + the CPU static tiles, now measured rather than estimated
+        this is the number the rule-72 quality-clearance decision in 22.11 needed
+      23.7 Timer level-2 segfault: cause, fix and Oracle approval (FAILURE_timer_level2_load_segfault.txt)
+        B1 and B1b died in NcEngine::load twice, same ip 0x44a6d6, same fault address 0x10
+        cause: the level-2 DSA/WY event setup read impl_->blocks[b].spec at nc_engine.cu:6647 while blocks was
+          cleared at :5042 and only resized at :6747; 0x31b8 - 0x31a8 = 0x10 matches the fault
+        Oracle APPROVED cause and fix at 03:27, and I read the fix in the working tree: the read is now
+          cfg_.blocks[b] at :6652, :6668 and :6686, the refusal path clears need, and the fill is guarded by
+          if (need > 0) at :6665-6676; compile exit 0
+        tree digest moved from 4534d9fe at lock to b9574750 post-fix, with nc_engine.cu the single modified file;
+          any future comparison must name which tree it means, and the rebuilt binary will be build 5 with a new
+          sha
+      23.8 QS2 FP16 quality: dPPL and KL pass, top-1 undecidable (RESULT_qs2_fp16_quality.txt)
+        Oracle ruling 2026-12-30 05:45, recorded verbatim in the RESULT file
+        both arms clear dPPL (0.5 pct bar), KL mean both directions (5e-3), KL p99 (5e-2) and the NaN bar
+        top-1 is INCONCLUSIVE, NOT an arm failure: C0's own top-1 disagreement is 0.989 pct, so the design
+          substitution T' = max(T, 3 x N0) moves the a1 bar from 99.0 to 97.033 pct and both Wilson lower bounds
+          (98.62 a1_rate, 98.67 a1) clear it
+        three script defects of the quality tool, all handed to fix lane ses_d3abb3deeffeSf6hPA55E9Qbon
+          a  the top-1 substitution was applied only for a2, so a floor-worse-than-bar gate prints FAIL where it
+             must print INCONCLUSIVE
+          b  _judge returns INCONCLUSIVE on a widened bar without saying so, which hides the same problem
+          c  a1's evidence regex expects "f16_f32" while the binary prints "f16 operands, f32 C", so a live arm
+             reads NOT MEASURED
+        quality/qs1_compare_fixed.json and quality/qs2_compare_fixed.json are that lane's output and were NOT
+          on disk at 07:00 (checked); until they land the top-1 verdict is open. No quality PASS is claimed for B6
+      23.9 Incidents, all recorded, none a gate breach
+        the class-22 cgroup OOM: w3_env.sh exports NC_MEMORY_MAX_GB=22 for every boot, which fits class 20 (arena
+          16.15 GiB) but not class 22 (18.03 GiB); the first ring boot died at 21.94 GiB anon with oom_memcg on
+          its own scope. Both class-22 boots and the 120k probe ran MemoryMax=26G, and so did the DEC boot (18.26
+          GiB arena). The cap is a watchdog, not a residency knob: host total 22, chunk 8192, ring 6 and reserve
+          1.0 unchanged, and the killed attempt's load line is identical to the boots that ran
+        harness edits were additive only and the gates were never bypassed: w3_env.sh loses an inline
+          STRATA_NC_STREAM_STATS=2 (check_leg.sh caught it and refused the leg, the gate working); check_leg.sh
+          demanded one PREFILL and one TAIL row, right for a prefill probe and wrong for a decode leg (205 and 73
+          rows at chunk 1024), so the DEC legs' substance passed and the row-count clause is the only failing one
+          and stays failing; b2_probe_120k had no case entry, two were added; build_legs_table_w3.py wrote
+          "measured" with empty cells for the timer and norepack legs and now writes not measured / not run
+        the B0 nonce finding is in 23.3 and is the one that changes a gate's meaning
+      23.10 NOT MEASURED in this window, each with its evidence file
+        B1 (STRATA_NC_STREAM_STATS=2), B1b (level 3) and therefore Q2 the MoE expert stage share: the segfault
+          of 23.7, now fixed but not rebuilt
+        STRATA_NC_STREAM_STATS_DECODE, misses and promotion volume per token, union_experts over passes,
+          cold_wait_ms, per-call phase split: flag and [nc-decode] row do not exist in this binary
+        STRATA_NC_MXFP4_GROUP_TOKENS and the wider-MXFP4 multipliers: no arm, no leg, so Q2's denominator is
+          missing
+        STRATA_NC_STAGE_HOST_MISS (a2): its ARMS entry and bar exist in the quality tool, but no boot, no leg,
+          no verdict
+        [nc-cpu] and [nc-layer] rows and --nc-read-cpu-threads: absent from this binary, so the CPU share of a
+          chunk and the per-layer split cannot be attributed
+        B2 norepack boot: NOT RUN, dropped against the clock
+        REG operator regime: NOT RUN, its own cutoff was 110 min before window end = 05:31:58 and QS2 ran to
+          05:38, so starting it would have been a lost run
+        QS2 P0 precheck, the P1-versus-P2 confirmation tier and P3 functional: not run by the window
+        F3's partial-equality max-abs-diff gate: no layer-output tap exists, not substituted
+        B6 range gate (per-shape max |C|): no 65504 print in this binary; replaced by the arming dtype row, the
+          empty scratch scan, QS1's 0 NaN/Inf over 24570 rows and the QS2 verdict
+      23.11 Next moves, in order
+        fix lane ses_d3abb3deeffeSf6hPA55E9Qbon finishes the quality-tool fix, *_fixed.json written and cited
+        Oracle review of that fix, then of this window's results
+        git lane commits the timer fix, the quality-gate fix and the journals
+        build 5 rebuild plus run_build_gates.sh against the new tree digest, and a new sha to quote
+        then decode TG plan rev 4 implementation and wider MXFP4 steps 2 and 3
+      23.12 Recording state
+        sources read for this section: FINAL_REPORT_w3_prefill_measured_wave.txt (177 lines) and
+          journal/window_20261230_w3_prefill_measured_wave_20261230.md (42 lines), plus the RESULT files where a
+          number had to be checked
+        verified by me rather than quoted: the lock file, the 8009 health probe, the presence or absence of
+          quality/*_fixed.json, HEAD 6687b6a081 and its timestamp, the post-lock diff in nc_engine.cu, and the
+          ledger's 33 rows
+        only brainfile.txt was written; no engine edit, no out/ edit, no build, no boot, no lock write, no commit

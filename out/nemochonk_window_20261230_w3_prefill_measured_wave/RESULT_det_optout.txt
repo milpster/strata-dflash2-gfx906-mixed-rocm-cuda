@@ -1,0 +1,41 @@
+DET DETERMINISM OPT-OUT CONTROL, class 20, one boot. 2026-12-30 04:14-04:20.
+BASIS: every tok/s and every delta in this file is the engine chunk basis ([nc-stream] PREFILL row: chunk tokens over chunk_wall_ms). It reads 0.6-1.6 percent higher than the report's headline summary basis; on the summary basis the same deltas are within 0.3 points of the ones below (reconciliation: FINAL_REPORT section 3).
+
+GATE FIRST: the boot must print no arming or refusal row for any of the three switches.
+  Scan of the whole engine log for DSA_ORDERED_TOPK / ATOMICS_PIN / CPU_STATIC_TILES: 0 matches. PASS.
+  All three were set to the literal 0 for this boot and to nothing else on every other boot in the window, which
+  check_leg.sh enforces per leg (it rejects a non-zero or non-unset value on any boot but this one).
+
+TOK/S, against B0's pair with both spreads stated
+  leg                              tok     wall_s    tok/s
+  B0  16k (defaults ON)            16419   137.350   119.54
+  DET 16k (defaults OFF)           16418   133.714   122.78   -> +2.71 percent
+  B0  8k a (defaults ON)           8227     69.938   117.63
+  B0  8k b (defaults ON)           8227     70.453   116.77   (B0's own 8k pair spread 0.73 percent)
+  DET 8k (defaults OFF)            8226     66.757   123.22   -> +5.14 percent vs B0's 8k mean 117.20
+
+VERDICT, and the honest reading
+  At 16k the +2.71 percent is larger than B0's own spread but this boot has no mirrored pair of its own, so it is
+  ONE leg against ONE leg. At 8k the +5.14 percent is roughly 7x B0's 0.73 percent pair spread. Both point the
+  same way: turning the three operator-mandated default-ON fixes OFF makes prefill FASTER, by 2.7 percent at 16k
+  and 5.1 percent at 8k.
+  That is a real cost of the defaults, not a null. The plan's own wording is that a delta inside the spread is a
+  measured null; this delta is outside it on both sizes and in the same direction, so it is written as a measured
+  cost, with the caveat that DET ran a single unmirrored leg per size and a repeat would tighten it.
+  It is the ONLY same-box measurement of this cost in the window, and it replaces nothing: the -0.02 percent
+  figure recorded on another model is not quoted here.
+  Content shas are NOT the gate (rule 55 is open, so a differing sha is not attributable to this arm); the
+  judgement is on wall and memory, as the plan requires.
+
+WHAT IT IS AND IS NOT
+  This is the joint opt-out of three separate fixes (DSA ordered topk, the atomics pin, CPU static tiles). The
+  window measures their COMBINED cost, not each one's share; separating them would need three more boots and was
+  not in the matrix. F3, the fourth determinism fix, is measured separately and is far more expensive (-17.34
+  percent at 16k, RESULT_f3_deterministic_partials.txt).
+  Nothing here proposes changing a default: the three are operator-mandated ON, and this boot exists only to put a
+  number on what they cost.
+
+MEMORY AND GATES
+  memory.peak 23622320128 B = 22.0 GiB, scope swap 0, oom_kill 0, engine VmSwap 0, VmHWM 21080708 kB,
+  min MemAvailable 12551 MiB, headroom 926/966 MiB, 0 aborts, 34 monitor samples, card2 kernel lines 105,
+  0 resets, every leg cached_tokens 0 with one PREFILL and one 2-token TAIL row, prod 8009 healthy and untouched.

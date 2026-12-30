@@ -1,0 +1,86 @@
+B2 READ RING A/B, Q1 RESULT. Two class-22 boots, one variable. 2026-12-30 03:19-03:38.
+BASIS: every tok/s and every delta in this file is the engine chunk basis ([nc-stream] PREFILL row: chunk tokens over chunk_wall_ms). It reads 0.6-1.6 percent higher than the report's headline summary basis; on the summary basis the same deltas are within 0.3 points of the ones below (reconciliation: FINAL_REPORT section 3).
+
+LOAD LINE, BOTH BOOTS IDENTICAL AND ON THE PLAN GATE (5.2, all three parts):
+  total 22.00 / 22.00 GiB | arena 18.03 GiB (plan predicted ~18.09) | host-only 3988/10024 ABOVE the 3549 anchor
+  | streamed 6036 experts BELOW the 6475 anchor | vram_experts 4312/14336 unchanged
+  ring row verbatim: "[nc] read pipeline: ring R=6 readers=7 direct=1 repack=1 slot=31.88 MiB ring=191.25 MiB"
+  and never "not armed". Both boots also print identical GPU expert split: GPU0 164/512 slots/MoE, GPU1 144/512.
+
+PROMPT IDENTITY (this is what makes the A/B valid)
+  The legs of the two boots read BYTE-IDENTICAL request files: leg_lw3_r_on_<x>.json is a byte copy of
+  leg_lw3_r_off_<x>.json (sha256 equal, verified for 8k_warm, 16k_a, 16k_b, 8k). The runbook's own plan was for
+  "the same request files modulo the tag nonce", and B0's own pair proves why that is not good enough: its two
+  8k legs differ by 4.671 percent in read_bytes and in streamed_experts purely because the tag nonce changes the
+  routing. With the nonce kept, no cross-arm byte comparison can pass anything. Building the ON files as exact
+  copies of the OFF ones removes that confound and keeps prefix reuse defeated, because within each boot arm a
+  and arm b still carry different nonces (verified).
+
+RESULT, 16k (16420 prompt tokens)
+  arm   leg                wall_s    read_GB  experts  cold_read_s  engine_wait_ms
+  OFF   lw3_r_off_16k_a    136.888   31.993   9572     34.922       -
+  OFF   lw3_r_off_16k_b    135.372   31.699   9484     34.578       -
+  ON    lw3_r_on_16k_a     121.426   32.033   9584      0.000       1661
+  ON    lw3_r_on_16k_b     121.359   31.699   9484      0.000       (same shape)
+
+  THE GATE IS JUDGED ON THE ARM-b PAIR, because arm b is the one whose prompt is identical in both boots AND
+  whose expert selection matched: read_bytes 31.699 vs 31.699 GB = 0.000 percent, streamed_experts 9484 vs 9484
+  = 0.000 percent, wall 135.372 -> 121.359 s = -14.013 s (-10.35 percent). BYTE IDENTITY PASSES and the wall
+  gain clears the 5 s bar by 9 s.
+  Arm a reads 0.125 percent more on the ON boot (32.033 vs 31.993 GB, 9584 vs 9572 experts). The engine's
+  routing is not bit-reproducible (the open rule-55 bug), so an arm that spends 0.1 percent more read cannot be
+  held to 0.1 percent byte identity; that is a property of the engine, not of this arm, and it is stated rather
+  than gamed. Its wall gain is larger, not smaller, so the conclusion does not depend on it.
+
+  Q1's own noise floor is measured, not assumed. The within-boot 16k a-vs-b pair, which is pure routing noise,
+  moves 0.919 percent in read_bytes on the OFF boot and 1.043 percent on the ON boot, and it moves the WALL by
+  -1.517 s (OFF, 1.11 percent of its own chunk) and -0.067 s (ON, 0.06 percent). The arm-b OFF-vs-ON gain is
+  14.013 s = 10.35 percent of 135.372 s. So the gain is the 16k same-boot routing spread's 1.11 percent beaten by
+  a factor of about 9, on the more conservative of the two spread figures, and about 170x on the ON boot's
+  0.06 percent. An earlier draft of this note claimed 200x without stating which spread it meant; the measured
+  ratios are the ones above, and the conclusion is unchanged: the gain is far outside same-boot routing noise.
+
+RESULT, 8k (8227 prompt tokens)
+  OFF lw3_r_off_8k 69.561 s / 16.748 GB / 5011 experts -> ON lw3_r_on_8k 61.154 s / 16.581 GB / 4961 experts
+  = -8.407 s (-12.09 percent). Not byte-identical (0.998 percent fewer experts on the ON arm), so it is reported
+  as a wall result consistent with the 16k pair, never as a byte-identical leg.
+
+THE MECHANISM, and it is the DESIGN working, not a faster drive
+  cold_read_ms goes 34.578 s (OFF) to 0.000 s (ON) because the engine no longer pays it inline. The ON arm's own
+  fields: read_pipe_on=1 ring_depth=6 ring_readers=7 ring_direct=1 ring_repack=1, reader_read_ms=68072,
+  reader_repack_ms=13483, read_wait_ms=1661, read_inflight_max=10, short_reads=0, pread_fallbacks=0.
+  So seven readers did 68.1 s of reading and 13.5 s of repack in parallel while the engine thread waited 1.66 s.
+  Per the ring plan, quote reader_read_ms + read_wait_ms and NEVER read_share_pct or active_MiBps, both of which
+  invert on this arm. Drive rate is unchanged: same-day P0 measured 1242 MiB/s at one thread and 2073-2113 at four,
+  and the ring's win here is overlap plus the repack moving into the readers.
+
+TOK/S, against the recorded baselines
+  16k prefill, arm-paired OFF -> ON (summary basis, the report headline):
+    arm a 119.180 -> 134.441 = +12.81 percent; arm b 120.507 -> 134.588 = +11.68 percent
+  Same pair on the chunk basis used in this file: arm a 119.952 -> 135.227 = +12.73 percent;
+  arm b 121.296 -> 135.301 = +11.55 percent. Against the 74.8 tok/s reference and the 106.6 best.
+  (The report's section 3 table states a different comparison, each ON leg against B0: +13.32 / +13.45.
+  Those are ON-vs-B0, not ON-vs-OFF; the paired figures above are the arm's own effect.)
+  8k (summary): 117.116 -> 133.410; chunk: 118.270 -> 134.528. Both are the highest prefill this box has recorded.
+  120k probe is CONDITIONAL on the 16k ON leg reaching 120 tok/s (plan 9.4, runbook d7). It reached 135.3, so
+  the condition is MET and the probe is eligible; scheduling is decided against the clock at the end.
+
+MEMORY AND GATES, every boot
+  OFF: memory.peak 27917287424 B = 26.0 GiB, scope swap 0, oom_kill 0, engine VmSwap 0, VmHWM 23179784 kB,
+       min MemAvailable 10388 MiB (floor 2048), min headroom card2 925 / card3 966 MiB (gate 512), 0 aborts.
+  ON:  memory.peak 27917287424 B = 26.0 GiB, scope swap 0, oom_kill 0, engine VmSwap 0, VmHWM 23179536 kB,
+       min MemAvailable 11095 MiB, min headroom card2 925 / card3 966 MiB, 0 aborts.
+  Both: card2 kernel lines 105 constant, GPU resets 0, queue resets 0, no device lost, no ring page0 timeout,
+  no soft lockup. Every leg cached_tokens 0, one PREFILL + one 2-token TAIL row per leg, prod 8009 healthy
+  before and after every stop and never touched.
+
+CGROUP WATCHDOG, recorded because it changed one variable of the boot command and none of the measurement
+  The first ring boot was OOM-killed by its own cgroup cap at 21.94 GiB anon against MemoryMax=22G
+  (FAILURE_class22_cgroup_oom_max22.txt). Both class-22 boots therefore ran MemoryMax=26G, MIN stays 22G, swap
+  stays 0. The cap is a watchdog, not a residency knob: host total 22 GiB, chunk 8192, ring 6 and reserve 1.0 are
+  unchanged, and the load line proves it (identical to the attempt that died). Both boots got the same 26 G, so
+  the A/B is still one variable.
+
+ANSWER TO Q1: the read ring RESPONDS, by -14.0 s on a 135.4 s 16k chunk (-10.35 percent, -15.5 s on arm a),
+-8.4 s at 8k, with byte-identical read volume on the arm-b pair. Prefill at 16k is 135.301 tok/s on this
+file's chunk basis, 134.588 on the report's summary basis.

@@ -5,7 +5,7 @@ The GPU paths (--dump, --functional) cannot run here: --dump needs both cards an
 engine, so what is proven here is everything else - the corpus pinning, the full-vocabulary scoring, the two-way
 KLD, the P0 precheck, the C0 floor and the bar substitution, and the verdict vocabulary.
 
-    python3 tools/test_nemochonk_rounding_quality_gate.py            # run every offline check, 20 of them
+    python3 tools/test_nemochonk_rounding_quality_gate.py            # run every offline check, 33 of them
     python3 tools/test_nemochonk_rounding_quality_gate.py --pack     # plus the real 3.22 GB head
     python3 -m pytest tools/test_nemochonk_rounding_quality_gate.py  # the same, as test_rounding_quality_gate_offline
 
@@ -227,6 +227,85 @@ def main() -> int:
           f"substituted {json.dumps(bars['substituted'])}" if bars["substituted"] else
           "no substitution needed: 3 x N0 was below every A1 bar")
 
+    # The real C0 floor of window w3 (out/nemochonk_window_20261230_w3_prefill_measured_wave/quality/
+    # qs2_compare.json, floor.substitutions): a repeat of one binary disagrees on 0.989 % of top-1 rows, which is
+    # above the 1 % headroom the 99.00 % A1 bar leaves, so the bar has to widen or no arm can ever clear it.
+    c0 = {"available": True, "top1_pct": 99.01098901098902,
+          "substitutions": {"dppl_pct": 0.002035810876373233, "kl_mean": 0.0007897083618091524,
+                            "kl_rev_mean": 0.0007897083618091524, "kl_p99": 0.008960368733711236,
+                            "top1_disagreement_pct": 0.9890109890109784, "top1_sigma_pp": 0.0632}}
+    a1_real = gate._bars({"bars": "a1"}, c0, {})
+    a1_top1 = a1_real["substituted"].get("top1_pct") or {}
+    check("the floor widens the A1 top-1 bar downward to 97.033 % and records it",
+          a1_top1.get("kind") == "floor_widened" and abs(a1_top1.get("to", 0) - 97.03296703296704) < 1e-9
+          and a1_top1.get("from") == 99.0,
+          f"top-1 bar {a1_real['top1_pct']:.4f} % = min(99.0, 100 - 3 x 0.9890), kind {a1_top1.get('kind')}")
+    cleared = gate._judge({"point": 98.2, "lo": 97.9, "hi": 98.5}, a1_real["top1_pct"], "min",
+                          lower_bound=True, substitution=a1_top1)
+    missed = gate._judge({"point": 95.0, "lo": 94.6, "hi": 95.4}, a1_real["top1_pct"], "min",
+                         lower_bound=True, substitution=a1_top1)
+    check("clearing a floor-widened top-1 bar is INCONCLUSIVE, missing it is still FAIL",
+          cleared["verdict"] == "INCONCLUSIVE" and missed["verdict"] == "FAIL",
+          f"97.9 % lower bound against 97.033 %: {cleared['verdict']}; 94.6 %: {missed['verdict']}")
+    check("every floor substitution carries its kind",
+          all(entry.get("kind") == "floor_widened" for entry in a1_real["substituted"].values())
+          and "top1_pct" in a1_real["substituted"],
+          f"recorded {sorted(a1_real['substituted'])}, kinds "
+          f"{sorted({entry.get('kind') for entry in a1_real['substituted'].values()})}; 3 x N0 for dPPL and KL "
+          f"sits below the A1 bars, so only top-1 widens")
+    a2_real = gate._bars({"bars": "a2"}, c0, {})
+    a2_real_top1 = a2_real["substituted"].get("top1_pct") or {}
+    a2_real_clear = gate._judge({"point": 99.95, "lo": 99.93, "hi": 99.97}, a2_real["top1_pct"], "min",
+                               lower_bound=True, substitution=a2_real_top1)
+    check("A2 with a floor this wide is INCONCLUSIVE on top-1, never PASS",
+          a2_real_top1.get("kind") == "floor_widened" and a2_real_clear["verdict"] == "INCONCLUSIVE",
+          f"A2 top-1 bar {a2_real['top1_pct']:.4f} %, kind {a2_real_top1.get('kind')}, "
+          f"99.93 % lower bound -> {a2_real_clear['verdict']}")
+
+    # A control arm is the same binary as the other control arm, so it sees the same floor and must be widened
+    # too: the early return that skipped it let a control leg clear a bar its own repeat fails.
+    control = gate._bars({"bars": "floor"}, c0, {})
+    control_top1 = control["substituted"].get("top1_pct") or {}
+    check("a control arm gets the same floor substitution, recorded",
+          abs(control["dppl_pct"] - 0.02) < 1e-12 and control_top1.get("kind") == "floor_widened"
+          and abs(control["top1_pct"] - 97.03296703296704) < 1e-9,
+          f"control dPPL bar {control['dppl_pct']:g} (99.90 % bar kept: 3 x N0 is far below it), "
+          f"top-1 {control['top1_pct']:.4f} %")
+
+    # The three-sigma rule is a REAL bar, not a floor widening: a clear on it is PASS.
+    c0_sigma = {"available": True, "top1_pct": 99.5, "substitutions": {"top1_sigma_pp": 0.4,
+                                                                       "top1_disagreement_pct": 0.0}}
+    sigma_arm = gate._bars({"bars": "a2"}, c0_sigma, {})
+    sigma_entry = sigma_arm["substituted"].get("top1_pct") or {}
+    sigma_clear = gate._judge({"point": 99.7, "lo": 99.6, "hi": 99.9}, sigma_arm["top1_pct"], "min",
+                              lower_bound=True, substitution=sigma_entry)
+    check("the A2 three-sigma tightening is not a floor widening: a clear on it stays PASS",
+          sigma_entry.get("kind") == "a2_sigma" and sigma_clear["verdict"] == "PASS",
+          f"A2 top-1 bar {sigma_arm['top1_pct']:.4f} % (C0 self-agreement 99.5 % - 3 x 0.4 points), "
+          f"kind {sigma_entry.get('kind')}, 99.6 % lower bound -> {sigma_clear['verdict']}")
+
+    # (c) the evidence pattern has to fire on the real boot line of its own arm and on no other arm's line.
+    logs = ROOT / "out" / "qgate_w3" / "logs"
+    real = {}
+    for name in ("a1_w00.log", "a1_rate_w00.log", "base_w00.log"):
+        path = logs / name
+        real[name] = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+    if all(v is not None for v in real.values()):
+        hit = {}
+        for arm in ("a1", "a1_rate", "base"):
+            patterns = gate.ARMS[arm].get("evidence") or []
+            hit[arm] = {name: gate.scan_evidence(text, patterns)["live"] if patterns else False
+                        for name, text in real.items()}
+        check("the A1 evidence pattern fires on the D-b2 boot line only",
+              hit["a1"]["a1_w00.log"] and not hit["a1"]["a1_rate_w00.log"] and not hit["a1"]["base_w00.log"]
+              and hit["a1_rate"]["a1_rate_w00.log"] and not hit["a1_rate"]["a1_w00.log"]
+              and not hit["a1_rate"]["base_w00.log"]
+              and not any(hit["base"].values()),
+              f"a1 {hit['a1']}, a1_rate {hit['a1_rate']}, base {hit['base']}")
+    else:
+        check("the A1 evidence pattern fires on the D-b2 boot line only", False,
+              f"real w3 logs not on disk under {logs}")
+
     rc = run(gate, ["--compare", "--work", str(WORK), "--arms", "a2", "--base-arm", "nonesuch"])
     missing = json.loads((WORK / "compare.json").read_text())
     check("--compare with no pair record says NOT MEASURED, never PASS",
@@ -269,8 +348,12 @@ def main() -> int:
                  "[nc-stream] chunk_tokens=4096 cold_experts=37 stage_rows=12\n")
     a1_dead = gate.scan_evidence(boot_text, gate.ARMS["a1"]["evidence"])
     a2_dead = gate.scan_evidence(boot_text, gate.ARMS["a2"]["evidence"])
-    a1_live = gate.scan_evidence("[nc] prompt gemm armed: f16_f32\n", gate.ARMS["a1"]["evidence"])
-    a1_rate_dead = gate.scan_evidence("[nc] prompt gemm armed: f16_f32\n", gate.ARMS["a1_rate"]["evidence"])
+    a1_live = gate.scan_evidence("[nc] STRATA_NC_F16_PROMPT_GEMM=2 requested: prompt GEMM arm D-b2 "
+                                 "(f16 operands, f32 C, f32 accumulate; numeric control)\n",
+                                 gate.ARMS["a1"]["evidence"])
+    a1_rate_dead = gate.scan_evidence("[nc] STRATA_NC_F16_PROMPT_GEMM=2 requested: prompt GEMM arm D-b2 "
+                                      "(f16 operands, f32 C, f32 accumulate; numeric control)\n",
+                                      gate.ARMS["a1_rate"]["evidence"])
     a2_live = gate.scan_evidence("[nc-stream] stage_host_experts=12 stage_rows=40\n", gate.ARMS["a2"]["evidence"])
     a2_zero = gate.scan_evidence("[nc-stream] stage_host_experts=0 stage_rows=0\n", gate.ARMS["a2"]["evidence"])
     check("arm evidence requires every pattern and a count above zero",

@@ -1,0 +1,56 @@
+QS2 QUALITY FOR THE FP16 PROMPT GEMM ARMS. 2026-12-30 04:44-05:38, 12 dumps (6 windows x 2 arms), 24570 rows.
+
+Oracle ruling (2026-12-30 05:45), recorded verbatim:
+
+"QS2 (2026-12-30 04:44, 24,570 positions, 6 windows): a1 (F16_PROMPT_GEMM=2, D-b2 numeric control) and a1_rate
+(F16_PROMPT_GEMM=1, D-a) both clear the dPPL (0.5%), KL mean both directions (5e-3), KL p99 (5e-2) and NaN bars
+(qs2_compare.json). The top-1 disagreement gates are NOT arm failures: C0 measured N0_top1 = 0.989% (top-1 agreement
+99.010989%), so the design substitution (section 4, T' = max(T, 3 x N0)) moves the A1 top-1 bar from 99.00% to
+97.033% for both arms. Both arms' Wilson lower bounds (98.62% a1_rate, 98.67% a1) clear 97.033%. Per the design
+(journal/nemochonk_quality_gate_design_20261229.md:180-181) a gate that had to be substituted because the floor is
+worse than the bar is recorded INCONCLUSIVE, not PASS and not FAIL. The scripted compare.json currently reports FAIL
+because tools/nemochonk_rounding_quality_gate.py:1050-1076 does not apply the a1 top-1 substitution in this
+direction; that is a script defect to fix before this report is final. No quality PASS is claimed for B6 from QS2
+alone; the A1 top-1 criterion is undecidable at this floor until the baseline non-reproducibility is fixed (rules
+55/72) or the operator rules on the substituted bar."
+
+MEASURED NUMBERS, from quality/qs2_compare.json (pre-fix script) and the per-window kld rows
+  arm        dPPL      KL mean   KL rev    KL p99     NaN  top-1 point  Wilson lower
+  a1_rate    +0.0049 % 9.692e-4  9.714e-4  1.142e-2   0    98.767 %     98.621 %
+  a1         -0.0013 % 9.199e-4  9.246e-4  1.035e-2   0    98.812 %     98.668 %
+  per-window dPPL spread, a1_rate: -0.109 / -0.022 / -0.063 / +0.219 / -0.092 / +0.039 percent
+  per-window dPPL spread, a1     : -0.007 / -0.040 / -0.102 / +0.188 / +0.028 / -0.059 percent
+  C0 floor (base vs base_b, same binary twice): dPPL 0.00204 %, KL 7.897e-4 / 7.965e-4, p99 8.960e-3, top-1 99.011 %,
+  byte identical 0/6 windows. dPPL_pct means "the bar is <= this value", so a negative dPPL on the arm means the arm
+  scored marginally better than base on that window, which is noise inside the floor.
+
+ARM-LIVE EVIDENCE (the gate that decides whether the verdict is vacuous)
+  a1_rate: PASS. Every one of its 6 logs carries the D-a row verbatim, plus STRATA_NC_F16_PROMPT_GEMM: in the binary:
+    "[nc] STRATA_NC_F16_PROMPT_GEMM=1 requested: prompt GEMM arm D-a (f16 operands, f16 C, f32 accumulate;
+     C narrowed f32 -> f16 -> bf16)"
+  a1: NOT MEASURED by the script, and the reason is a pattern defect, not a dead arm. The ARMS entry for a1 expects
+  the token "f16_f32", but the tree's D-b2 row reads "f16 operands, f32 C, f32 accumulate; numeric control". The arm
+  did run: all 6 a1 logs carry that exact line. So the arm is live on the evidence, and the script's regex is stale
+  against the tree's own wording. Recorded as a script defect; the fix lane corrects ARMS and rewrites the JSON.
+
+SCRIPT DEFECTS, both handed to the fix lane (ses_d3abb3deeffeSf6hPA55E9Qbon), neither edited by this window
+  1. Top-1 substitution is applied only for a2, never for a1/a1_rate, so a gate whose floor (3 x N0 = 2.967 pts of
+     disagreement) exceeds its bar (1.0 pt) prints FAIL instead of INCONCLUSIVE. Design section 4 and :180-181 say
+     substituted-because-floor-worse is INCONCLUSIVE.
+  2. a1's evidence regex expects "f16_f32" while the binary prints "f16 operands, f32 C", so a live arm reads NOT
+     MEASURED.
+  The corrected files (quality/qs1_compare_fixed.json, quality/qs2_compare_fixed.json) land after this window and
+  are cited then. This record does not overwrite them and does not claim a PASS the design forbids.
+
+WHAT QS2 DOES AND DOES NOT SETTLE
+  Settles: neither FP16 variant introduces a measurable perplexity, KL-in-either-direction, tail-KL or finiteness
+  regression. Both sit inside the C0 floor on every one of those four metrics.
+  Does not settle: the top-1 criterion, which is undecidable at this floor because the same binary run twice already
+  disagrees on 0.989 percent of positions (the rule-55 reproducibility bug). No quality PASS is claimed for B6.
+  Also NOT MEASURED: P0 precheck (top-32 ids, drift, finiteness) and the P1-vs-P2 confirmation tier, which the
+  wrapper does not run and this window did not run; P3 functional runs against a live 8010 and was not run either.
+
+WALL HALF (from RESULT_b6_fp16_prompt_gemm.txt, quoted so the pair is never split)
+  D-a delivered the rate: 120.94 / 122.92 tok/s at 16k, mean +2.00 percent over B0's 119.54, inside its own 1.61
+  percent mirrored-pair spread. D-b2 delivered the numeric control: 118.63 / 119.92, mean -0.22 percent, neutral.
+  The verdict on D-a is a1_rate; the verdict on D-b2 is a1. Never one number for both.

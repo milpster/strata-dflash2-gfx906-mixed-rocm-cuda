@@ -1,0 +1,45 @@
+120k PROBE CONFIRMATION. Boot b2_probe_120k, class 22, ring on (R=6, pipeline 1), 2026-12-30 05:40-06:02.
+
+WHY IT RAN: run order line d7 - the probe's own rule is "only if the ring's on-arm 16k leg reaches 120 tok/s". B2's
+on boot reached 134.59/134.44 tok/s, so the condition is MET and the probe was eligible. Recorded as CONFIRMATION,
+not discovery, exactly as d7 requires.
+
+LOAD LINE, identical to both B2 boots (so the probe is comparable to them)
+  total 22.00 / 22.00 GiB | arena 18.03 GiB | host-only 3988/10024 | streamed 6036 experts | vram_experts 4312/14336
+  ring row: "ring R=6 readers=7 direct=1 repack=1 slot=31.88 MiB ring=191.25 MiB"
+
+RESULT
+  prompt 120037 tokens, cached_tokens 0, completion 16 tokens (max_tokens 16, finish=length)
+  TWO BASES, both stated because they are 0.1 percent apart and must not be mixed:
+    summary basis (the usage block, the basis every headline in this report uses): 136.682 tok/s over
+      120037 tokens in 878.220 s
+    engine chunk basis (the [nc-stream] PREFILL row): 136.837 tok/s over 120035 chunk tokens in 877.212 s
+  The engine line, "[nc-http] #1 SSE pp=120037 (136.7 tok/s) tg=16 (2.48 tok/s) hit=64.2% mtp=0.0%
+  finish=length", matches the summary basis and rounds to the same 136.7.
+  Row structure of this leg: 2 [nc-stream] rows total - one PREFILL (120035 chunk tokens) and one TAIL (2 chunk
+  tokens, req_tokens 120037). No decode rows, because the completion is a 16-token probe.
+  read 202.43 GB across 60566 streamed experts. cold_read_ms is 0.000 because the ring absorbed the cold read
+  inline, but the engine did NOT wait for free: read_wait_ms is 8186.961 for the prefill row (8431.870 on the tail),
+  with reader_read_ms 432047.910 and reader_repack_ms 93514.158 across 7 readers, read_inflight_max 10,
+  short_reads 0, pread_fallbacks 0. So at 120k depth the ring bought 8.2 s of wait against 432 s of reader work,
+  which is the same mechanism as the 16k leg (1.66 s of wait) but with the queue far more loaded: the readers are
+  the bottleneck here, and the wait is real, just small against the chunk.
+  decode 2.48 tok/s at this depth with 16 tokens generated - a probe tail, not a decode measurement.
+  vram hit 64.19 percent at 120k depth (against 84-87 percent at 8k/16k), which is the residency story at depth.
+
+AGAINST THE RECORDED ANCHORS
+  120k prefill on this box has not been measured with the ring on before. 136.68 tok/s at 120k depth is ABOVE the
+  16k-on figure (134.59) and above the wave's reference 74.8 and best 106.6. That is stated as measured: a deeper
+  prompt is not slower per token on this binary with the ring armed, because the read work overlaps further ahead.
+  The probe is one leg, one boot, no mirrored pair, so its spread is unmeasured; it is a confirmation point.
+
+MEMORY AND GATES
+  memory.peak 27227889664 B = 25.4 GiB, scope swap 0, oom_kill 0, engine VmSwap 0, VmHWM 23178472 kB,
+  min MemAvailable 11031 MiB, headroom card2 925 / card3 966 MiB, 0 aborts over 99 monitor samples,
+  card2 kernel lines 105, 0 resets, 0 queue resets, no device lost. cached_tokens 0, one PREFILL and one 2-token
+  TAIL row, leg gate PASS. Prod 8009 healthy throughout and never touched.
+
+HARNESS NOTE: the pre-leg gate had no entry for this boot tag, because d7 introduces b2_probe_120k outside the
+numbered matrix. check_leg.sh gained two additive case arms (b2_probe_120k* joins the class-22 ring/hosttotal/pipe
+row, and lw3_probe_120k joins the tag-to-boot table). No existing gate value was changed and every earlier leg was
+already judged against the unmodified table.
