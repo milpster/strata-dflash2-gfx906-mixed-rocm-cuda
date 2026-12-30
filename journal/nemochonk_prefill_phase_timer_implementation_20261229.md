@@ -145,3 +145,68 @@ Nothing committed. Repo /mnt/srcds/land-nemochonk/merge, branch nemochonk-merge,
     clamp they are 3) is implemented as the design says, but that plan document still needs its correction.
   - The other lane's STRATA_NC_MOE_PARTIALS and read-pipeline work is uncommitted in the same file. Whatever commit
     this lands in must be split so the two features are reviewed separately.
+
+8. REVISION: LEVEL-2 LOAD SEGFAULT FIX (2026-12-30, found in the W3 GPU window)
+
+  WHAT WAS WRONG
+    A boot with STRATA_NC_STREAM_STATS=2 segfaulted in NcEngine::load, twice, 11 s after the load line and before
+    the host expert budget line. Evidence: out/nemochonk_window_20261230_w3_prefill_measured_wave/
+    FAILURE_timer_level2_load_segfault.txt.
+      kernel: strata-nemochon[2749767]: segfault at 10 ip 000000000044a6d6 error 4
+      gdb: NcEngine::load + 26534 ; disassembly movzbl -0x31a8(%r11),%rbp with %r11 = 0x31b8, so 0x31b8 - 0x31a8
+      = 0x10, exactly the fault address.
+
+  CAUSE
+    The level-2 DSA/WY pair sizing ran inside the per-GPU allocation loop (nc_engine.cu:6645-6670) and read
+      const auto& spec = impl_->blocks[(size_t)b].spec;
+    impl_->blocks is emptied in free_all (:5042) and only resized at :6747, i.e. AFTER that loop. So blocks was
+    empty, blocks[b] indexed a null vector start, and .spec was read out of address 0. The 0x718 bytes per block
+    entry match the offset arithmetic in the faulting instruction exactly. The STRATA_NC_DSA_PROBE ownership test at
+    :6677 read the same empty vector and would have faulted on its own as soon as a block was named.
+
+  FIX (engine/src/nemochonk/nc_engine.cu only, three reads changed, no line moved)
+    The block only needs each block's mixer kind, and cfg_.blocks already carries it: BlockSpec is fully loaded
+    before load() runs, the placement spans are indices into it, and impl_->blocks[b].spec is only a copy of it made
+    at :6762. The pass therefore reads cfg_.blocks instead of impl_->blocks[b].spec at :6648, :6660 and :6677. This
+    keeps the pair sizing where the per-card event creation already is, so nothing about the load order, the
+    allocation order or the card's device context changes. Verified per card: cfg_.blocks[b].mixer is the same bit
+    the copy carries, so the pair count, the slot assignment (layer, role) and dsawy_n are identical to what the
+    original code meant to compute.
+
+    One guard added at the same place, same defect class: the fill loop now runs only when need > 0. After the
+    over-pool refusal need is cleared to 0, but the old code still walked the span and wrote g.dsawy[slot] with slot
+    past DSAWY_SLOTS_MAX (64) - a stack overrun into dsawy_n and ev_probe. Unreachable on this model (a span of at
+    most 40 blocks needs at most 80 pairs, and the refusal needs a span that is all DSA and GDP), which is why it was
+    never seen, but it is one word of guard on the same code path. Behaviour on any span that fits is unchanged.
+
+  WHAT WAS CHECKED AND LEFT ALONE
+    - Default path, level 0 and level 1: the whole block is inside if (impl_->stream_stats.perf), which is
+      nc_stream_stats_level() >= 2, so a level 0/1 load allocates no event and executes none of this. Byte identity
+      of level 1 holds by construction; nothing outside that branch was touched.
+    - Level 3: level 3 is the same perf flag (perf = level >= 2), so a level-3 boot enters this block; it is now as
+      safe as level 2. The level-3 trunk split itself is still not implemented (see deviation 3).
+    - T > 1 gating: unchanged and correct. The event creation is a load-time thing; the runtime records are gated at
+      :3244 (time_dsa), :3378 (time_wy) and :8181 / :8540 (stage_on = perf && T > 1), so a decode step records
+      nothing and prints nothing.
+    - Super-chunk path: the level-2 trunk and MoE pairs are per card and sized from fixed constants (TRUNK_PAIRS 32,
+      MOE_PAIRS 32), not from blocks, so the super-chunk loop needs no block-derived sizing. Its per-block trunk
+      record (:8642) closes at :8710; its MoE record (:8717) closes at :8725. Both read only the DSA/WY pairs this
+      fix now fills correctly, and run on the same card placement. No further change needed there.
+    - The DSA/WY pair lookup is dsawy_find(layer, role) over the filled table, and the runtime layer index is the
+      global block index b in both the chunk-major (:8300-:8304) and super-chunk (:8672-:8676) paths, which is what
+      the table stores. Consistent before and after the fix.
+
+  COMPILE
+    run/compile_check_nc_engine_gfx906.sh with OUT=run/obj-timerfix, ROCm 6.1.0 userspace, gcc-15 pin:
+      ./run/compile_check_nc_engine_gfx906.sh engine/src/nemochonk/nc_engine.cu   ->  exit 0, "== done"
+      0 errors. 490 warnings before and after, the same set: all of them -Wunused-result on the HIP compat
+      cudaGetLastError macro (245 host warnings reported twice into the log). Diff of the warning text against the
+      pre-edit baseline (run/compile_out_timerfix_baseline.txt vs run/compile_out_timerfix.txt): no difference, so
+      no new warning class was introduced.
+
+  NOT VERIFIED ON HARDWARE BY THIS LANE
+    A GPU window was running on :8010 while this was edited; the engine was not booted, so the fix is compile- and
+    static-analysis-verified only. The tree digest changed with this edit, which is expected: the next rebuild picks
+    it up as a post-lock source edit against binary sha 9f76a5a2 / tree digest 4534d9fe. The first level-2 boot
+    after the rebuild is the hardware proof, and the [nc-dsa]/[nc-wy] lines of that boot are the expected evidence.
+    The original lane never booted, which is why it never saw this.

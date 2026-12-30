@@ -6642,10 +6642,14 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             // The DSA and WY pairs are sized from this card's own placement, not from a fixed 32: two pairs per DSA
             // block plus one per GDP block, so an explicit --split that moves all eight DSA blocks onto one card
             // cannot outgrow the pool. cudaEventCreate with timing enabled: the events above disable it.
+            // The spec read is cfg_.blocks: this pass runs before impl_->blocks is resized and filled (that happens
+            // after this per-GPU loop), so impl_->blocks is empty here and indexing it reads out of address 0 -
+            // a level-2 boot segfaulted on exactly that. cfg_.blocks is the same BlockSpec set (impl_->blocks[b].spec
+            // is a copy of it), it is fully loaded before load() runs, and the placement spans index it already.
             {
                 int need = 0;
                 for (int b = placement_.block_start[(size_t)gi]; b < placement_.block_end[(size_t)gi]; ++b) {
-                    const auto& spec = impl_->blocks[(size_t)b].spec;
+                    const auto& spec = cfg_.blocks[(size_t)b];
                     need += (spec.mixer == MixerKind::DSA_MQA) ? 2 : ((spec.mixer == MixerKind::GDP) ? 1 : 0);
                 }
                 if (need > GpuCtx::DSAWY_SLOTS_MAX) {
@@ -6655,14 +6659,19 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
                                      nc_stream_stats_level(), need, g.dev_id, (int)GpuCtx::DSAWY_SLOTS_MAX);
                     need = 0;
                 }
-                int slot = 0;
-                for (int b = placement_.block_start[(size_t)gi]; b < placement_.block_end[(size_t)gi]; ++b) {
-                    const auto& spec = impl_->blocks[(size_t)b].spec;
-                    if (spec.mixer == MixerKind::DSA_MQA) {
-                        g.dsawy[slot].layer = b; g.dsawy[slot].role = GpuCtx::DSAWY_IDX; ++slot;
-                        g.dsawy[slot].layer = b; g.dsawy[slot].role = GpuCtx::DSAWY_MQA; ++slot;
-                    } else if (spec.mixer == MixerKind::GDP) {
-                        g.dsawy[slot].layer = b; g.dsawy[slot].role = GpuCtx::DSAWY_WY; ++slot;
+                // need == 0 is either a card with no DSA and no GDP block (the fill writes nothing) or the refusal
+                // above, which cleared need because the span does not fit the pool. The second case must not fill:
+                // the slots it would write are past DSAWY_SLOTS_MAX, and dsawy_n stays 0 so nothing would read them.
+                if (need > 0) {
+                    int slot = 0;
+                    for (int b = placement_.block_start[(size_t)gi]; b < placement_.block_end[(size_t)gi]; ++b) {
+                        const auto& spec = cfg_.blocks[(size_t)b];
+                        if (spec.mixer == MixerKind::DSA_MQA) {
+                            g.dsawy[slot].layer = b; g.dsawy[slot].role = GpuCtx::DSAWY_IDX; ++slot;
+                            g.dsawy[slot].layer = b; g.dsawy[slot].role = GpuCtx::DSAWY_MQA; ++slot;
+                        } else if (spec.mixer == MixerKind::GDP) {
+                            g.dsawy[slot].layer = b; g.dsawy[slot].role = GpuCtx::DSAWY_WY; ++slot;
+                        }
                     }
                 }
                 for (int i = 0; i < need * 2; ++i) NC_CUDA_CHECK(cudaEventCreate(&g.ev_dsawy[i]));
@@ -6674,7 +6683,7 @@ bool NcEngine::load(const NcEngineOpts& opts, std::string& err) {
             {
                 const int pb = nc_dsa_probe_block();
                 const bool owns = pb >= placement_.block_start[(size_t)gi] && pb < placement_.block_end[(size_t)gi] &&
-                                  impl_->blocks[(size_t)pb].spec.mixer == MixerKind::DSA_MQA;
+                                  cfg_.blocks[(size_t)pb].mixer == MixerKind::DSA_MQA;
                 if (owns) {
                     const int calls = (Tmax + GpuCtx::IDX_TILE - 1) / GpuCtx::IDX_TILE;
                     const int pairs = std::min(calls * 2, 4096);
